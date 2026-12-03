@@ -191,6 +191,8 @@ export interface ConversationSummary {
   readonly last_headline: string;
 }
 
+export type Rating = "up" | "down";
+
 /** A turn as the memory log keeps it (harness/memory `Turn`): no rows or full answer. */
 export interface StoredTurn {
   readonly number: number;
@@ -206,6 +208,9 @@ export interface StoredTurn {
   readonly rows: number | null;
   /** ``stage: reason`` for a failed turn. */
   readonly failure: string;
+  /** The owner's latest feedback (P4.4). */
+  readonly rating: Rating | null;
+  readonly correction: string;
 }
 
 /** A conversation to resume (GET ROUTE_SESSIONS/{id}, harness/memory `WorkingSet`). */

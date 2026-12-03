@@ -17,7 +17,14 @@ from harness.core import (
     QueryIR,
     Role,
 )
-from harness.memory import IRDelta, SessionMemory, TurnClosedError, WorkingSet, merge
+from harness.memory import (
+    FEEDBACK_STREAM,
+    IRDelta,
+    SessionMemory,
+    TurnClosedError,
+    WorkingSet,
+    merge,
+)
 
 START = datetime(2026, 12, 2, 9, 0, tzinfo=UTC)
 FIRST = QueryIR(metrics=("shipments.shipment_count",), dimensions=("shipments.channel",))
@@ -201,3 +208,37 @@ class SessionMemoryContract:
             mine.session_id
         ]
         assert await memory.history(user(f"u-{uuid4().hex}"), limit=10) == []
+
+    async def test_feedback_rates_a_finished_turn(
+        self, memory: SessionMemory, events: EventStore
+    ) -> None:
+        me = user(f"u-{uuid4().hex}")
+        state = await memory.start(me)
+        state = await answered_turn(memory, state, "shipments by channel", FIRST, by=me)
+        state = await memory.ask(state, me, "now by vehicle type")  # turn 2 is still open
+
+        rated = await memory.feedback(
+            state.session_id, me, turn=1, rating="down", correction="  should count trips  "
+        )
+        assert (rated.turns[0].rating, rated.turns[0].correction) == ("down", "should count trips")
+        again = await memory.feedback(
+            state.session_id, me, turn=1, rating="up", correction="ignored with a thumbs up"
+        )
+        assert (again.turns[0].rating, again.turns[0].correction) == ("up", "")  # latest counts
+        assert await memory.load(state.session_id, me) == again  # replayed from the log
+
+        logged = await events.read(FEEDBACK_STREAM)
+        runtime = [e for e in logged if e.payload["session_id"] == state.session_id]
+        assert [(e.payload["rating"], e.payload["correction"]) for e in runtime] == [
+            ("down", "should count trips"),
+            ("up", ""),
+        ]
+        assert runtime[0].payload["question"] == "shipments by channel"
+        assert runtime[0].payload["ir"] == FIRST.model_dump(mode="json")
+
+        with pytest.raises(TurnClosedError):
+            await memory.feedback(state.session_id, me, turn=2, rating="up")
+        with pytest.raises(NotFoundError):
+            await memory.feedback(state.session_id, me, turn=9, rating="up")
+        with pytest.raises(AccessDeniedError):
+            await memory.feedback(state.session_id, user(f"u-{uuid4().hex}"), turn=1, rating="up")

@@ -26,6 +26,7 @@ import { useLocation, useSearchParams } from "react-router";
 import { useConfig } from "../../config";
 import { Alert, Badge, Button, EmptyState, Loading, PageHeader, formatCount } from "../../ui";
 import { AnswerBlocks, BlocksProvider, blocksFor, defaultBlocks } from "./blocks";
+import { Feedback } from "./Feedback";
 import { HISTORY_KEY, History, SESSION_PARAM, ago } from "./History";
 import type { Turn } from "./useChat";
 import { useChat } from "./useChat";
@@ -79,7 +80,17 @@ function Steps({ turn }: { turn: Turn }) {
 }
 
 /** A turn from an earlier visit: what the memory log kept (headline, rows, the query). */
-function RestoredTurn({ turn, onAskAgain, canAsk }: { turn: Turn; onAskAgain: () => void; canAsk: boolean }) {
+function RestoredTurn({
+  turn,
+  sessionId,
+  onAskAgain,
+  canAsk,
+}: {
+  turn: Turn;
+  sessionId: string | null;
+  onAskAgain: () => void;
+  canAsk: boolean;
+}) {
   const config = useConfig();
   const stored = turn.restored;
   const blocks = useMemo(() => blocksFor(turn), [turn]);
@@ -102,9 +113,14 @@ function RestoredTurn({ turn, onAskAgain, canAsk }: { turn: Turn; onAskAgain: ()
         </p>
       )}
       <AnswerBlocks blocks={blocks} />
-      <Button size="sm" onClick={onAskAgain} disabled={!canAsk}>
-        <RotateCcw aria-hidden className="size-3.5" /> Ask again
-      </Button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button size="sm" onClick={onAskAgain} disabled={!canAsk}>
+          <RotateCcw aria-hidden className="size-3.5" /> Ask again
+        </Button>
+        {sessionId && stored.status !== "open" && (
+          <Feedback sessionId={sessionId} turn={stored.number} initial={stored.rating} />
+        )}
+      </div>
     </div>
   );
 }
@@ -129,7 +145,17 @@ function FollowUps({ items, onAsk, disabled }: { items: readonly string[]; onAsk
   );
 }
 
-function AssistantTurn({ turn, onRetry, canRetry }: { turn: Turn; onRetry: () => void; canRetry: boolean }) {
+function AssistantTurn({
+  turn,
+  sessionId,
+  onRetry,
+  canRetry,
+}: {
+  turn: Turn;
+  sessionId: string | null;
+  onRetry: () => void;
+  canRetry: boolean;
+}) {
   const blocks = useMemo(() => blocksFor(turn), [turn]);
   const outcome = turn.done?.outcome;
   const followUp = turn.lane?.route === "L0" && turn.query?.via === "merged";
@@ -165,6 +191,8 @@ function AssistantTurn({ turn, onRetry, canRetry }: { turn: Turn; onRetry: () =>
           <RotateCcw aria-hidden className="size-3.5" /> Retry
         </Button>
       )}
+      {/* only a turn the API closed (done) can be rated; a stopped one is still open there */}
+      {sessionId && turn.done && turn.number !== null && <Feedback sessionId={sessionId} turn={turn.number} />}
     </div>
   );
 }
@@ -326,9 +354,9 @@ export function ChatPage() {
                     </p>
                   </div>
                   {turn.restored ? (
-                    <RestoredTurn turn={turn} onAskAgain={() => chat.ask(turn.question)} canAsk={!busy} />
+                    <RestoredTurn turn={turn} sessionId={sessionId} onAskAgain={() => chat.ask(turn.question)} canAsk={!busy} />
                   ) : (
-                    <AssistantTurn turn={turn} onRetry={() => chat.retry(turn.id)} canRetry={!busy} />
+                    <AssistantTurn turn={turn} sessionId={sessionId} onRetry={() => chat.retry(turn.id)} canRetry={!busy} />
                   )}
                 </div>
               ))}

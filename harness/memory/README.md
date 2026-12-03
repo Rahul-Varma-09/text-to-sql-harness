@@ -11,7 +11,7 @@ projection with live notifications comes in P6.9.
 Other modules import only `harness.memory` (names re-exported from `__init__.py`), never its
 submodules.
 
-- `SessionMemory(events, clock)`: `start(principal)`, `history(principal, limit)`, `load(session_id, principal,
+- `SessionMemory(events, clock)`: `start(principal)`, `history(principal, limit)`, `feedback(...)`, `load(session_id, principal,
   upto_seq=)`, and a turn's steps `ask`, `decide`, `resolve`, `answer`, `fail`, each taking
   the current `WorkingSet` and returning the next.
 - `WorkingSet`: `turns`, `open_turn`, `base` (what a follow-up changes), `last_seq`;
@@ -56,6 +56,16 @@ conversation nobody asked in never shows. `history(principal, limit)` reads it n
 (at most `MAX_HISTORY`) and summarises each conversation from its own log
 (`ConversationSummary`: title, started and last-asked times, turns, last question and
 headline). An agent's history is the history of the user it acts for.
+
+## Feedback (P4.4)
+
+`feedback(session_id, principal, turn=, rating="up"|"down", correction="")` records the
+owner's rating of a finished turn twice: a `feedback.given` event in the conversation's own
+log (folded into `Turn.rating` / `Turn.correction`, the latest counts, so a reopened
+conversation shows it), and one on the shared `feedback` stream with the question, route,
+status, headline and query it rates. That stream is the runtime feedback later phases read
+(review, eval curation) without opening every conversation. A correction is kept with a
+`down` rating only; an open turn raises `TurnClosedError`, an unknown one `NotFoundError`.
 
 ## Follow-ups as deltas (P3.9)
 

@@ -55,6 +55,12 @@ ROUTE_DECIDED: Final = "route.decided"
 IR_RESOLVED: Final = "ir.resolved"
 ANSWER_GIVEN: Final = "answer.given"
 TURN_FAILED: Final = "turn.failed"
+FEEDBACK_GIVEN: Final = "feedback.given"
+FEEDBACK_STREAM: Final = "feedback"
+"""Runtime feedback from every conversation, one event per rating, with the question, query
+and headline it rates: what reviewers and eval curation read without opening each log."""
+
+Rating = Literal["up", "down"]
 
 TurnStatus = Literal["open", "answered", "failed"]
 
@@ -79,6 +85,10 @@ class Turn(CoreModel):
     rows: int | None = None
     failure: str = ""
     """``stage: reason`` for a failed turn."""
+    rating: Rating | None = None
+    """The owner's latest feedback on the turn, if any."""
+    correction: str = ""
+    """What the owner said the answer should have been (with a ``down`` rating)."""
     first_seq: int
     last_seq: int
 
@@ -188,6 +198,23 @@ def apply(state: WorkingSet, event: Event) -> WorkingSet:
                 status="failed",
                 failure=f"{payload.get('stage', '')}: {payload.get('reason', '')}",
             )
+        case "feedback.given":
+            number, rating = payload.get("turn"), payload.get("rating")
+            if not isinstance(number, int) or rating not in ("up", "down"):
+                return state.model_copy(update={"last_seq": event.seq})
+            turns = tuple(
+                t.model_copy(
+                    update={
+                        "rating": rating,
+                        "correction": str(payload.get("correction", "")),
+                        "last_seq": event.seq,
+                    }
+                )
+                if t.number == number
+                else t
+                for t in state.turns
+            )
+            return state.model_copy(update={"turns": turns, "last_seq": event.seq})
         case _:
             return state.model_copy(update={"last_seq": event.seq})  # a later phase's event
 
@@ -265,6 +292,48 @@ class SessionMemory:
             )
             await self._events.append(history_id(self._owner(principal)), [listed])
         return asked
+
+    async def feedback(
+        self,
+        session_id: str,
+        principal: Principal,
+        *,
+        turn: int,
+        rating: Rating,
+        correction: str = "",
+    ) -> WorkingSet:
+        """Record the owner's rating of a finished turn (the latest one counts), in the
+        conversation's log and on the runtime feedback stream. A correction goes with a
+        ``down`` rating only."""
+        state = await self.load(session_id, principal)
+        found = next((t for t in state.turns if t.number == turn), None)
+        if found is None:
+            raise NotFoundError(f"conversation {session_id} has no turn {turn}")
+        if found.status == "open":
+            raise TurnClosedError(f"turn {turn} is still being answered")
+        text = correction.strip() if rating == "down" else ""
+        rated = await self._record(
+            state, principal, FEEDBACK_GIVEN, {"turn": turn, "rating": rating, "correction": text}
+        )
+        runtime = EventDraft(
+            type=FEEDBACK_GIVEN,
+            actor_id=principal.subject_id,
+            occurred_at=self._clock.now(),
+            payload={
+                "session_id": session_id,
+                "turn": turn,
+                "owner": self._owner(principal),
+                "rating": rating,
+                "correction": text,
+                "question": found.question,
+                "route": found.route,
+                "status": found.status,
+                "headline": found.headline,
+                "ir": found.ir.model_dump(mode="json") if found.ir else None,
+            },
+        )
+        await self._events.append(FEEDBACK_STREAM, [runtime])
+        return rated
 
     async def history(self, principal: Principal, limit: int) -> list[ConversationSummary]:
         """The principal's conversations, most recently started first, at most ``limit``

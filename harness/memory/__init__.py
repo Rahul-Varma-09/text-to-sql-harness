@@ -5,6 +5,8 @@ from harness.memory.delta import IRDelta, MergeError, MergeResult, merge
 from harness.memory.session import (
     ANSWER_GIVEN,
     CONVERSATION_LISTED,
+    FEEDBACK_GIVEN,
+    FEEDBACK_STREAM,
     IR_RESOLVED,
     MAX_HISTORY,
     QUESTION_ASKED,
@@ -12,6 +14,7 @@ from harness.memory.session import (
     SESSION_STARTED,
     TURN_FAILED,
     ConversationSummary,
+    Rating,
     SessionMemory,
     Turn,
     TurnClosedError,
@@ -25,6 +28,8 @@ from harness.memory.session import (
 __all__ = [
     "ANSWER_GIVEN",
     "CONVERSATION_LISTED",
+    "FEEDBACK_GIVEN",
+    "FEEDBACK_STREAM",
     "IR_RESOLVED",
     "MAX_HISTORY",
     "QUESTION_ASKED",
@@ -35,6 +40,7 @@ __all__ = [
     "IRDelta",
     "MergeError",
     "MergeResult",
+    "Rating",
     "SessionMemory",
     "Turn",
     "TurnClosedError",

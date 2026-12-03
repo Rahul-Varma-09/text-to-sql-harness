@@ -91,6 +91,8 @@ export function conversation(sessionId: string, questions: string[], status: "an
       headline: status === "failed" && i === questions.length - 1 ? "" : `Answer to ${question}`,
       rows: 2,
       failure: "",
+      rating: null,
+      correction: "",
     })),
   };
 }
@@ -113,6 +115,10 @@ export class FakeAskBackend {
   /** Conversations the sessions endpoints serve, newest first; tests add to it. */
   readonly conversations: Conversation[] = [];
   historyRequests = 0;
+  /** Feedback received, in order: the conversation, the turn number and the body. */
+  readonly feedback: { sessionId: string; turn: number; body: unknown }[] = [];
+  /** Answer the next feedback with this HTTP error instead of accepting it. */
+  feedbackError: { status: number; detail: string } | null = null;
   aborted = 0;
   private scripts: Script[] = [];
 
@@ -132,6 +138,16 @@ export class FakeAskBackend {
       http.get(`*${sessions}`, () => {
         this.historyRequests += 1;
         return HttpResponse.json(this.conversations.map(summary));
+      }),
+      http.post(`*${sessions}/:id/turns/:turn/feedback`, async ({ params, request }) => {
+        if (this.feedbackError) {
+          const { status, detail } = this.feedbackError;
+          this.feedbackError = null;
+          return HttpResponse.json({ detail }, { status });
+        }
+        const body = (await request.json()) as { rating: string; correction?: string };
+        this.feedback.push({ sessionId: String(params.id), turn: Number(params.turn), body });
+        return HttpResponse.json({ number: Number(params.turn), rating: body.rating, correction: body.correction ?? "" });
       }),
       http.get(`*${sessions}/:id`, ({ params }) => {
         const found = this.conversations.find((c) => c.session_id === params.id);

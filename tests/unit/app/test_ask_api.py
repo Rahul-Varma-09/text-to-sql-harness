@@ -476,3 +476,52 @@ def test_a_conversation_opens_for_its_owner_only(client: TestClient, lab: Lab) -
     missing = client.get(_sessions_url(lab, "/no-such-session"), headers=lab.headers())
     assert missing.status_code == 404
     assert client.get(_sessions_url(lab)).status_code == 401  # signed in only
+
+
+# ------------------------------------------------------------------ feedback (P4.4)
+
+
+def test_feedback_rates_a_turn_and_is_kept(client: TestClient, lab: Lab) -> None:
+    session_id = _ask(client, lab, "shipments by channel")[0]["session_id"]
+    url = _sessions_url(lab, f"/{session_id}/turns/1/feedback")
+    down = client.post(
+        url, json={"rating": "down", "correction": "count trips"}, headers=lab.headers()
+    )
+    assert down.status_code == 200, down.text
+    assert (down.json()["rating"], down.json()["correction"]) == ("down", "count trips")
+    turn = client.get(_sessions_url(lab, f"/{session_id}"), headers=lab.headers()).json()
+    assert turn["turns"][0]["rating"] == "down"
+
+
+@pytest.mark.parametrize(
+    ("body", "status"),
+    [
+        ({"rating": "meh"}, 422),
+        ({"rating": "up", "extra": 1}, 422),
+        ({"rating": "down", "correction": "x" * 10_000}, 422),
+    ],
+)
+def test_feedback_refuses_a_bad_body(
+    client: TestClient, lab: Lab, body: dict[str, Any], status: int
+) -> None:
+    session_id = _ask(client, lab, "shipments by channel")[0]["session_id"]
+    url = _sessions_url(lab, f"/{session_id}/turns/1/feedback")
+    assert client.post(url, json=body, headers=lab.headers()).status_code == status
+
+
+def test_feedback_is_the_owners_and_needs_a_finished_turn(client: TestClient, lab: Lab) -> None:
+    session_id = _ask(client, lab, "shipments by channel")[0]["session_id"]
+    url = _sessions_url(lab, f"/{session_id}/turns/1/feedback")
+    assert client.post(url, json={"rating": "up"}, headers=lab.headers(RAVI)).status_code == 403
+    missing = _sessions_url(lab, f"/{session_id}/turns/7/feedback")
+    assert client.post(missing, json={"rating": "up"}, headers=lab.headers()).status_code == 404
+    assert client.post(url, json={"rating": "up"}).status_code == 401
+
+
+async def test_feedback_on_a_turn_still_being_answered_is_a_conflict(lab: Lab) -> None:
+    memory = lab.container.memory
+    state = await memory.ask(await memory.start(ASHA), ASHA, "shipments by channel")  # open
+    with TestClient(create_app(container=lab.container)) as client:
+        url = _sessions_url(lab, f"/{state.session_id}/turns/1/feedback")
+        response = client.post(url, json={"rating": "up"}, headers=lab.headers())
+    assert response.status_code == 409
