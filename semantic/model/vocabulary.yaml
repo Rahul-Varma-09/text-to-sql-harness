@@ -1,0 +1,5 @@
+terms:
+  GMV: orders.gross_order_value
+  AOV: orders.avg_order_value
+  FC: fulfilment_centres
+  billed value: shipments.billed_value

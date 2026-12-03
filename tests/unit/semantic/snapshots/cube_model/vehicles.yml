@@ -1,0 +1,40 @@
+# Generated from the semantic store (dw_ch/vehicles.yaml) by harness.semantic.cube.
+# Do not edit: changes are overwritten. Edit the semantic store instead.
+cubes:
+- name: vehicles
+  data_source: dw_ch
+  sql: SELECT * FROM silver.sz_vehicle FINAL
+  description: One row per delivery vehicle.
+  meta:
+    source: dw_ch
+    domain: operations
+  dimensions:
+  - name: vehicle_type
+    sql: '{CUBE}.vehicle_type'
+    type: string
+  - name: status
+    sql: '{CUBE}.status'
+    type: string
+  - name: city
+    sql: '{CUBE}.city'
+    type: string
+  - name: transporter
+    sql: '{CUBE}.transporter_name'
+    type: string
+  - name: vehicle_id
+    sql: '{CUBE}.vehicle_id'
+    type: string
+    primary_key: true
+    public: false
+  measures:
+  - name: vehicle_count
+    type: count
+    description: Number of vehicles.
+    meta:
+      certified: false
+  access_policy:
+  - groups:
+    - all_domains
+    - domain_operations
+    member_level:
+      includes: '*'

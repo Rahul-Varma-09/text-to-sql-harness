@@ -1,0 +1,30 @@
+Question: How many orders did we get each month this quarter?
+Today: 2 Dec 2026
+
+What was measured
+- Order count (orders.order_count): count of rows in orders. Number of orders. Not certified yet.
+Period: Order date from 1 Oct 2026 to 2 Dec 2026 (the current quarter so far), by month
+Rows in the result: 3 rows
+
+Facts (state numbers exactly as written here)
+Order count
+- Total: 917 across 3 rows
+- Highest: Nov 2026 468 (51.0% of the total); Oct 2026 412 (44.9% of the total); Dec 2026 37 (4.0% of the total)
+- Range: 37 to 468; mean 305.67 per row
+- Change: Oct 2026 412 to Dec 2026 (still in progress) 37: down 375 (-91.0%)
+
+Result rows (first 3 of 3)
+Order date | Order count
+Oct 2026 | 412
+Nov 2026 | 468
+Dec 2026 | 37
+
+=== How this was calculated
+- **Order count** (`orders.order_count`): count of rows in orders. Number of orders. *Not certified yet.*
+- **Period:** Order date from 1 Oct 2026 to 2 Dec 2026 (the current quarter so far), by month, dates in Asia/Kolkata
+- **Filters:** none
+- **Result:** 3 rows; about 48,211 rows read, from source `dw_ch`
+
+=== Caveats
+The last period is still in progress, so its figures are not final and the change into it understates a full period.
+Order count is not certified yet: its definition has not been signed off by a Domain Head.

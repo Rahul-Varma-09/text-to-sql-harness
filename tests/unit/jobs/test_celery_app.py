@@ -1,0 +1,229 @@
+"""The Celery app from settings, with tasks run eagerly (no broker): queues, routes, limits,
+the Beat schedule, the ingestion tasks, and how the API submits work."""
+
+import asyncio
+from collections.abc import Sequence
+from datetime import UTC, datetime
+
+import pytest
+from pydantic import SecretStr
+
+from app.container import build_container
+from app.jobs import build_worker
+from harness.config import Settings
+from harness.core import (
+    CatalogSource,
+    FakeClock,
+    FakeTable,
+    IngestRun,
+    InMemorySourceAdapter,
+    RunStatus,
+)
+from harness.jobs import (
+    BEAT_INGEST_ALL,
+    BEAT_RECALIBRATE,
+    INGEST_ALL,
+    INGEST_QUEUE,
+    INGEST_SOURCE,
+    RECALIBRATE,
+    CeleryJobs,
+    InlineJobs,
+    JobsConfigError,
+    create_producer,
+    create_worker,
+)
+from harness.knowledge import RunInProgressError, RunSummary
+from harness.observability import Telemetry
+
+NOW = datetime(2026, 12, 1, tzinfo=UTC)
+
+
+def _scheduled(settings: Settings, cron: str | None = "0 2 * * *") -> Settings:
+    return settings.model_copy(
+        update={"ingest": settings.ingest.model_copy(update={"schedule_cron": cron})}
+    )
+
+
+def _summary(source_id: str) -> RunSummary:
+    return RunSummary(
+        run=IngestRun(run_id="run-1", source_id=source_id, started_at=NOW),
+        new=(),
+        changed=(),
+        unchanged=0,
+        removed=(),
+        processed=(),
+    )
+
+
+class Calls:
+    def __init__(self, sources: Sequence[str] = ()) -> None:
+        self.runs: list[tuple[str, bool]] = []
+        self.sources = list(sources)
+        self.busy: set[str] = set()
+
+    async def run(self, source_id: str, force: bool) -> RunSummary:
+        if source_id in self.busy:
+            raise RunInProgressError(f"a run of {source_id!r} is already in progress")
+        self.runs.append((source_id, force))
+        return _summary(source_id)
+
+    async def list(self) -> Sequence[str]:
+        return self.sources
+
+
+def test_queues_routes_and_limits_come_from_settings(settings: Settings) -> None:
+    conf = create_producer(settings).conf
+    assert [q.name for q in conf.task_queues] == [
+        settings.celery.default_queue,
+        *settings.celery.queues,
+    ]
+    assert conf.task_default_queue == settings.celery.default_queue
+    assert conf.task_routes == {
+        INGEST_SOURCE: {"queue": INGEST_QUEUE},
+        INGEST_ALL: {"queue": INGEST_QUEUE},
+        RECALIBRATE: {"queue": INGEST_QUEUE},
+    }
+    assert conf.task_time_limit == settings.celery.task_time_limit_s
+    assert conf.worker_concurrency == settings.celery.worker_concurrency
+    assert str(conf.timezone) == settings.celery.timezone
+    assert (conf.task_acks_late, conf.worker_prefetch_multiplier) == (True, 1)
+    assert conf.broker_url == "memory://"  # no broker configured: in-process transport
+    assert conf.beat_schedule == {}  # .env.test leaves INGEST_SCHEDULE_CRON empty
+
+
+def test_the_beat_schedule_comes_from_the_cron_setting(settings: Settings) -> None:
+    beat = create_producer(_scheduled(settings, "30 1 * * 1-5")).conf.beat_schedule
+    entry = beat[BEAT_INGEST_ALL]
+    assert (entry["task"], entry["options"]) == (INGEST_ALL, {"queue": INGEST_QUEUE})
+    assert (entry["schedule"].minute, entry["schedule"].hour) == ({30}, {1})
+
+
+def test_the_ingest_queue_must_be_configured(settings: Settings) -> None:
+    without = settings.model_copy(
+        update={"celery": settings.celery.model_copy(update={"queues": ("insights",)})}
+    )
+    with pytest.raises(JobsConfigError, match="CELERY_QUEUES=insights must include 'ingest'"):
+        create_producer(without)
+
+
+def test_broker_and_backend_come_from_settings(settings: Settings) -> None:
+    celery = settings.celery.model_copy(
+        update={
+            "broker_url": SecretStr("redis://broker:6379/0"),
+            "result_backend": SecretStr("redis://broker:6379/1"),
+        }
+    )
+    conf = create_producer(settings.model_copy(update={"celery": celery})).conf
+    assert (conf.broker_url, conf.result_backend) == (
+        "redis://broker:6379/0",
+        "redis://broker:6379/1",
+    )
+
+
+def test_ingest_source_runs_eagerly(settings: Settings) -> None:
+    calls = Calls()
+    app = create_worker(settings, runner=calls.run, sources=calls.list, eager=True)
+    result = app.tasks[INGEST_SOURCE].delay("dw_ch", True).get()
+    assert calls.runs == [("dw_ch", True)]
+    assert result["run"]["source_id"] == "dw_ch"
+
+
+def test_a_run_in_progress_is_skipped_not_failed(settings: Settings) -> None:
+    calls = Calls()
+    calls.busy.add("dw_ch")
+    app = create_worker(settings, runner=calls.run, sources=calls.list, eager=True)
+    result = app.tasks[INGEST_SOURCE].delay("dw_ch").get()
+    assert result == {"source_id": "dw_ch", "skipped": "a run of 'dw_ch' is already in progress"}
+
+
+def test_ingest_all_fans_out_one_task_per_source(settings: Settings) -> None:
+    calls = Calls(["dw_ch", "ops_ch"])
+    app = create_worker(settings, runner=calls.run, sources=calls.list, eager=True)
+    assert app.tasks[INGEST_ALL].delay().get() == ["dw_ch", "ops_ch"]
+    assert calls.runs == [("dw_ch", False), ("ops_ch", False)]
+
+
+async def test_inline_jobs_run_in_the_request() -> None:
+    calls = Calls()
+    ticket = await InlineJobs(calls.run).submit_ingest("dw_ch", force=False)
+    assert (ticket.state, ticket.run) == ("succeeded", _summary("dw_ch"))
+    assert ticket.job_id.startswith("inline-")
+
+
+async def test_celery_jobs_queue_by_name(settings: Settings) -> None:
+    producer = create_producer(settings)  # in-process transport: sent, not executed
+    ticket = await CeleryJobs(producer).submit_ingest("dw_ch", force=True)
+    assert (ticket.state, ticket.run) == ("queued", None)
+    assert len(ticket.job_id) == 36
+
+
+def test_the_container_picks_celery_only_with_a_broker(
+    settings: Settings, telemetry: Telemetry
+) -> None:
+    assert build_container(settings, telemetry=telemetry).jobs.mode == "inline"
+    brokered = settings.model_copy(
+        update={"celery": settings.celery.model_copy(update={"broker_url": SecretStr("memory://")})}
+    )
+    assert build_container(brokered, telemetry=telemetry).jobs.mode == "celery"
+
+
+def test_the_worker_runs_real_ingestion(settings: Settings, telemetry: Telemetry) -> None:
+    """The app's worker composition, eagerly, on a registered in-memory source."""
+    clock = FakeClock(NOW)
+    table = FakeTable(
+        namespace="silver",
+        name="sz_region",
+        columns=(("fc_code", "String"), ("city", "String")),
+        rows=(("FC00001", "Pune"),),
+    )
+    container = build_container(
+        settings,
+        telemetry=telemetry,
+        clock=clock,
+        source_adapters=lambda sid, _: InMemorySourceAdapter(sid, [table], clock=clock),
+    )
+    unregistered = build_worker(settings, containers=lambda: container, eager=True)
+    assert unregistered.tasks[INGEST_ALL].delay().get() == []  # nothing registered yet
+
+    asyncio.run(
+        container.stores.catalog.upsert_source(
+            CatalogSource(
+                source_id="dw_ch",
+                engine="memory",
+                display_name="Warehouse",
+                created_at=NOW,
+                updated_at=NOW,
+            )
+        )
+    )
+    assert unregistered.tasks[INGEST_ALL].delay().get() == ["dw_ch"]
+    latest = asyncio.run(container.stores.catalog.latest_run("dw_ch"))
+    assert latest is not None
+    assert latest.status is RunStatus.SUCCEEDED
+    assert latest.stats["objects"] == 1
+    # the worker brings what follows the catalog up to date: the new table has a card
+    cards = asyncio.run(container.vectors.ids("cards"))
+    assert "table:dw_ch.silver.sz_region" in cards
+
+
+def test_recalibration_is_scheduled_and_runs_per_source(settings: Settings) -> None:
+    scheduled = settings.model_copy(
+        update={"ingest": settings.ingest.model_copy(update={"recalibration_cron": "0 3 * * 1"})}
+    )
+    beat = create_producer(scheduled).conf.beat_schedule
+    entry = beat[BEAT_RECALIBRATE]
+    assert (entry["task"], entry["options"]) == (RECALIBRATE, {"queue": INGEST_QUEUE})
+    assert BEAT_RECALIBRATE not in create_producer(settings).conf.beat_schedule  # empty = off
+
+    calls = Calls(["dw_ch", "ops_ch"])
+    reported: list[str] = []
+
+    async def recalibrate(source_id: str) -> object:
+        reported.append(source_id)
+        return None
+
+    app = create_worker(
+        settings, runner=calls.run, sources=calls.list, recalibrate=recalibrate, eager=True
+    )
+    assert app.tasks[RECALIBRATE].delay().get() == ["dw_ch", "ops_ch"]
+    assert reported == ["dw_ch", "ops_ch"]

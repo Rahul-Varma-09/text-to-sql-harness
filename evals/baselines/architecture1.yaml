@@ -1,0 +1,20 @@
+# Baseline for the Phase 3 exit gate: the system the harness replaces ("Architecture 1"),
+# measured on the same questions as evals/golden/clickhouse_v1.yaml. Fill in the numbers after
+# running those questions through Architecture 1; until then every eval report says "no
+# baseline recorded yet". The report compares each number with the harness's own.
+#
+#   accuracy           share of questions answered correctly, 0 to 1 (same rule: the answer's
+#                      rows equal the reference query's; for questions that should not get rows,
+#                      it declined, asked back or refused as the case says)
+#   tokens_per_answer  mean input + output tokens per question, across all model calls
+#   cost_per_answer    mean model cost per question, in USD (the same price table as
+#                      config/llm_prices.toml, so the two are comparable)
+#   cases              how many of the golden questions were measured
+
+system: Architecture 1
+measured_on: null      # e.g. 2026-12-10
+cases: null
+accuracy: null
+tokens_per_answer: null
+cost_per_answer: null
+notes: ""

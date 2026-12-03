@@ -1,0 +1,229 @@
+"""Run a golden set (P3.12): ``python -m app.evals`` (``make eval``, ``make eval-smoke``,
+``make eval-oracle``, ``make eval-record``).
+
+    python -m app.evals --llm oracle            # the pipeline and the reference queries, no model
+    python -m app.evals --llm live --sample 30  # the real model, 30 cases, cost-capped
+    python -m app.evals --llm record            # the real model, saving its answers for replay
+    python -m app.evals --llm replay            # those saved answers again, for free
+
+Settings come from the environment (``ENV_FILE``, e.g. ``.env.integration`` for the stack's
+ClickHouse and Cube). The planner's clock is set to the golden set's ``today``, so relative
+periods resolve the same on every run. Reference queries run on the source as its own role,
+with ``join_use_nulls = 1`` (as Cube's ClickHouse driver does), so missing related records are
+NULL, not empty strings. Reports go to ``EVAL_REPORT_DIR``; a record run also writes
+``<set>.recorded.json`` next to the set, naming the models, so replay knows its answers exist."""
+
+import argparse
+import asyncio
+import dataclasses
+import json
+import logging
+import sys
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime, time
+from pathlib import Path
+
+from app.container import Container, build_container
+from harness.config import Settings, get_settings
+from harness.core import (
+    CompiledQuery,
+    FakeClock,
+    InMemoryCacheStore,
+    InMemoryEventStore,
+    LlmClient,
+    Principal,
+    PrincipalKind,
+    Role,
+    StoreBundle,
+    VectorStore,
+)
+from harness.evals import (
+    EvalRun,
+    EvalRunner,
+    GoldenSet,
+    Mode,
+    Summary,
+    load_baseline,
+    load_golden_set,
+    oracle_responders,
+    summarise_run,
+    write_report,
+)
+from harness.knowledge import release
+from harness.memory import SessionMemory
+from harness.query import Planner, ResultCache, SemanticCache
+
+log = logging.getLogger(__name__)
+
+REFERENCE_SETTINGS = "SETTINGS join_use_nulls = 1"
+
+
+@dataclass(frozen=True)
+class EvalOutcome:
+    run: EvalRun
+    summary: Summary
+    report_json: Path
+    report_md: Path
+
+
+def recorded_marker(golden_path: Path) -> Path:
+    return golden_path.with_name(f"{golden_path.stem}.recorded.json")
+
+
+def service_principal(settings: Settings, source_id: str) -> Principal:
+    return Principal(
+        subject_id="eval-runner",
+        kind=PrincipalKind.SERVICE,
+        display_name="Eval runner",
+        roles=frozenset({Role.VIEWER}),
+        db_role=settings.sources[source_id].role,
+    )
+
+
+def _settings_for(settings: Settings, mode: Mode) -> Settings:
+    """The LLM mode a run needs: the oracle is the fake model, scripted and metered."""
+    llm_mode = "fake" if mode == "oracle" else mode
+    return settings.model_copy(update={"llm": settings.llm.model_copy(update={"mode": llm_mode})})
+
+
+async def run_eval(
+    settings: Settings,
+    golden: GoldenSet,
+    mode: Mode,
+    *,
+    report_dir: Path,
+    llm: LlmClient | None = None,
+    stores: StoreBundle | None = None,
+    vectors: VectorStore | None = None,
+) -> EvalOutcome:
+    """The golden set through a container built from ``settings``, as the app runs."""
+    fakes = oracle_responders(golden) if mode == "oracle" and llm is None else None
+    built = build_container(
+        _settings_for(settings, mode),
+        llm=llm,
+        stores=stores,
+        vectors=vectors,
+        llm_fake_responses=fakes,
+    )
+    # only the planner's "today" is fixed: tokens, memory and caches keep real time (Cube
+    # refuses a token that expired by the wall clock)
+    today = FakeClock(datetime.combine(golden.today, time(12), tzinfo=UTC))
+    isolated = InMemoryCacheStore(built.clock)
+    container = dataclasses.replace(
+        built,
+        planner=Planner(
+            {sid: source.adapter for sid, source in settings.sources.items()},
+            today,
+            max_rows=settings.query.max_rows,
+            timezone=golden.timezone,
+        ),
+        # an eval writes nothing the app shares: its conversations and both caches stay in
+        # this process (a shared cache must never serve the oracle's scripted answers)
+        memory=SessionMemory(InMemoryEventStore(), built.clock),
+        cache=isolated,
+        result_cache=ResultCache(isolated, built.clock, ttl_s=settings.cache.ttl_s),
+        semantic_cache=SemanticCache(
+            isolated, built.clock, ttl_s=settings.cache.ttl_s, answer_style="eval"
+        ),
+    )
+    await release(built.cache)  # the configured (maybe shared) cache is never used
+    await container.stores.open()
+    try:
+        await container.regenerate_cube_model()
+        await container.warm_compiler()
+        run = await _run(container, golden, mode)
+    finally:
+        await container.stores.close()
+        await release(container.compiler)
+        await container.source_pool.close()
+        await release(container.cache)
+    summary = summarise_run(run)
+    baseline_file = settings.evals.baseline_file
+    baseline = load_baseline(Path(baseline_file) if baseline_file else None)
+    report_json, report_md = write_report(run, summary, baseline, report_dir)
+    return EvalOutcome(run, summary, report_json, report_md)
+
+
+async def _run(container: Container, golden: GoldenSet, mode: Mode) -> EvalRun:
+    settings = container.settings
+    principal = service_principal(settings, golden.source_id)
+    source = container.source_pool.get(golden.source_id)
+    engine = settings.sources[golden.source_id].adapter
+
+    async def reference(sql: str) -> Sequence[Sequence[object]]:
+        statement = f"{sql.strip()} {REFERENCE_SETTINGS}" if engine == "clickhouse" else sql
+        result = await source.execute(
+            CompiledQuery(engine=engine, statement=statement),
+            principal,
+            max_rows=settings.query.max_rows,
+            timeout_s=settings.cube.timeout_s,
+        )
+        return result.rows
+
+    def progress(case: object) -> None:
+        log.info("%s", case)
+
+    runner = EvalRunner(
+        lambda: container.ask,
+        container.usage,
+        reference,
+        principal,
+        container.clock,
+        max_cost=settings.evals.max_cost,
+    )
+    return await runner.run(golden, mode, progress=progress)
+
+
+def _write_marker(golden_path: Path, settings: Settings, outcome: EvalOutcome) -> None:
+    marker = {
+        "set": outcome.run.set_name,
+        "recorded_at": outcome.run.finished_at.isoformat(),
+        "small_model": settings.llm.small_model,
+        "frontier_model": settings.llm.frontier_model,
+        "cases": outcome.summary.ran,
+        "correct": outcome.summary.accuracy.correct,
+        "case_ids": [c.id for c in outcome.run.cases if not c.skipped],
+    }
+    recorded_marker(golden_path).write_text(json.dumps(marker, indent=2) + "\n", encoding="utf-8")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m app.evals", description=__doc__.split("\n")[0])
+    parser.add_argument("--set", type=Path, help="golden set file (default EVAL_GOLDEN_SET)")
+    parser.add_argument("--llm", choices=["oracle", "replay", "record", "live"], default="oracle")
+    parser.add_argument("--sample", type=int, help="run this many cases, spread across the set")
+    parser.add_argument(
+        "--smoke", action="store_true", help="run the quick sample (EVAL_SAMPLE cases)"
+    )
+    parser.add_argument("--out", type=Path, help="report directory (default EVAL_REPORT_DIR)")
+    parser.add_argument(
+        "--min-accuracy", type=float, help="exit 1 when accuracy is below this (0 to 1)"
+    )
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
+    settings = get_settings()
+    path = args.set or Path(settings.evals.golden_set)
+    golden = load_golden_set(path).sample(settings.evals.sample if args.smoke else args.sample)
+    mode: Mode = args.llm
+    outcome = asyncio.run(
+        run_eval(settings, golden, mode, report_dir=args.out or Path(settings.evals.report_dir))
+    )
+    if mode == "record":
+        _write_marker(path, settings, outcome)
+    s = outcome.summary
+    rate = s.accuracy.rate
+    print(
+        f"{golden.name} ({mode}): accuracy {rate * 100 if rate is not None else 0:.1f}% "
+        f"({s.accuracy.correct}/{s.accuracy.total}), tokens per answer "
+        f"{s.tokens_per_answer or 0:,.0f}, cost {s.cost_total:.4f}"
+        + (f", {s.skipped} skipped at the cost cap" if s.skipped else "")
+    )
+    print(f"report: {outcome.report_md}")
+    if args.min_accuracy is not None and (rate or 0) < args.min_accuracy:
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,21 @@
+# Hand-written for the P2.12 spike from semantic/model/dw_ch/vehicles.yaml. Domain: operations.
+cubes:
+  - name: vehicles
+    sql_table: silver.sz_vehicle
+    description: One row per delivery vehicle.
+    dimensions:
+      - {name: vehicle_id, sql: vehicle_id, type: string, primary_key: true, public: false}
+      - {name: vehicle_type, sql: vehicle_type, type: string}
+      - {name: status, sql: status, type: string}
+      - {name: city, sql: city, type: string}
+      - {name: transporter, sql: transporter_name, type: string}
+    measures:
+      - {name: vehicle_count, type: count, description: Number of vehicles.}
+    access_policy:
+      - groups: [analyst, operations]
+        member_level: {includes: "*"}
+      - group: ops_city
+        member_level: {includes: "*"}
+        row_level:
+          filters:
+            - {member: city, operator: equals, values: ["{ securityContext.city }"]}

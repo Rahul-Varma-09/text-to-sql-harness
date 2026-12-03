@@ -1,0 +1,17 @@
+# Hand-written for the P2.12 spike from semantic/model/dw_ch/customers.yaml. Domain: sales.
+cubes:
+  - name: customers
+    sql_table: silver.customer_master
+    description: One row per customer.
+    dimensions:
+      - {name: customer_id, sql: customer_id, type: number, primary_key: true, public: false}
+      - {name: city, sql: city, type: string}
+      - {name: state, sql: state, type: string}
+      - {name: segment, sql: customer_segment, type: string}
+      - {name: registered_at, sql: registration_date, type: time}
+    measures:
+      - {name: customer_count, type: count, description: Number of customers.}
+      - {name: lifetime_revenue, sql: total_revenue, type: sum, format: currency}
+    access_policy:
+      - groups: [analyst, sales]
+        member_level: {includes: "*"}

@@ -1,0 +1,80 @@
+# Every hook runs from the uv-locked environment, so hook versions live in uv.lock
+# alongside everything else. Install with `make install`; run all with `make hooks`.
+default_install_hook_types: [pre-commit]
+repos:
+  - repo: local
+    hooks:
+      - id: trailing-whitespace
+        name: trim trailing whitespace
+        entry: uv run --frozen trailing-whitespace-fixer
+        language: system
+        types: [text]
+      - id: end-of-file-fixer
+        name: fix end of files
+        entry: uv run --frozen end-of-file-fixer
+        language: system
+        types: [text]
+      - id: check-yaml
+        name: check yaml
+        entry: uv run --frozen check-yaml
+        language: system
+        types: [yaml]
+      - id: check-toml
+        name: check toml
+        entry: uv run --frozen check-toml
+        language: system
+        types: [toml]
+      - id: check-merge-conflict
+        name: check for merge conflicts
+        entry: uv run --frozen check-merge-conflict
+        language: system
+        types: [text]
+      - id: check-added-large-files
+        name: check for added large files
+        entry: uv run --frozen check-added-large-files --maxkb=500
+        language: system
+      - id: detect-private-key
+        name: detect private key
+        entry: uv run --frozen detect-private-key
+        language: system
+        types: [text]
+      - id: uv-lock
+        name: uv.lock is up to date
+        entry: uv lock --check
+        language: system
+        files: ^(pyproject\.toml|uv\.lock|adapters/[^/]+/pyproject\.toml)$
+        pass_filenames: false
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --frozen ruff check --fix
+        language: system
+        types_or: [python, pyi]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --frozen ruff format
+        language: system
+        types_or: [python, pyi]
+      - id: module-boundaries
+        name: module boundaries (rule 1)
+        entry: uv run --frozen python scripts/check_boundaries.py
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: hardcoded-config
+        name: no hardcoded config (rule 2)
+        entry: uv run --frozen python scripts/check_hardcoded.py
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: web-lint
+        name: web eslint (incl. hardcode rule)
+        entry: npm --prefix web run lint
+        language: system
+        files: ^web/.*\.(ts|tsx|js)$
+        pass_filenames: false
+      - id: mypy
+        name: mypy --strict
+        entry: uv run --frozen mypy
+        language: system
+        types_or: [python, pyi]
+        pass_filenames: false

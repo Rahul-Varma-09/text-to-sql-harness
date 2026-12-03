@@ -1,0 +1,147 @@
+"""Router and guards, hierarchical retrieval, QueryIR generation and validation, compilers,
+SQL validator, executor, composer and caches (P3, P5)."""
+
+from harness.query.ask import (
+    AnswerEvent,
+    AskEvent,
+    AskPipeline,
+    CacheEvent,
+    DoneEvent,
+    ErrorEvent,
+    LaneEvent,
+    Outcome,
+    QueryEvent,
+    ResultEvent,
+    SessionEvent,
+    StatusEvent,
+    safe_message,
+)
+from harness.query.ask import Stage as AskStage
+from harness.query.cache import (
+    ResultCache,
+    ResultHit,
+    SemanticCache,
+    SemanticHit,
+    semantic_version,
+)
+from harness.query.chart import ChartSpec, ChartType, pick_chart
+from harness.query.compose import (
+    Answer,
+    AnswerSection,
+    Composer,
+    FactSheet,
+    build_fact_sheet,
+    member_label,
+    unsupported,
+)
+from harness.query.execute import Execution, Executor, NotValidatedError, SourcePool
+from harness.query.followup import DeltaGenerator, FollowUp, FollowUpStatus
+from harness.query.generate import Generation, GenerationStatus, IRGenerator
+from harness.query.guard import GuardCode, GuardHit, GuardResult, InputGuard
+from harness.query.guard import clean as clean_question
+from harness.query.joins import JoinPlan, directed_path, join_plan, reach
+from harness.query.numbers import Allowed, NumberToken, extract, format_value, supported
+from harness.query.plan import PlanError, Planner, period_start, resolve_period
+from harness.query.retrieval import Retrieval, Retriever, Stage, ValueHint, mentioned
+from harness.query.router import PreviousTurn, Route, RouteDecision, Router
+from harness.query.sqlcheck import (
+    SqlIssue,
+    SqlIssueCode,
+    SqlValidation,
+    SqlValidator,
+    allowed_tables,
+    check_statement,
+)
+from harness.query.summary import Change, MetricSummary, Ranked, Summary, summarise
+from harness.query.validate import (
+    IRIssue,
+    IRIssueCode,
+    IRValidation,
+    parse_ir,
+    validate_ir,
+)
+
+__all__ = [
+    "Allowed",
+    "Answer",
+    "AnswerEvent",
+    "AnswerSection",
+    "AskEvent",
+    "AskPipeline",
+    "AskStage",
+    "CacheEvent",
+    "Change",
+    "ChartSpec",
+    "ChartType",
+    "Composer",
+    "DeltaGenerator",
+    "DoneEvent",
+    "ErrorEvent",
+    "Execution",
+    "Executor",
+    "FactSheet",
+    "FollowUp",
+    "FollowUpStatus",
+    "Generation",
+    "GenerationStatus",
+    "GuardCode",
+    "GuardHit",
+    "GuardResult",
+    "IRGenerator",
+    "IRIssue",
+    "IRIssueCode",
+    "IRValidation",
+    "InputGuard",
+    "JoinPlan",
+    "LaneEvent",
+    "MetricSummary",
+    "NotValidatedError",
+    "NumberToken",
+    "Outcome",
+    "PlanError",
+    "Planner",
+    "PreviousTurn",
+    "QueryEvent",
+    "Ranked",
+    "ResultCache",
+    "ResultEvent",
+    "ResultHit",
+    "Retrieval",
+    "Retriever",
+    "Route",
+    "RouteDecision",
+    "Router",
+    "SemanticCache",
+    "SemanticHit",
+    "SessionEvent",
+    "SourcePool",
+    "SqlIssue",
+    "SqlIssueCode",
+    "SqlValidation",
+    "SqlValidator",
+    "Stage",
+    "StatusEvent",
+    "Summary",
+    "ValueHint",
+    "allowed_tables",
+    "build_fact_sheet",
+    "check_statement",
+    "clean_question",
+    "directed_path",
+    "extract",
+    "format_value",
+    "join_plan",
+    "member_label",
+    "mentioned",
+    "parse_ir",
+    "period_start",
+    "pick_chart",
+    "reach",
+    "resolve_period",
+    "safe_message",
+    "semantic_version",
+    "summarise",
+    "supported",
+    "unsupported",
+    "validate_ir",
+]

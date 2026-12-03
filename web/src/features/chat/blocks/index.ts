@@ -1,0 +1,52 @@
+/**
+ * The built-in answer blocks and chart renderers, and how a chat turn becomes blocks.
+ * Later phases register more (forecast P8, agent plan P9) on `defaultBlocks()`.
+ */
+import type { Turn } from "../useChat";
+import { ChartBlock, type ChartData } from "./ChartBlock";
+import { NarrativeBlock, type NarrativeData } from "./NarrativeBlock";
+import { QueryBlock, type QueryData } from "./QueryBlock";
+import { TableBlock, type TableData } from "./TableBlock";
+import { chartJsRenderer } from "./charts/chartjs";
+import { ChartRendererRegistry } from "./charts/registry";
+import { fieldsFor } from "./format";
+import { BlockRegistry, type AnswerBlock, type Blocks } from "./registry";
+
+export { AnswerBlocks, BlockRegistry, BlocksProvider, FallbackBlock, useBlocks } from "./registry";
+export type { AnswerBlock, BlockProps, Blocks } from "./registry";
+export { ChartRendererRegistry } from "./charts/registry";
+export type { ChartHandle, ChartRenderer, ChartTheme } from "./charts/registry";
+
+export function defaultBlocks(): Blocks {
+  return {
+    blocks: new BlockRegistry()
+      .register<NarrativeData>("narrative", NarrativeBlock)
+      .register<ChartData>("chart", ChartBlock)
+      .register<TableData>("table", TableBlock)
+      .register<QueryData>("query", QueryBlock),
+    charts: new ChartRendererRegistry().register(chartJsRenderer),
+  };
+}
+
+const DRAWN = new Set(["kpi", "bar", "line"]);
+
+/** A turn's blocks in reading order: the answer, its chart, the rows, then the query. */
+export function blocksFor(turn: Turn): AnswerBlock[] {
+  const blocks: AnswerBlock[] = [];
+  const add = <T>(type: string, data: T) => blocks.push({ id: `${turn.id}:${type}`, type, data });
+  if (turn.answer) add<NarrativeData>("narrative", { answer: turn.answer });
+  const result = turn.result;
+  if (result) {
+    const fields = fieldsFor(result.columns, result.fields ?? [], result.chart.y);
+    const drawn = DRAWN.has(result.chart.type) && result.rows.length > 0;
+    if (drawn) add<ChartData>("chart", { spec: result.chart, fields, rows: result.rows });
+    // A single KPI row says it all; a plotted chart keeps its table one click away.
+    if (result.chart.type !== "kpi" || result.rows.length !== 1) {
+      add<TableData>("table", { fields, rows: result.rows, truncated: result.truncated, collapsed: drawn });
+    }
+  }
+  if (turn.query) {
+    add<QueryData>("query", { ir: turn.query.ir, via: turn.query.via, changes: turn.query.changes, query: result?.query ?? null });
+  }
+  return blocks;
+}

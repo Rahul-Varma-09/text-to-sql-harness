@@ -1,0 +1,94 @@
+"""FastAPI app factory. Every path comes from settings: routers mount at
+``API_BASE_PATH/API_VERSION + ROUTE_<KEY>``; nothing here names a path literally."""
+
+import asyncio
+from collections.abc import AsyncIterator, Mapping
+from contextlib import asynccontextmanager
+from importlib.metadata import version
+
+from fastapi import APIRouter, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.container import Container, build_container
+from app.errors import install_error_handlers
+from app.routers import ask, auth, config, health, review, semantic, sources
+from harness.config import Settings, get_settings
+from harness.knowledge import release
+
+DISTRIBUTION = "t2s-harness"
+
+ROUTERS: Mapping[str, APIRouter] = {
+    "health": health.router,
+    "config": config.router,
+    "auth": auth.router,
+    "sources": sources.router,
+    "review": review.router,
+    "semantic": semantic.router,
+    "ask": ask.router,
+}
+"""Route key (a RouteSettings field) -> router. Feature routers register here as they land."""
+
+
+def api_prefix(settings: Settings) -> str:
+    return f"{settings.api.base_path}/{settings.api.version}"
+
+
+def create_app(settings: Settings | None = None, *, container: Container | None = None) -> FastAPI:
+    if container is None:
+        container = build_container(settings or get_settings())
+    settings = container.settings
+    prefix = api_prefix(settings)
+    routes = settings.routes
+    docs = settings.api.docs_enabled
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        await container.stores.open()
+        try:
+            await container.auth.ensure_bootstrap_admin()
+            # the semantic store may have changed while the app was down (it is files)
+            await container.regenerate_cube_model()
+            warming = asyncio.create_task(container.warm_compiler())  # C6, in the background
+            yield
+        finally:
+            warming.cancel()
+            await container.stores.close()
+            await release(container.compiler)
+            await container.source_pool.close()
+            await release(container.cache)
+            await release(container.vectors)
+            container.telemetry.shutdown()
+
+    app = FastAPI(
+        title=settings.app.name,
+        version=version(DISTRIBUTION),
+        docs_url=f"{prefix}{routes.docs}" if docs else None,
+        openapi_url=f"{prefix}{routes.openapi}" if docs else None,
+        redoc_url=None,
+        swagger_ui_oauth2_redirect_url=None,  # no OAuth flows; avoids an unprefixed route
+        lifespan=lifespan,
+        # FastAPI's native tracing: one span per request with the full route template,
+        # on our provider. Exporters come only from our settings, never FastAPI's env setup.
+        telemetry={
+            "tracer_provider": container.telemetry.provider,
+            "tracing": True,
+            "operation_spans": False,
+            "metrics": False,
+            "logs": False,
+            "auto_configure": False,
+        },
+    )
+    app.state.container = container
+    install_error_handlers(app)
+
+    for key, router in ROUTERS.items():
+        app.include_router(router, prefix=prefix + getattr(routes, key))
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(settings.api.cors_origins),
+        allow_credentials=False,  # bearer tokens travel in headers, not cookies
+        allow_methods=["*"],
+        allow_headers=["Authorization", "Content-Type"],
+    )
+    return app

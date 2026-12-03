@@ -1,0 +1,43 @@
+Question: What was revenue by city over the last 3 months for UPI and card orders?
+Today: 2 Dec 2026
+
+What was measured
+- Revenue (orders.revenue): sum of `total_amount` in orders. Total amount charged for orders. Not certified yet.
+- Avg order value (orders.avg_order_value): average of `total_amount` in orders. Not certified yet.
+Grouped by: Customer city (customers.city)
+Period: Order date from 1 Sep 2026 to 30 Nov 2026 (the previous 3 months)
+Filters: Is cancelled: no; Payment method is one of UPI, Card
+Rows in the result: 4 rows
+
+Facts (state numbers exactly as written here)
+Revenue
+- Total: ₹22,15,068.39 across 4 rows
+- Highest: Pune ₹12,34,567.89 (55.7% of the total); Mumbai ₹8,45,000.00 (38.1% of the total); Nagpur ₹1,20,500.50 (5.4% of the total)
+- Lowest: (no value) ₹15,000.00 (0.7% of the total)
+- Range: ₹15,000.00 to ₹12,34,567.89; mean ₹5,53,767.10 per row
+Avg order value
+- Highest: Mumbai ₹1,730.25; Pune ₹1,520.50; Nagpur ₹980.00
+- Lowest: (no value) ₹750.00
+- Range: ₹750.00 to ₹1,730.25; mean ₹1,245.19 per row
+- 1 row has no value for Customer city (shown as (no value))
+
+Result rows (first 4 of 4)
+Customer city | Revenue | Avg order value
+Pune | ₹12,34,567.89 | ₹1,520.50
+Mumbai | ₹8,45,000.00 | ₹1,730.25
+Nagpur | ₹1,20,500.50 | ₹980.00
+(no value) | ₹15,000.00 | ₹750.00
+
+=== How this was calculated
+- **Revenue** (`orders.revenue`): sum of `total_amount` in orders. Total amount charged for orders. *Not certified yet.*
+- **Avg order value** (`orders.avg_order_value`): average of `total_amount` in orders. *Not certified yet.*
+- **Grouped by:** Customer city
+- **Period:** Order date from 1 Sep 2026 to 30 Nov 2026 (the previous 3 months), dates in Asia/Kolkata
+- **Filters:** Is cancelled: no; Payment method is one of UPI, Card
+- **Sorted by:** Revenue (highest first)
+- **Result:** 4 rows; about 48,211 rows read, from source `dw_ch`
+
+=== Caveats
+1 row has no value for Customer city (shown as (no value)): their related record is missing or blank in the source, so they are counted but can't be attributed.
+Revenue is not certified yet: its definition has not been signed off by a Domain Head.
+Avg order value is not certified yet: its definition has not been signed off by a Domain Head.

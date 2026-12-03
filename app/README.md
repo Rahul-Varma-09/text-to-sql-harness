@@ -1,0 +1,40 @@
+# app
+
+FastAPI application layer and composition root. The app imports `harness.<module>`
+interfaces only; `harness` never imports `app`.
+
+**Delivered in:** P0.7 (factory, health, config, auth dependency); feature routers join in
+later phases.
+
+## Running
+
+```bash
+make dev-api
+```
+
+`python -m app` reads host, port and log level from settings (`ENV_FILE` selects the file).
+`app.main:app` is the ASGI entry point; it turns on global tracing once.
+
+## Layout
+
+| File | Purpose |
+| --- | --- |
+| `factory.py` | `create_app(settings=None, *, container=None)`. Mounts every router in `ROUTERS` at `API_BASE_PATH/API_VERSION + ROUTE_<KEY>`; docs at `ROUTE_DOCS` / `ROUTE_OPENAPI` only when `API_DOCS_ENABLED`; CORS from `API_CORS_ORIGINS`; FastAPI's native request tracing on our provider (exporters only from our settings). |
+| `container.py` | `build_container(settings)`: clock, telemetry, stores, auth service. Tests pass their own clock, telemetry or stores. Startup opens the stores (Postgres refuses to open with migrations pending), creates the bootstrap admin if configured, and closes the stores at shutdown. |
+| `stores.py` | Picks the store bundle named by `META_DB_ADAPTER` from the `t2s.stores` entry points (`memory` built in; `postgres` from `adapter_store_postgres`). |
+| `dependencies.py` | `get_principal` / `CurrentPrincipal` (bearer token to `Principal`; 401 with `WWW-Authenticate: Bearer`), `require_roles(...)` (403). |
+| `routers/health.py` | `GET <prefix><ROUTE_HEALTH>`: liveness, public. |
+| `routers/config.py` | `GET <prefix><ROUTE_CONFIG>`: the web app's runtime config, public. |
+| `routers/auth.py` | At `<prefix><ROUTE_AUTH>`: `POST /login`, `/refresh`, `/logout`, `GET /me`, `POST /password`; admin-only `GET/POST /users`, `PATCH /users/{id}`, `POST /users/{id}/unlock`, `POST /users/{id}/password`, `GET /role-mappings`, `PUT /role-mappings/{role}`. The refresh token travels only in an httpOnly, SameSite=Strict cookie scoped to the auth path (`Secure` outside `APP_ENV=dev`). |
+| `routers/sources.py` | At `<prefix><ROUTE_SOURCES>`, for data engineers and admins (catalog reads also for stewards, domain heads and analysts): `GET /` (all sources), `GET /{id}`, `POST /` register `{source_id, display_name, description}` (idempotent), `POST /{id}/test`, `POST /{id}/runs` (ingestion; optional `{"force": true}`). DSNs come only from settings; responses carry redacted DSNs. |
+| `routers/review.py` | At `<prefix><ROUTE_REVIEW>`, for data stewards, domain heads and admins: `GET /` ranked review queue (`source_id`, `kind`, `limit`, `offset`), `GET /{artifact_id}` (evidence, re-review diff), `POST /decisions` bulk approve or reject at the versions seen |
+| `routers/ask.py` | At `<prefix><ROUTE_ASK>`, for any signed-in user: `POST /` `{question, session_id?, max_age_s?}` answers as a stream of server-sent events (`session`, `status`, `lane`, `query`, `cache`, `result`, `answer`, `error`, always `done` last; see `harness/query/README.md`); the session is resolved first, so another user's is 403 and an unknown one 404. `GET /sessions/{id}`: a conversation's turns, to resume it (owner only). |
+| `sources.py` | Resolves source adapters by `SOURCE__<ID>__ADAPTER` from the `t2s.sources` entry points (`memory` built in: an empty in-process source). |
+| `errors.py` | Maps `ConflictError` to 409, `NotFoundError` (incl. an unconfigured source) to 404, pydantic `ValidationError` to 422, `PasswordPolicyError` to 422, `RateLimitedError` to 429 with `Retry-After`. |
+| `runtime_config.py` | Builds that config (every `ROUTE_*` and `UI_*` as camelCase, browser-safe auth values, no secrets); `python -m app.runtime_config OUT` writes `runtime-config.json` (`make runtime-config OUT=...`). |
+
+## Adding a router
+
+Add the `ROUTE_<KEY>` setting (`.env.example`, `.env.test`, `RouteSettings`), then register
+the router under that key in `ROUTERS`. Protect endpoints with `CurrentPrincipal` or
+`Depends(require_roles(...))`.

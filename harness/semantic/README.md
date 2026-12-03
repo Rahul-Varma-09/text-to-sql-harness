@@ -1,0 +1,146 @@
+# harness.semantic
+
+The in-house semantic store: the source of truth for entities, dimensions, metrics, join paths,
+synonyms and each entity's owning domain. Validation against the catalog, Domain Head
+certification (P2.7) and the Cube model generator (P2.13) build on it.
+
+**Delivered in:** P2.5 (store, validation, API), P2.7 (certification, audit); P2.12 and P2.13 follow.
+
+## Public interface
+
+Other modules import only `harness.semantic` (names re-exported from `__init__.py`), never its
+submodules. The model types and the `SemanticStore` port live in `harness.core` (QueryIR's
+members are `entity.member`).
+
+| Name | Purpose |
+| --- | --- |
+| `SemanticService(store, catalog, audit, clock)` | `model()`, `issues()`, `entity(name)`, `put_entity`, `delete_entity`, `put_vocabulary` (each with `actor`, `note`), `certify(entity, metric, certified=, actor=, domains=)`, `audit_trail(subject)`, `join_path(from, to)`: every change validated and audited |
+| `CertificationDeniedError`, `definition(metric)` | Not the owning Domain Head (403); what a certification vouches for |
+| `YamlSemanticStore(directory)` | The store as YAML files under `SEMANTIC_STORE_DIR` |
+| `validate(model, catalog) -> list[Issue]`, `Issue`, `errors` | The model checked against what ingestion knows |
+| `SemanticValidationError` | A change that would add errors (its `issues`; 422 over HTTP) |
+| `EntityNotFoundError`, `SemanticFileError` | Unknown entity; a store file that can't be read as what its place says |
+
+## The model
+
+An **entity** is one thing the business counts, on one table (`namespace.name`) of one source,
+owned by a **domain**. **Dimensions** (`string`, `number`, `time`, `boolean`) slice and filter;
+**metrics** aggregate (`count`, `count_distinct`, `sum`, `avg`, `min`, `max`), optionally
+filtered by the entity's own dimensions; **joins** reach other entities on column pairs
+(`keys`, not `on`: YAML 1.1 reads a bare `on:` as `true`). Synonyms sit on entities and members;
+`vocabulary.yaml` maps business terms (`GMV`) to an entity or member. `join_path` is the shortest
+chain of joins between two entities, walked in either direction.
+
+## Validation
+
+| Errors (block a change) | Warnings |
+| --- | --- |
+| unregistered source; unknown table or column; a type that doesn't fit (time on text, sum or avg over text, boolean on a non-flag); a metric filter on an unknown dimension; a join to an unknown entity or another source, on a missing column, between different type families, or one a reviewer rejected; a vocabulary term that resolves to nothing; a term or synonym that means two things | a join no inferred relationship supports |
+
+A change is refused only for errors **it adds**; errors the model already had (a file edited by
+hand, a table the source dropped) don't block unrelated changes, and `GET /issues` lists them.
+Saving can't certify a metric: see Certification.
+
+## Storage
+
+```
+semantic/model/                 (SEMANTIC_STORE_DIR)
+  <source_id>/<entity>.yaml     one entity each
+  vocabulary.yaml
+```
+
+Writes are atomic (temporary file, then rename) and leave defaults out. A file whose name or
+folder doesn't match the entity inside it is refused with its path.
+
+## API
+
+At `<prefix><ROUTE_SEMANTIC>`: `GET /model`, `GET /issues`, `GET /entities/{name}`,
+`GET /join-path?from=&to=` for analysts, data engineers, stewards, domain heads and admins;
+`PUT /entities/{name}`, `DELETE /entities/{name}`, `PUT /vocabulary` for stewards, domain heads
+and admins (422 with `issues` when a change adds errors; the warnings left otherwise).
+
+## Certification and audit (P2.7)
+
+- **Only the owning Domain Head certifies.** `certify` needs a Domain Head of the entity's
+  `domain` (admins and stewards can't), and an entity that validates. Withdrawing works the
+  same way.
+- **Certification lasts while what it vouches for holds**: the metric's aggregation, column and
+  filters, and its entity's source, table and domain. Cosmetic edits (description, synonyms,
+  format) keep it; any of those changes lapses it (the save's audit entry lists `lapsed`
+  metrics), and moving an entity to another domain lapses all of them: the new owner certifies.
+  A save never grants certification.
+- **Every change is audited** in the `AuditLog` port (Postgres table `audit_log`, append-only by
+  trigger; migration `0003_audit`): `semantic.entity.put` / `.delete` (before and after, lapsed),
+  `semantic.vocabulary.put` (before and after), `semantic.metric.certify` / `.decertify` (the
+  definition and domain vouched for), each with the actor (`user:<id>`), time and note.
+- **Hand edits can't certify.** A metric marked `certified: true` in the files without a
+  certification on record for its current definition and domain is an error in `issues()`
+  (`certification_not_on_record`).
+- API: `POST /entities/{name}/metrics/{metric}/certification` `{certified, note}` (Domain Heads;
+  403 for other domains); `GET /audit?subject=&limit=` (stewards, domain heads, admins); a
+  `note` query parameter on `PUT`/`DELETE` goes into the audit entry.
+
+## Cards (P2.8)
+
+Short texts in the vector store (`VectorStore` port; collection `cards`), so retrieval can go
+from broad to narrow (P3.3). Built by `build_cards(model, tables)`, indexed by `CardIndex`, and
+kept current by `CardService.refresh()`:
+
+| Level | Kind | One per | Id |
+| --- | --- | --- | --- |
+| 1 | `domain` | domain, listing its entities and key measures | `domain:sales` |
+| 2 | `entity` | semantic entity (description, synonyms, vocabulary terms, members) | `entity:orders` |
+| 2 | `table` | live catalog table no entity covers yet (its ingested description) | `table:dw_ch.silver.sz_trip_scan_data` |
+| 3 | `metric` / `dimension` | member: how it's computed, synonyms, vocabulary terms, certified | `metric:orders.gross_order_value` |
+
+- Text spells identifiers out as words ("gross order value") for meaning and keeps them exact
+  for keywords; members carry their entity's synonyms ("dark store" on `fc_count`).
+- Metadata: `level`, `kind`, `ref`, `title`, `domain`, `source`, `certified`; searches filter on
+  level, kind, domain and source.
+- `rebuild` makes the collection match the cards exactly (upserts all, deletes stale ids).
+- The API refreshes the cards and the value index in the background after every semantic change
+  and certification. `POST /index/rebuild` (stewards, domain heads, admins) rebuilds both now,
+  e.g. after an ingestion run; `GET /cards/search?q=&level=&kind=&domain=&top_k=` searches
+  (readers).
+- With `VECTOR_ADAPTER=qdrant` the search is hybrid (dense + BM25, RRF). The recall test
+  (`tests/integration/vector_qdrant/test_card_recall.py`) asks 22 business questions against
+  the starter model plus 123 unmodelled seed tables: hybrid finds all 22 in the top 5 of their
+  level, dense alone 19.
+
+## Value index (P2.9)
+
+`harness.knowledge.ValueIndex` (collection `values`) answers which column holds a value a
+question names ("Pune", "COD"). It indexes string columns with at most
+`INGEST_VALUE_MAX_DISTINCT` distinct values, from the profiles' `top_values` (so from the
+profiling sample, with no extra source queries): one document per source, object, column and
+value, its text the value alone, tied to the `entity.dimension` that reads the column
+(`dimension_columns(model)`).
+
+`GET /values/resolve?q=&entity=&source=&modelled_only=&top_k=` (readers) ranks matching
+columns: exact whole-word mentions first, then columns of the given entities, then modelled
+columns, then the value's share of the sample. On the seed, "Pune" is in dozens of columns;
+about vehicles it resolves to `vehicles.city`, about shipments to `shipments.customer_city`.
+Document ids carry a hash of their content, so a rebuild embeds only new or changed values
+(1,598 values from 338 seed columns on the first build, none on the next).
+
+## Cube model (P2.13)
+
+`CubeModelWriter` compiles the semantic store into Cube Core YAML in `CUBE_MODEL_DIR`, one file
+per entity, never edited by hand (gitignored; the API regenerates it). It runs when the API
+starts and in the background after every semantic save, delete, vocabulary change and
+certification, with `SEMANTIC_ENGINE=cube` (`native` turns it off). Changed files are replaced
+atomically and files of entities no longer generated removed; Cube's `schemaVersion`
+([../../semantic/cube_conf/cube.js](../../semantic/cube_conf/cube.js)) hashes the files, so a
+running Cube recompiles on its next request.
+
+The mapping follows the P2.12 spike's conditions ([spikes/cube/REPORT.md](../../spikes/cube/REPORT.md)):
+`data_source: <source id>`; `SELECT * FROM <table> FINAL` for ClickHouse tables whose engine
+keeps row versions (the catalog's `SourceObject.engine`); `toBool()` for booleans over integer
+flags; the primary key and joined-on columns as (hidden) dimensions; metrics with their
+filters, format and `meta.certified`; joins within a source; and an access policy per domain
+for the groups `all_domains` and `domain_<domain>`. Entities that don't validate, whose table
+isn't in the catalog, or whose source Cube doesn't serve are left out and logged.
+
+Tests: the starter model's output is a snapshot (`tests/unit/semantic/snapshots/cube_model`,
+`pytest --update-snapshots` to accept a change); `tests/integration/cube` has Cube (started by
+`make infra-up`) serve the generated model on the seed.

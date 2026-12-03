@@ -1,0 +1,46 @@
+# Generated from the semantic store (dw_ch/customers.yaml) by harness.semantic.cube.
+# Do not edit: changes are overwritten. Edit the semantic store instead.
+cubes:
+- name: customers
+  data_source: dw_ch
+  sql: SELECT * FROM silver.customer_master FINAL
+  description: One row per customer.
+  meta:
+    source: dw_ch
+    domain: sales
+  dimensions:
+  - name: city
+    sql: '{CUBE}.city'
+    type: string
+  - name: state
+    sql: '{CUBE}.state'
+    type: string
+  - name: segment
+    sql: '{CUBE}.customer_segment'
+    type: string
+  - name: registered_at
+    sql: '{CUBE}.registration_date'
+    type: time
+  - name: customer_id
+    sql: '{CUBE}.customer_id'
+    type: number
+    primary_key: true
+    public: false
+  measures:
+  - name: customer_count
+    type: count
+    description: Number of customers.
+    meta:
+      certified: false
+  - name: lifetime_revenue
+    type: sum
+    sql: '{CUBE}.total_revenue'
+    format: currency
+    meta:
+      certified: false
+  access_policy:
+  - groups:
+    - all_domains
+    - domain_sales
+    member_level:
+      includes: '*'

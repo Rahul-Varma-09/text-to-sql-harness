@@ -1,0 +1,18 @@
+{
+  "dimensions": [
+    "vehicles.transporter"
+  ],
+  "filters": [],
+  "limit": 5,
+  "measures": [
+    "vehicles.vehicle_count"
+  ],
+  "order": [
+    [
+      "vehicles.vehicle_count",
+      "desc"
+    ]
+  ],
+  "timeDimensions": [],
+  "timezone": "Asia/Kolkata"
+}

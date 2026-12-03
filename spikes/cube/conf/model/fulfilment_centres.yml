@@ -1,0 +1,22 @@
+# Hand-written for the P2.12 spike from semantic/model/dw_ch/fulfilment_centres.yaml;
+# P2.13 generates these. Domain: operations.
+cubes:
+  - name: fulfilment_centres
+    sql_table: silver.sz_fc_master
+    description: One row per fulfilment centre (FC), the hub trips and shipments go out from.
+    dimensions:
+      - {name: fc_code, sql: fc_code, type: string, primary_key: true, public: true}
+      - {name: fc_name, sql: fc_name, type: string}
+      - {name: city, sql: city, type: string}
+      - {name: state, sql: state, type: string}
+      - {name: fc_type, sql: fc_type, type: string}
+    measures:
+      - {name: fc_count, sql: fc_code, type: count_distinct, description: Number of fulfilment centres.}
+    access_policy:
+      - groups: [analyst, operations]
+        member_level: {includes: "*"}
+      - group: ops_city
+        member_level: {includes: "*"}
+        row_level:
+          filters:
+            - {member: city, operator: equals, values: ["{ securityContext.city }"]}

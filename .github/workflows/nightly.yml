@@ -1,0 +1,67 @@
+# Nightly at 02:00 IST, and on demand: every tier on everything.
+#   T0-T2 full, T3 integration, T4 phase exit tests, T5 live evals (only when the
+#   LLM_API_KEY secret is set; cost-capped once the eval runner lands in P3.12).
+name: nightly
+
+on:
+  schedule:
+    - cron: "30 20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  full:
+    name: T0-T2 full (backend and web)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: uv sync --frozen --all-packages
+      - run: make web-install
+      - run: make test-all
+
+  integration-and-phases:
+    name: T3 integration + T4 phase exit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen --all-packages
+      - run: make infra-up
+      - run: make test-int
+      - run: make test-phases
+      - if: always()
+        run: make infra-down
+
+  evals:
+    name: T5 live evals
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen --all-packages
+      - name: Live evals
+        run: |
+          if [ -z "${LLM_API_KEY}" ]; then
+            echo "LLM_API_KEY secret not set; skipping live evals"
+            exit 0
+          fi
+          make test-eval

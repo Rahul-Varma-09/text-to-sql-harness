@@ -1,0 +1,42 @@
+# Generated from the semantic store (dw_ch/fulfilment_centres.yaml) by harness.semantic.cube.
+# Do not edit: changes are overwritten. Edit the semantic store instead.
+cubes:
+- name: fulfilment_centres
+  data_source: dw_ch
+  sql: SELECT * FROM silver.sz_fc_master FINAL
+  description: One row per fulfilment centre (FC), the hub trips and shipments go out from.
+  meta:
+    source: dw_ch
+    domain: operations
+  dimensions:
+  - name: fc_code
+    sql: '{CUBE}.fc_code'
+    type: string
+    primary_key: true
+    public: true
+    description: Code of the fulfilment centre.
+  - name: fc_name
+    sql: '{CUBE}.fc_name'
+    type: string
+  - name: city
+    sql: '{CUBE}.city'
+    type: string
+  - name: state
+    sql: '{CUBE}.state'
+    type: string
+  - name: fc_type
+    sql: '{CUBE}.fc_type'
+    type: string
+  measures:
+  - name: fc_count
+    type: count_distinct
+    sql: '{CUBE}.fc_code'
+    description: Number of fulfilment centres.
+    meta:
+      certified: false
+  access_policy:
+  - groups:
+    - all_domains
+    - domain_operations
+    member_level:
+      includes: '*'

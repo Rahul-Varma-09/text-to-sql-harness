@@ -1,0 +1,66 @@
+# web
+
+The React app: a config-driven shell plus feature modules. It is built once and configured
+at start-up from the runtime config, so the same build runs in every environment.
+
+**Delivered in:** P0.10 (shell), P0.12 (sign-in, renewal, role guards, users and roles admin),
+P1.10 (Sources page and Catalog browser);
+feature screens arrive with their phases.
+
+## Running
+
+```bash
+make web-install
+```
+
+```bash
+make dev-api
+```
+
+```bash
+make web-dev
+```
+
+Start the API first: at start-up the dev server reads the API's runtime config (from
+`VITE_DEV_PROXY_TARGET` + `VITE_RUNTIME_CONFIG_URL`) to learn which path prefix to proxy.
+`web/.env` (copy `web/.env.example`) holds only those two keys.
+
+| Command | What it does |
+| --- | --- |
+| `make web-check` | ESLint (incl. `t2s/no-hardcoded-config`), `tsc --noEmit`, Vitest |
+| `make web-build` | Production build into `web/dist` |
+| `make web-fixture` | Regenerate `src/test/runtime-config.fixture.json` from `.env.test` |
+
+## How it fits together
+
+| Piece | Where | Notes |
+| --- | --- | --- |
+| Runtime config | `src/config` | `loadRuntimeConfig()` fetches and validates it before the first render (every problem listed); `ConfigProvider` / `useConfig()` expose it. A bad config renders an error screen, not a broken app. |
+| API client | `src/api` | `api.url(routeKey, path?)` builds `prefix + routes[key]`; components never build URLs. `getJson` sends the bearer token when there is one and raises `ApiError`. |
+| Feature modules | `src/app/features.tsx` | Each feature registers a page, nav label and the roles that may use it. `UI_FEATURES` turns them on; `UI_ROUTE_<FEATURE>` gives each its path; the nav shows only what the user's roles allow. Placeholders until their phase lands. |
+| Routing | `src/app/routes.tsx` | Built from config: one route per enabled feature, the status page at `UI_ROUTE_STATUS`, home goes to chat when it is enabled (else the status page), anything else is "not found". |
+| Auth | `src/auth` | `AuthSession` keeps the access token in memory only; the refresh token is an httpOnly cookie the page never sees. Silent sign-in at start-up, renewal at 80% of the token's lifetime (`RENEW_AT`), and on any 401 the API client renews once and retries. Concurrent renewals share one request, because presenting a refresh token twice looks like theft to the server and ends the session. |
+| Guards | `src/auth/guards.tsx` | `RequireAuth` sends anonymous users to `UI_ROUTE_LOGIN` and back afterwards, and holds users who must change their password on `UI_ROUTE_ACCOUNT`. `RequireRoles` shows "Not allowed". |
+| Sources | `src/features/sources` | Data engineers and admins: each configured source's state and connection (user@host:port, databases, TLS; never the password), register, test the connection, run ingestion (or re-run every object) and follow it: last run status and stats; the page polls every `UI_POLL_INTERVAL_MS` while a run is queued or running. |
+| Chat | `src/features/chat` | Ask in plain words and watch the answer arrive. `stream.ts` parses SSE (chunks split anywhere, CRLF, comments, multi-line data, UTF-8 split mid-character) and turns each message into a typed `AskEvent`; `transportFor()` picks the transport from `UI_STREAM_TRANSPORT` (only `sse` is served). A stream that closes without `done` is an error, not a silent stop. `useChat()` keeps the turns (one reducer: start, event, stop, fail), sends `session_id` once the server has given one so follow-ups build on the last answer, and gives each run its own `AbortController`: Stop aborts the request, Retry asks the same question again, New conversation starts a fresh session. The page shows live steps that collapse to "Answered in X s · N steps", the lane note for follow-ups, the answer as blocks (next row) and a cache badge. |
+| Answer blocks | `src/features/chat/blocks` | An answer is a list of typed blocks drawn through `BlockRegistry` (`defaultBlocks()`): **narrative** (headline and sections), **chart**, **table**, **query**. `blocksFor(turn)` builds them from the stream; later kinds (forecast, finding, agent plan) register a component and need no change to the chat page. A type nobody registered, or a block that throws, falls back to a read-only view of its data as text (an error boundary per block keeps the rest of the answer). **Chart**: the backend sends a spec (`harness/query/chart.py`), never a picture; `chartModel()` reshapes rows into labels and series (pivoting a series dimension, time oldest first); `kpi` shows key figures, `bar`/`line` go to a `ChartRenderer` picked by `UI_CHART_RENDERER` from `ChartRendererRegistry` (Chart.js registered, loaded as its own chunk on the first chart). Colours come from the `--t2s-chart-1..6` tokens (validated for colour-blind separation in light and dark) and charts redraw when the theme changes; each canvas has a text description. **Table**: labels and formats from the result's `fields` (currency in `UI_CURRENCY`, locale `UI_DEFAULT_LOCALE`, time buckets by granularity), sortable, paged by `UI_PAGE_SIZE`, collapsed under a chart. **Query**: the SQL that ran (dialect, source, copy) and the semantic query. |
+| Catalog | `src/features/catalog` | Engineers, stewards, domain heads, analysts, admins: a registered source's objects by database (searchable), and one object's keys, columns with type, group, description, nulls, distinct and frequent values, and the joins inferred to and from it. `?source=&object=ns.name` deep-links. |
+| Shared UI | `src/ui` | Control and badge styles from the design tokens, `errorText`, `subPath` (encoded API sub-paths, so components hold no path literals), locale-aware formatting. |
+| Admin | `src/features/admin` | Users (create with a temporary password, edit roles and domains, activate, unlock, reset password) and app-role to database-role mappings. |
+| Status page | `src/app/pages.tsx` | API health and the runtime config: the P0 proof that the shell boots from `.env`. |
+| Design tokens | `src/styles/index.css` | Colours exist only as `--t2s-*` variables per theme (`UI_THEME` sets `<html data-theme>`), mapped to Tailwind utilities (`bg-surface`, `text-fg`, `text-muted`, `border-border`, `bg-accent`, `text-danger`). |
+
+## Rules
+
+- **No hardcoded config.** The local ESLint rule `t2s/no-hardcoded-config` fails on URL,
+  host, host:port, absolute-path and model-ID literals (including in JSX attributes and
+  template strings) outside `src/config`, tests and tooling. It mirrors
+  `scripts/check_hardcoded.py`.
+- **Tests run against the backend's real config.** `src/test/runtime-config.fixture.json` is
+  generated by the backend; `tests/unit/app/test_app.py` fails if it drifts. MSW handlers
+  are built from that config through `api.url`, so mocks use the same URLs as the app.
+- `src/test/askBackend.ts` scripts the ask stream through MSW (a full answer, a stream that hangs until
+  aborted, a dropped connection, an HTTP error); `answered()` builds a realistic event sequence.
+- `src/test/authBackend.ts` is an in-memory fake of the auth API served through MSW; tests
+  install it with `installAuthBackend(config)` and sign users in with `backend.signIn(user)`.
+- Each Vitest test has a 1 s limit, as unit tests do in the backend.

@@ -1,0 +1,162 @@
+[project]
+name = "t2s-harness"
+version = "0.1.0"
+description = "Governed text-to-SQL harness: semantic-layer answers, insights, forecasts and governed agents."
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "argon2-cffi>=25.1.0",
+    "celery[redis]>=5.7.0",
+    "fastapi>=0.165.0",
+    "opentelemetry-api>=1.45.2",
+    "opentelemetry-exporter-otlp-proto-http>=1.45.2",
+    "opentelemetry-sdk>=1.45.2",
+    "pydantic>=2.14.4",
+    "pydantic-core>=2.50.5",
+    "pyjwt>=2.15.1",
+    "python-dotenv>=1.2.4",
+    "pyyaml>=6.0.4",
+    "sqlglot>=30.35.0",
+    "uvicorn>=0.55.0",
+]
+
+# Store bundles selectable by META_DB_ADAPTER; adapter packages add their own.
+[project.entry-points."t2s.stores"]
+memory = "app.stores:memory_stores"
+
+# Source adapters selectable by SOURCE__<ID>__ADAPTER; adapter packages add their own.
+[project.entry-points."t2s.sources"]
+memory = "app.sources:memory_source"
+
+# Cache stores: `memory` unless MEMORY_CACHE_URL selects an adapter package (`redis`).
+[project.entry-points."t2s.caches"]
+memory = "app.caches:memory_cache"
+
+# Vector stores selectable by VECTOR_ADAPTER; adapter packages add their own.
+[project.entry-points."t2s.vectors"]
+memory = "app.vectors:memory_vectors"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["harness", "app"]
+
+# Adapters are separate workspace members, one package per adapter (rule 1).
+[tool.uv.sources]
+t2s-adapter-cache-redis = { workspace = true }
+t2s-adapter-compiler-cube = { workspace = true }
+t2s-adapter-llm = { workspace = true }
+t2s-adapter-store-postgres = { workspace = true }
+t2s-adapter-src-clickhouse = { workspace = true }
+t2s-adapter-vector-qdrant = { workspace = true }
+
+[tool.uv.workspace]
+members = ["adapters/*"]
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+src = [".", "scripts", "adapters/*"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F",   # pycodestyle, pyflakes
+    "I",             # isort
+    "N",             # pep8-naming
+    "UP",            # pyupgrade
+    "B",             # bugbear
+    "SIM",           # simplify
+    "C4",            # comprehensions
+    "PT",            # pytest style
+    "RET",           # return
+    "TID",           # tidy imports (banned APIs, no parent-relative imports)
+    "S",             # bandit
+    "RUF",
+]
+ignore = []
+
+[tool.ruff.lint.per-file-ignores]
+"{tests,testkit}/**" = ["S101", "S105", "S106"]  # asserts, and fake secrets as fixtures
+"harness/config/**" = ["TID251"]
+"testkit/seed/**" = ["S311", "S608"]          # synthetic data, not crypto; SQL built from trusted schema        # the only place allowed to read the environment
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "parents"        # cross-module imports must be absolute so boundaries are checkable
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"os.environ".msg = "Read configuration through harness.config (one typed Settings object), never os.environ."
+"os.getenv".msg = "Read configuration through harness.config (one typed Settings object), never os.getenv."
+"os.putenv".msg = "Configuration comes from .env via harness.config; do not write the environment."
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.14"
+strict = true
+files = ["harness", "app", "adapters", "testkit", "scripts", "tests"]
+mypy_path = ["scripts"]
+warn_unreachable = true
+plugins = ["pydantic.mypy"]
+enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = [".", "scripts"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = ["--strict-markers", "--strict-config", "--import-mode=importlib", "-ra"]
+# Tier markers, per-test timeouts and per-tier budgets come from testkit/pytest_tiers.py.
+# A unit test over 1 s fails; a tier whose tests sum past its budget fails the run.
+tier_timeouts = ["unit=1", "contract=2", "integration=120", "phase=300", "eval=900"]
+tier_budgets = ["unit=60", "contract=20", "integration=480", "phase=900"]
+markers = [
+    "unit: T1 pure logic against in-memory fakes; no I/O",
+    "contract: T2 adapter checked against its port's shared contract suite",
+    "integration: T3 real engines in containers with the tiny seed dataset",
+    "phase(n): T4 phase exit test for phase n",
+    "eval: T5 golden-set evaluation against live models",
+    "clickhouse: needs the ClickHouse engine",
+    "postgres: needs the Postgres engine",
+    "mongodb: needs the MongoDB engine",
+    "cassandra: needs the Cassandra engine",
+    "trino: needs the Trino engine",
+    "redis: needs the Redis broker (Celery)",
+    "qdrant: needs the Qdrant vector engine (embeddings run locally with FastEmbed)",
+    "cube: needs Cube Core (the integration stack's cube service)",
+]
+
+[dependency-groups]
+dev = [
+    "celery-types>=0.26.0",
+    "clickhouse-connect>=1.13.0",
+    "httpx>=0.29.0",
+    "hypothesis==6.170.15",
+    "jsonschema==4.26.0",
+    "types-jsonschema==4.26.0.20261006",
+    "skills-ref==0.1.1",
+    "mypy>=2.4.1",
+    "pre-commit>=4.7.0",
+    "pre-commit-hooks>=6.0.0",
+    "psycopg[binary]>=3.3.9",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-timeout>=2.4.0",
+    "pytest-xdist>=3.8.0",
+    "ruff>=0.17.6",
+    "t2s-adapter-cache-redis",
+    "t2s-adapter-compiler-cube",
+    "t2s-adapter-llm",
+    "t2s-adapter-src-clickhouse",
+    "t2s-adapter-store-postgres",
+    "t2s-adapter-vector-qdrant",
+    "types-pyyaml>=6.0.12.20261122",
+]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true

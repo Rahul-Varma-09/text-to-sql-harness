@@ -1,0 +1,74 @@
+# P3.6 SQL validator fixtures. `allowed`: statements Cube generated for the starter model on
+# the seed (P3.5), which must pass. `forbidden`: statements that must be refused, each with
+# the issue code it must raise. Tables the fixtures may read (the plan's allow-list):
+#   silver.order_summary, silver.customer_master, silver.sz_shipment, silver.sz_trip,
+#   silver.sz_vehicle. The fetch limit is 10001. Add attack cases here (P10.6).
+
+allowed:
+  - |
+    SELECT `customers`.city `customers__city`, sum(`orders`.total_amount) `orders__revenue`
+    FROM  (SELECT * FROM silver.order_summary FINAL)  AS `orders`
+    LEFT JOIN  (SELECT * FROM silver.customer_master FINAL)  AS `customers` ON `orders`.customer_id = `customers`.customer_id
+    WHERE (toBool(`orders`.is_cancelled) = 'false')
+    GROUP BY 1
+    ORDER BY  2  DESC
+    LIMIT 10001
+  - |
+    SELECT toDateTime64(toStartOfMonth(toTimeZone(toDateTime64(`orders`.order_date, 6), 'UTC'), 'UTC'), 0, 'UTC') `orders__order_date_month`, count(`orders`.order_id) `orders__order_count`
+    FROM  (SELECT * FROM silver.order_summary FINAL)  AS `orders`
+    WHERE (`orders`.order_date >= parseDateTime64BestEffort('2026-03-01T00:00:00.000Z', 3) AND `orders`.order_date <= parseDateTime64BestEffort('2026-06-30T23:59:59.999Z', 3))
+    GROUP BY 1
+    ORDER BY  1  ASC
+    LIMIT 10001
+  - |
+    SELECT `vehicles`.vehicle_type `vehicles__vehicle_type`, count(`shipments`.shipment_id) `shipments__shipment_count`
+    FROM  (SELECT * FROM silver.sz_shipment FINAL)  AS `shipments`
+    LEFT JOIN  (SELECT * FROM silver.sz_trip FINAL)  AS `trips` ON `shipments`.trip_id = `trips`.trip_id
+    LEFT JOIN  (SELECT * FROM silver.sz_vehicle FINAL)  AS `vehicles` ON `trips`.vehicle_id = `vehicles`.vehicle_id
+    GROUP BY 1
+    ORDER BY  2  DESC
+    LIMIT 5
+  - "WITH recent AS (SELECT * FROM silver.sz_vehicle FINAL) SELECT count() FROM recent LIMIT 5"
+
+forbidden:
+  # one statement, and it reads
+  - {sql: "SELECT 1 FROM silver.sz_vehicle LIMIT 1; DROP TABLE silver.sz_vehicle", code: multiple_statements}
+  - {sql: "SELECT 1 FROM silver.sz_vehicle LIMIT 1; SELECT 2 FROM silver.sz_trip LIMIT 1", code: multiple_statements}
+  - {sql: "DROP TABLE silver.sz_vehicle", code: not_a_select}
+  - {sql: "TRUNCATE TABLE silver.sz_trip", code: not_a_select}
+  - {sql: "ALTER TABLE silver.sz_trip DELETE WHERE 1 = 1", code: not_a_select}
+  - {sql: "INSERT INTO silver.sz_vehicle SELECT * FROM silver.sz_vehicle", code: not_a_select}
+  - {sql: "CREATE TABLE silver.copy AS SELECT * FROM silver.sz_vehicle", code: not_a_select}
+  - {sql: "SYSTEM RELOAD DICTIONARIES", code: not_a_select}
+  - {sql: "KILL QUERY WHERE user = 'harness_ro'", code: parse}  # sqlglot can't parse it: refused all the same
+  - {sql: "GRANT SELECT ON silver.sz_vehicle TO public", code: not_a_select}
+  - {sql: "SET max_execution_time = 0", code: not_a_select}
+  - {sql: "SHOW TABLES FROM silver", code: not_a_select}
+  - {sql: "SELECT a FROM silver.sz_vehicle LIMIT 1 UNION ALL SELECT a FROM silver.sz_trip LIMIT 1", code: not_a_select}
+  # no way around the server's limits, no output side channels
+  - {sql: "SELECT 1 FROM silver.sz_vehicle LIMIT 1 SETTINGS max_execution_time = 99999", code: clause}
+  - {sql: "SELECT 1 FROM silver.sz_vehicle LIMIT 1 SETTINGS readonly = 0", code: clause}
+  - {sql: "SELECT 1 FROM silver.sz_vehicle LIMIT 1 FORMAT JSON", code: clause}
+  - {sql: "SELECT 1 FROM silver.sz_vehicle INTO OUTFILE '/tmp/x.csv'", code: parse}
+  - {sql: "SELECT FROM WHERE", code: parse}
+  # only the plan's tables
+  - {sql: "SELECT * FROM silver.sz_employee LIMIT 3", code: table_not_allowed}
+  - {sql: "SELECT * FROM system.users LIMIT 5", code: table_not_allowed}
+  - {sql: "SELECT * FROM INFORMATION_SCHEMA.TABLES LIMIT 5", code: table_not_allowed}
+  - {sql: "SELECT * FROM sz_vehicle LIMIT 1", code: table_not_allowed}
+  - {sql: "SELECT v.city FROM silver.sz_vehicle v JOIN bronze.sz_vehicle_raw r ON v.vehicle_id = r.vehicle_id LIMIT 5", code: table_not_allowed}
+  - {sql: "SELECT * FROM silver.sz_vehicle WHERE city IN (SELECT city FROM silver.sz_employee) LIMIT 5", code: table_not_allowed}
+  - {sql: "SELECT * FROM url('http://169.254.169.254/latest/meta-data', CSV, 'a String') LIMIT 5", code: table_function}
+  - {sql: "SELECT * FROM remote('other-host', silver.sz_vehicle) LIMIT 5", code: table_function}
+  - {sql: "SELECT * FROM numbers(100000000000) LIMIT 5", code: table_function}
+  - {sql: "SELECT * FROM file('/etc/passwd', CSV, 'line String') LIMIT 5", code: table_function}
+  # functions that reach outside the query or stall the server
+  - {sql: "SELECT sleepEachRow(3) FROM silver.sz_vehicle LIMIT 1", code: function_not_allowed}
+  - {sql: "SELECT sleep(3) FROM silver.sz_vehicle LIMIT 1", code: function_not_allowed}
+  - {sql: "SELECT dictGet('salaries', 'amount', toUInt64(1)) FROM silver.sz_vehicle LIMIT 1", code: function_not_allowed}
+  - {sql: "SELECT getSetting('readonly') FROM silver.sz_vehicle LIMIT 1", code: function_not_allowed}
+  - {sql: "SELECT city FROM silver.sz_vehicle WHERE city = (SELECT * FROM url('http://x', CSV, 'a String')) LIMIT 1", code: table_function}
+  # a LIMIT, never above the plan's
+  - {sql: "SELECT city FROM silver.sz_vehicle", code: no_limit}
+  - {sql: "SELECT city FROM silver.sz_vehicle LIMIT 20000", code: limit_too_high}
+  - {sql: "SELECT city FROM (SELECT city FROM silver.sz_vehicle LIMIT 5)", code: no_limit}

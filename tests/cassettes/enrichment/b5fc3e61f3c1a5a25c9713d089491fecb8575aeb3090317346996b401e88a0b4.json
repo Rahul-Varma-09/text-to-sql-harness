@@ -1,0 +1,94 @@
+{
+  "adapter": "anthropic",
+  "format": 1,
+  "key": "b5fc3e61f3c1a5a25c9713d089491fecb8575aeb3090317346996b401e88a0b4",
+  "model": "claude-haiku-5-5",
+  "request": {
+    "effort": null,
+    "max_tokens": 8000,
+    "messages": [
+      {
+        "content": "{\"objects\": [{\"columns\": [{\"comment\": \"\", \"distinct\": 8, \"examples\": [\"1\", \"2\", \"3\", \"4\", \"5\"], \"group\": \"id\", \"name\": \"category_id\", \"needs_group\": false, \"null_fraction\": 0.0, \"nullable\": false, \"type\": \"Int8\"}, {\"comment\": \"\", \"distinct\": 3, \"examples\": [\"category_name_0\", \"category_name_2\", \"category_name_1\"], \"group\": \"attribute\", \"name\": \"category_name\", \"needs_group\": false, \"null_fraction\": 0.0, \"nullable\": false, \"type\": \"String\"}, {\"comment\": \"\", \"distinct\": 8, \"examples\": [\"2026-05-19 07:43:23\", \"2026-07-06 01:42:15\", \"2026-08-31 00:34:25\", \"2026-09-23 10:07:35\", \"2026-09-01 05:20:16\"], \"group\": \"audit\", \"name\": \"created_ts\", \"needs_group\": false, \"null_fraction\": 0.0, \"nullable\": false, \"type\": \"DateTime\"}], \"comment\": \"\", \"describe_object\": true, \"kind\": \"table\", \"object\": \"silver.sz_performance_categories\", \"primary_key\": [\"category_id\"]}, {\"columns\": [{\"comment\": \"\", \"distinct\": 23, \"examples\": [\"FC00004\", \"FC00011\", \"FC00014\", \"FC00016\", \"FC00003\"], \"group\": \"id\", \"name\": \"fc_code\", \"needs_group\": false, \"null_fraction\": 0.0, \"nullable\": false, \"type\": \"String\"}, {\"comment\": \"\", \"distinct\": 75, \"examples\": [\"region 329\", \"region 400\", \"region 202\", \"region 829\", \"region 679\"], \"group\": \"attribute\", \"name\": \"region\", \"needs_group\": false, \"null_fraction\": 0.0, \"nullable\": false, \"type\": \"String\"}, {\"comment\": \"\", \"distinct\": 4, \"examples\": [\"state_2\", \"state_3\", \"state_1\", \"state_0\"], \"group\": \"status\", \"name\": \"state\", \"needs_group\": false, \"null_fraction\": 0.0, \"nullable\": false, \"type\": \"String\"}, {\"comment\": \"\", \"distinct\": 8, \"examples\": [\"Bengaluru\", \"Jaipur\", \"Mumbai\", \"Kolkata\", \"Chennai\"], \"group\": \"attribute\", \"name\": \"city\", \"needs_group\": false, \"null_fraction\": 0.0, \"nullable\": false, \"type\": \"String\"}, {\"comment\": \"\", \"distinct\": 80, \"examples\": [\"2026-08-03 16:33:45\", \"2026-01-05 02:52:18\", \"2026-10-01 02:11:26\", \"2026-09-21 09:53:33\", \"2026-03-22 11:59:11\"], \"group\": \"audit\", \"name\": \"created_ts\", \"needs_group\": false, \"null_fraction\": 0.0, \"nullable\": false, \"type\": \"DateTime\"}], \"comment\": \"\", \"describe_object\": true, \"kind\": \"table\", \"object\": \"silver.sz_region\", \"primary_key\": [\"fc_code\"]}, {\"columns\": [{\"comment\": \"\", \"distinct\": 80, \"examples\": [\"vehicle_type_id-8136-0\", \"vehicle_type_id-8136-1\", \"vehicle_type_id-8136-2\", \"vehicle_type_id-8136-3\", \"vehicle_type_id-8136-4\"], \"group\": \"id\", \"name\": \"vehicle_type_id\", \"needs_group\": false, \"null_fraction\": 0.0, \"nullable\": false, \"type\": \"String\"}, {\"comment\": \"\", \"distinct\": 8, \"examples\": [\"Jaipur\", \"Bengaluru\", \"Hyderabad\", \"Delhi\", \"Mumbai\"], \"group\": \"attribute\", \"name\": \"crate_capacity\", \"needs_group\": false, \"null_fraction\": 0.087, \"nullable\": true, \"type\": \"String\"}, {\"comment\": \"\", \"distinct\": 71, \"examples\": [\"is_active 420\", \"is_active 515\", \"is_active 251\", \"is_active 996\", \"is_active 622\"], \"group\": null, \"name\": \"is_active\", \"needs_group\": true, \"null_fraction\": 0.062, \"nullable\": true, \"type\": \"String\"}, {\"comment\": \"\", \"distinct\": 71, \"examples\": [\"created_by 324\", \"created_by 947\", \"created_by 68\", \"created_by 144\", \"created_by 254\"], \"group\": \"audit\", \"name\": \"created_by\", \"needs_group\": false, \"null_fraction\": 0.087, \"nullable\": true, \"type\": \"String\"}, {\"comment\": \"\", \"distinct\": 78, \"examples\": [\"2026-10-06 17:29:21\", \"2026-06-10 11:25:38\", \"2026-10-20 11:31:33\", \"2026-03-16 23:09:34\", \"2026-05-27 13:22:02\"], \"group\": \"audit\", \"name\": \"updated_by\", \"needs_group\": false, \"null_fraction\": 0.025, \"nullable\": true, \"type\": \"String\"}, {\"comment\": \"\", \"distinct\": 79, \"examples\": [\"2026-02-04 07:05:10\", \"2026-07-19 19:40:01\", \"2026-07-03 05:13:08\", \"2026-03-10 01:39:03\", \"2026-10-18 10:17:10\"], \"group\": null, \"name\": \"created_ts\", \"needs_group\": true, \"null_fraction\": 0.013, \"nullable\": true, \"type\": \"String\"}, {\"comment\": \"\", \"distinct\": 77, \"examples\": [\"2026-05-21 11:02:21\", \"2026-11-17 11:31:20\", \"2026-04-08 19:22:33\", \"2026-07-31 12:11:23\", \"2026-10-17 07:49:57\"], \"group\": null, \"name\": \"updated_ts\", \"needs_group\": true, \"null_fraction\": 0.037, \"nullable\": true, \"type\": \"String\"}, {\"comment\": \"\", \"distinct\": 4, \"examples\": [\"vehicle_type_0\", \"vehicle_type_1\", \"vehicle_type_3\", \"vehicle_type_2\"], \"group\": \"attribute\", \"name\": \"vehicle_type\", \"needs_group\": false, \"null_fraction\": 0.1, \"nullable\": true, \"type\": \"String\"}, {\"comment\": \"\", \"distinct\": 80, \"examples\": [\"2026-07-29 10:08:21\", \"2026-09-08 21:43:16\", \"2026-09-09 04:41:37\", \"2026-07-11 15:04:31\", \"2026-05-26 13:00:15\"], \"group\": \"datetime\", \"name\": \"event_ts\", \"needs_group\": false, \"null_fraction\": 0.0, \"nullable\": false, \"type\": \"DateTime\"}], \"comment\": \"\", \"describe_object\": true, \"kind\": \"table\", \"object\": \"silver.sz_vehicle_type\", \"primary_key\": [\"vehicle_type_id\"]}]}",
+        "role": "user"
+      }
+    ],
+    "purpose": "enrichment",
+    "response_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "objects": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "columns": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "column": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "group": {
+                      "enum": [
+                        "audit",
+                        "id",
+                        "money",
+                        "status",
+                        "datetime",
+                        "measure",
+                        "text",
+                        "attribute",
+                        "none"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "column",
+                    "description",
+                    "group"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "description": {
+                "type": "string"
+              },
+              "object": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "object",
+              "description",
+              "columns"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "objects"
+      ],
+      "type": "object"
+    },
+    "stop": [],
+    "system": "You document database tables for business analysts who will ask questions in plain language.\n\nYou get a JSON list of objects (tables or views) with their columns: name, native type,\nnullability, any comment from the database, the group rules already assigned (or null),\nprofile statistics and a few example values.\n\nFor every object marked \"describe_object\": true, write one or two sentences on what one row\nrepresents and what the object is used for. For other objects return an empty description.\nFor every column listed, write one short sentence on what it holds, in business terms.\nFor columns marked \"needs_group\": true, choose the group that fits best, or \"none\":\n- audit: bookkeeping such as created_at, updated_by, load timestamps\n- id: identifiers and keys\n- money: monetary amounts\n- status: states, flags and small fixed sets of labels\n- datetime: dates and times that describe the business event\n- measure: quantities that add up or average: counts, volumes, weights, durations, shares, scores\n- text: free text or payloads nobody groups by: comments, addresses, JSON, messages\n- attribute: descriptive values to group or filter by: names, places, types, categories, codes\nAlmost every column fits one of these; use \"none\" only when none applies.\nFor columns not marked \"needs_group\", return \"none\".\n\nBase everything on the names, types, comments and values given. Do not invent business\nrules you cannot see. Return every object and every column you were given, with names\nexactly as given.",
+    "tier": "small"
+  },
+  "response": {
+    "model": "fake-llm",
+    "stop_reason": "end_turn",
+    "text": "{\"objects\": [{\"object\": \"silver.sz_performance_categories\", \"description\": \"Lookup of the performance categories used to score staff productivity.\", \"columns\": [{\"column\": \"category_id\", \"description\": \"Identifier of the performance category.\", \"group\": \"none\"}, {\"column\": \"category_name\", \"description\": \"Name of the performance category.\", \"group\": \"none\"}, {\"column\": \"created_ts\", \"description\": \"When the record was created.\", \"group\": \"none\"}]}, {\"object\": \"silver.sz_region\", \"description\": \"One row per fulfilment centre with the region, state and city it serves.\", \"columns\": [{\"column\": \"fc_code\", \"description\": \"Code of the fulfilment centre.\", \"group\": \"none\"}, {\"column\": \"region\", \"description\": \"Sales region the fulfilment centre belongs to.\", \"group\": \"none\"}, {\"column\": \"state\", \"description\": \"State the fulfilment centre is in.\", \"group\": \"none\"}, {\"column\": \"city\", \"description\": \"City the fulfilment centre is in.\", \"group\": \"none\"}, {\"column\": \"created_ts\", \"description\": \"When the record was created.\", \"group\": \"none\"}]}, {\"object\": \"silver.sz_vehicle_type\", \"description\": \"One row per delivery vehicle type, with its crate capacity.\", \"columns\": [{\"column\": \"vehicle_type_id\", \"description\": \"Identifier of the vehicle type.\", \"group\": \"none\"}, {\"column\": \"crate_capacity\", \"description\": \"How many crates a vehicle of this type carries.\", \"group\": \"none\"}, {\"column\": \"is_active\", \"description\": \"Whether the vehicle type is in use.\", \"group\": \"status\"}, {\"column\": \"created_by\", \"description\": \"Who created the record.\", \"group\": \"none\"}, {\"column\": \"updated_by\", \"description\": \"Who last updated the record.\", \"group\": \"none\"}, {\"column\": \"created_ts\", \"description\": \"When the record was created.\", \"group\": \"audit\"}, {\"column\": \"updated_ts\", \"description\": \"When the record was last updated.\", \"group\": \"audit\"}, {\"column\": \"vehicle_type\", \"description\": \"Name of the vehicle type.\", \"group\": \"none\"}, {\"column\": \"event_ts\", \"description\": \"When the source event behind this version was produced.\", \"group\": \"none\"}]}]}",
+    "usage": {
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "input_tokens": 634,
+      "output_tokens": 230
+    }
+  }
+}

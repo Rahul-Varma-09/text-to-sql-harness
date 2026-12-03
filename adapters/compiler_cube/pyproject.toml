@@ -1,0 +1,23 @@
+[project]
+name = "t2s-adapter-compiler-cube"
+version = "0.1.0"
+description = "QueryCompiler on Cube Core: QueryIR plans to Cube queries, Cube's SQL for validation, execution under the user's database role."
+requires-python = ">=3.14"
+dependencies = [
+    "httpx>=0.29.0",
+    "pyjwt>=2.15.1",
+    "t2s-harness",
+]
+
+[project.entry-points."t2s.compilers"]
+cube = "adapter_compiler_cube:cube_compiler"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["adapter_compiler_cube"]
+
+[tool.uv.sources]
+t2s-harness = { workspace = true }

@@ -1,0 +1,25 @@
+{
+  "dimensions": [],
+  "filters": [],
+  "limit": 10001,
+  "measures": [
+    "orders.order_count"
+  ],
+  "order": [
+    [
+      "orders.order_date",
+      "asc"
+    ]
+  ],
+  "timeDimensions": [
+    {
+      "dateRange": [
+        "2026-01-01",
+        "2026-12-02"
+      ],
+      "dimension": "orders.order_date",
+      "granularity": "month"
+    }
+  ],
+  "timezone": "Asia/Kolkata"
+}

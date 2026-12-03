@@ -1,0 +1,15 @@
+# Skills
+
+Versioned agent skills, one folder per skill with a `SKILL.md`, read from `SKILLS_DIR`.
+`SKILLS_PINNED` selects the active versions; the registry and loader live in `harness.skills`
+(P9.1, P9.2). `make skills` (part of `make static`, T0) runs `skills-ref` validation on every folder.
+
+| Skill | Version | Used by |
+|---|---|---|
+| `query-ir-generation` | 1.0.0 | IR generation (P3.4), small model |
+| `query-ir-delta` | 1.0.0 | follow-ups as changes to the previous query (P3.9, L0), small model |
+| `answer-composition` | 1.0.0 | the written answer (P3.8), small model; every number checked by the output guard |
+
+Changing a skill's text changes its content hash and the LLM request, so its replay
+recordings miss until `make record` refreshes them; bump `metadata.version` and the pin
+together.

@@ -1,0 +1,26 @@
+# P2.12 spike only: cubes over spike_cube.vehicles, a copy of silver.sz_vehicle that run.py
+# creates with unmerged ReplacingMergeTree versions and a ClickHouse row policy, then drops.
+cubes:
+  - name: rmt_vehicles_plain
+    sql_table: spike_cube.vehicles          # what a naive generator emits
+    dimensions:
+      - {name: vehicle_id, sql: vehicle_id, type: string, primary_key: true, public: false}
+      - {name: city, sql: city, type: string}
+      - {name: status, sql: status, type: string}
+    measures:
+      - {name: vehicle_count, type: count}
+    access_policy:
+      - group: analyst
+        member_level: {includes: "*"}
+
+  - name: rmt_vehicles_final
+    sql: SELECT * FROM spike_cube.vehicles FINAL   # latest version of each row only
+    dimensions:
+      - {name: vehicle_id, sql: vehicle_id, type: string, primary_key: true, public: false}
+      - {name: city, sql: city, type: string}
+      - {name: status, sql: status, type: string}
+    measures:
+      - {name: vehicle_count, type: count}
+    access_policy:
+      - group: analyst
+        member_level: {includes: "*"}

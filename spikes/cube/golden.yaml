@@ -1,0 +1,272 @@
+# P2.12 Cube spike: questions over the bronze/silver seed, each as the Cube query the harness
+# would send and a reference query written by hand directly on ClickHouse. run.py compares
+# the rows (order matters only when the query has `order` + `limit`).
+#
+# Reference queries run with join_use_nulls = 1, as Cube's ClickHouse driver does, and follow
+# Cube's semantics on purpose: LEFT JOIN from the cube whose measure
+# is asked for (orphan keys show up as a NULL group), and measures on the "one" side of a join
+# counted once per key (see fanout below). Column aliases are the Cube member names.
+
+golden:
+  # -------------------------------------------------- orders (sales)
+  - id: g01
+    question: How many orders are there?
+    query: {measures: [orders.order_count]}
+    reference: SELECT count() AS `orders.order_count` FROM silver.order_summary
+  - id: g02
+    question: What is total revenue?
+    query: {measures: [orders.revenue]}
+    reference: SELECT sum(total_amount) AS `orders.revenue` FROM silver.order_summary
+  - id: g03
+    question: What is GMV?
+    query: {measures: [orders.gross_order_value]}
+    reference: SELECT sum(order_value) AS `orders.gross_order_value` FROM silver.order_summary
+  - id: g04
+    question: Revenue by order status
+    query: {measures: [orders.revenue], dimensions: [orders.order_status]}
+    reference: >-
+      SELECT order_status AS `orders.order_status`, sum(total_amount) AS `orders.revenue`
+      FROM silver.order_summary GROUP BY 1
+  - id: g05
+    question: Average order value by order status
+    query: {measures: [orders.avg_order_value], dimensions: [orders.order_status]}
+    reference: >-
+      SELECT order_status AS `orders.order_status`, avg(total_amount) AS `orders.avg_order_value`
+      FROM silver.order_summary GROUP BY 1
+  - id: g06
+    question: How many orders were cancelled?
+    query: {measures: [orders.cancelled_orders]}
+    reference: SELECT countIf(is_cancelled = 1) AS `orders.cancelled_orders` FROM silver.order_summary
+  - id: g07
+    question: Orders per month
+    query:
+      measures: [orders.order_count]
+      timeDimensions: [{dimension: orders.order_date, granularity: month}]
+    reference: >-
+      SELECT toStartOfMonth(order_date) AS `orders.order_date.month`, count() AS `orders.order_count`
+      FROM silver.order_summary GROUP BY 1
+  - id: g08
+    question: Revenue in March 2026
+    query:
+      measures: [orders.revenue]
+      timeDimensions: [{dimension: orders.order_date, dateRange: ["2026-03-01", "2026-03-31"]}]
+    reference: >-
+      SELECT sum(total_amount) AS `orders.revenue` FROM silver.order_summary
+      WHERE order_date BETWEEN '2026-03-01' AND '2026-03-31'
+  - id: g09
+    question: Revenue by customer segment
+    query: {measures: [orders.revenue], dimensions: [customers.segment]}
+    reference: >-
+      SELECT c.customer_segment AS `customers.segment`, sum(o.total_amount) AS `orders.revenue`
+      FROM silver.order_summary o
+      LEFT JOIN silver.customer_master c ON o.customer_id = c.customer_id GROUP BY 1
+  - id: g10
+    question: Revenue from customers in Pune
+    query:
+      measures: [orders.revenue]
+      filters: [{member: customers.city, operator: equals, values: [Pune]}]
+    reference: >-
+      SELECT sum(o.total_amount) AS `orders.revenue` FROM silver.order_summary o
+      LEFT JOIN silver.customer_master c ON o.customer_id = c.customer_id WHERE c.city = 'Pune'
+  - id: g11
+    question: Discounts on orders that were not cancelled, by status
+    query:
+      measures: [orders.discounts]
+      dimensions: [orders.order_status]
+      filters: [{member: orders.is_cancelled, operator: equals, values: ["false"]}]
+    reference: >-
+      SELECT order_status AS `orders.order_status`, sum(discount_amount) AS `orders.discounts`
+      FROM silver.order_summary WHERE is_cancelled != 1 GROUP BY 1
+  # -------------------------------------------------- customers (sales)
+  - id: g12
+    question: Customers by segment
+    query: {measures: [customers.customer_count], dimensions: [customers.segment]}
+    reference: >-
+      SELECT customer_segment AS `customers.segment`, count() AS `customers.customer_count`
+      FROM silver.customer_master GROUP BY 1
+  - id: g13
+    question: Lifetime revenue by customer city
+    query: {measures: [customers.lifetime_revenue], dimensions: [customers.city]}
+    reference: >-
+      SELECT city AS `customers.city`, sum(total_revenue) AS `customers.lifetime_revenue`
+      FROM silver.customer_master GROUP BY 1
+  # -------------------------------------------------- shipments (operations)
+  - id: g14
+    question: Deliveries by delivery status
+    query: {measures: [shipments.shipment_count], dimensions: [shipments.app_status]}
+    reference: >-
+      SELECT app_status AS `shipments.app_status`, count() AS `shipments.shipment_count`
+      FROM silver.sz_shipment GROUP BY 1
+  - id: g15
+    question: Billed value by customer type
+    query: {measures: [shipments.billed_value], dimensions: [shipments.customer_type]}
+    reference: >-
+      SELECT customer_type AS `shipments.customer_type`, sum(actual_billed_value) AS `shipments.billed_value`
+      FROM silver.sz_shipment GROUP BY 1
+  - id: g16
+    question: Average billed value per shipment by delivery status
+    query: {measures: [shipments.avg_billed_value], dimensions: [shipments.app_status]}
+    reference: >-
+      SELECT app_status AS `shipments.app_status`, avg(actual_billed_value) AS `shipments.avg_billed_value`
+      FROM silver.sz_shipment GROUP BY 1
+  - id: g17
+    question: Delivery charges for customers in Mumbai
+    query:
+      measures: [shipments.delivery_charges]
+      filters: [{member: shipments.customer_city, operator: equals, values: [Mumbai]}]
+    reference: >-
+      SELECT sum(delivery_charges) AS `shipments.delivery_charges` FROM silver.sz_shipment
+      WHERE customer_city = 'Mumbai'
+  - id: g18
+    question: Shipments by the city of the fulfilment centre
+    query: {measures: [shipments.shipment_count], dimensions: [fulfilment_centres.city]}
+    reference: >-
+      SELECT f.city AS `fulfilment_centres.city`, count() AS `shipments.shipment_count`
+      FROM silver.sz_shipment s LEFT JOIN silver.sz_fc_master f ON s.fc_code = f.fc_code GROUP BY 1
+  - id: g19
+    question: Billed value by fulfilment centre type
+    query: {measures: [shipments.billed_value], dimensions: [fulfilment_centres.fc_type]}
+    reference: >-
+      SELECT f.fc_type AS `fulfilment_centres.fc_type`, sum(s.actual_billed_value) AS `shipments.billed_value`
+      FROM silver.sz_shipment s LEFT JOIN silver.sz_fc_master f ON s.fc_code = f.fc_code GROUP BY 1
+  - id: g20
+    question: Shipments by order status
+    query: {measures: [shipments.shipment_count], dimensions: [orders.order_status]}
+    reference: >-
+      SELECT o.order_status AS `orders.order_status`, count() AS `shipments.shipment_count`
+      FROM silver.sz_shipment s LEFT JOIN silver.order_summary o ON s.order_id = o.order_id GROUP BY 1
+  - id: g21
+    question: Billed value by customer segment (two joins away)
+    query: {measures: [shipments.billed_value], dimensions: [customers.segment]}
+    reference: >-
+      SELECT c.customer_segment AS `customers.segment`, sum(s.actual_billed_value) AS `shipments.billed_value`
+      FROM silver.sz_shipment s
+      LEFT JOIN silver.order_summary o ON s.order_id = o.order_id
+      LEFT JOIN silver.customer_master c ON o.customer_id = c.customer_id GROUP BY 1
+  # -------------------------------------------------- trips, vehicles, FCs (operations)
+  - id: g22
+    question: Trips by job type
+    query: {measures: [trips.trip_count], dimensions: [trips.job_type]}
+    reference: >-
+      SELECT employee_job_type AS `trips.job_type`, count() AS `trips.trip_count`
+      FROM silver.sz_trip GROUP BY 1
+  - id: g23
+    question: Crates carried by FC city
+    query: {measures: [trips.crates], dimensions: [fulfilment_centres.city]}
+    reference: >-
+      SELECT f.city AS `fulfilment_centres.city`, sum(t.group_crates_count) AS `trips.crates`
+      FROM silver.sz_trip t LEFT JOIN silver.sz_fc_master f ON t.fc_code = f.fc_code GROUP BY 1
+  - id: g24
+    question: Trips by vehicle type
+    query: {measures: [trips.trip_count], dimensions: [vehicles.vehicle_type]}
+    reference: >-
+      SELECT v.vehicle_type AS `vehicles.vehicle_type`, count() AS `trips.trip_count`
+      FROM silver.sz_trip t LEFT JOIN silver.sz_vehicle v ON t.vehicle_id = v.vehicle_id GROUP BY 1
+  - id: g25
+    question: Geo-coded shipments on trips by FC type
+    query: {measures: [trips.geo_coded_shipments], dimensions: [fulfilment_centres.fc_type]}
+    reference: >-
+      SELECT f.fc_type AS `fulfilment_centres.fc_type`, sum(t.geo_coded_shipment_count) AS `trips.geo_coded_shipments`
+      FROM silver.sz_trip t LEFT JOIN silver.sz_fc_master f ON t.fc_code = f.fc_code GROUP BY 1
+  - id: g26
+    question: Top 5 transporters by number of trips
+    query:
+      measures: [trips.trip_count]
+      dimensions: [vehicles.transporter]
+      order: [[trips.trip_count, desc], [vehicles.transporter, asc]]
+      limit: 5
+    reference: >-
+      SELECT v.transporter_name AS `vehicles.transporter`, count() AS `trips.trip_count`
+      FROM silver.sz_trip t LEFT JOIN silver.sz_vehicle v ON t.vehicle_id = v.vehicle_id
+      GROUP BY 1 ORDER BY 2 DESC, 1 ASC NULLS LAST LIMIT 5
+  - id: g27
+    question: Fleet size by vehicle status
+    query: {measures: [vehicles.vehicle_count], dimensions: [vehicles.status]}
+    reference: >-
+      SELECT status AS `vehicles.status`, count() AS `vehicles.vehicle_count`
+      FROM silver.sz_vehicle GROUP BY 1
+  - id: g28
+    question: Vehicles of type 1 by city
+    query:
+      measures: [vehicles.vehicle_count]
+      dimensions: [vehicles.city]
+      filters: [{member: vehicles.vehicle_type, operator: equals, values: [vehicle_type_1]}]
+    reference: >-
+      SELECT city AS `vehicles.city`, count() AS `vehicles.vehicle_count`
+      FROM silver.sz_vehicle WHERE vehicle_type = 'vehicle_type_1' GROUP BY 1
+  - id: g29
+    question: How many dark stores are there?
+    query: {measures: [fulfilment_centres.fc_count]}
+    reference: SELECT uniqExact(fc_code) AS `fulfilment_centres.fc_count` FROM silver.sz_fc_master
+  - id: g30
+    question: Fulfilment centres by city
+    query: {measures: [fulfilment_centres.fc_count], dimensions: [fulfilment_centres.city]}
+    reference: >-
+      SELECT city AS `fulfilment_centres.city`, uniqExact(fc_code) AS `fulfilment_centres.fc_count`
+      FROM silver.sz_fc_master GROUP BY 1
+
+# A measure on the "one" side of a join, sliced by the "many" side, must count each of its
+# rows once per group (Cube dedupes by primary key). `reference` is that answer; `naive` is
+# the plain join, which overcounts: the spike checks Cube matches reference, not naive.
+fanout:
+  - id: f01
+    question: Crates by delivery status (a trip has several shipments)
+    query: {measures: [trips.crates], dimensions: [shipments.app_status]}
+    reference: >-
+      SELECT app_status AS `shipments.app_status`, sum(crates) AS `trips.crates` FROM (
+        SELECT DISTINCT s.app_status, t.trip_id, t.group_crates_count AS crates
+        FROM silver.sz_shipment s LEFT JOIN silver.sz_trip t ON s.trip_id = t.trip_id) GROUP BY 1
+    naive: >-
+      SELECT s.app_status AS `shipments.app_status`, sum(t.group_crates_count) AS `trips.crates`
+      FROM silver.sz_shipment s LEFT JOIN silver.sz_trip t ON s.trip_id = t.trip_id GROUP BY 1
+  - id: f02
+    question: Revenue by delivery status (an order has several shipments)
+    query: {measures: [orders.revenue], dimensions: [shipments.app_status]}
+    reference: >-
+      SELECT app_status AS `shipments.app_status`, sum(amount) AS `orders.revenue` FROM (
+        SELECT DISTINCT s.app_status, o.order_id, o.total_amount AS amount
+        FROM silver.sz_shipment s LEFT JOIN silver.order_summary o ON s.order_id = o.order_id) GROUP BY 1
+    naive: >-
+      SELECT s.app_status AS `shipments.app_status`, sum(o.total_amount) AS `orders.revenue`
+      FROM silver.sz_shipment s LEFT JOIN silver.order_summary o ON s.order_id = o.order_id GROUP BY 1
+  - id: f03
+    question: Orders and shipments by order status, in one query
+    # Cube aggregates each measure on its own (all orders by status; shipments by their
+    # order's status) and joins the results on the dimension, so adding shipments to the
+    # question doesn't change the order count. NULL status: shipments with no order.
+    query: {measures: [orders.order_count, shipments.shipment_count], dimensions: [orders.order_status]}
+    reference: >-
+      SELECT coalesce(o.status, s.status) AS `orders.order_status`,
+             o.n AS `orders.order_count`, s.n AS `shipments.shipment_count`
+      FROM (SELECT order_status AS status, count() AS n FROM silver.order_summary GROUP BY 1) o
+      FULL OUTER JOIN (
+        SELECT o2.order_status AS status, count() AS n FROM silver.sz_shipment s2
+        LEFT JOIN silver.order_summary o2 ON s2.order_id = o2.order_id GROUP BY 1) s
+      ON o.status = s.status
+    naive: >-
+      SELECT o.order_status AS `orders.order_status`, count() AS `orders.order_count`,
+             count() AS `shipments.shipment_count`
+      FROM silver.sz_shipment s LEFT JOIN silver.order_summary o ON s.order_id = o.order_id GROUP BY 1
+  - id: f04
+    question: Lifetime revenue of customers by order status (a customer has several orders)
+    query: {measures: [customers.lifetime_revenue], dimensions: [orders.order_status]}
+    reference: >-
+      SELECT order_status AS `orders.order_status`, sum(revenue) AS `customers.lifetime_revenue` FROM (
+        SELECT DISTINCT o.order_status, c.customer_id, c.total_revenue AS revenue
+        FROM silver.order_summary o LEFT JOIN silver.customer_master c ON o.customer_id = c.customer_id)
+      GROUP BY 1
+    naive: >-
+      SELECT o.order_status AS `orders.order_status`, sum(c.total_revenue) AS `customers.lifetime_revenue`
+      FROM silver.order_summary o LEFT JOIN silver.customer_master c ON o.customer_id = c.customer_id
+      GROUP BY 1
+  - id: f05
+    question: Average order value by delivery status
+    query: {measures: [orders.avg_order_value], dimensions: [shipments.app_status]}
+    reference: >-
+      SELECT app_status AS `shipments.app_status`, avg(amount) AS `orders.avg_order_value` FROM (
+        SELECT DISTINCT s.app_status, o.order_id, o.total_amount AS amount
+        FROM silver.sz_shipment s LEFT JOIN silver.order_summary o ON s.order_id = o.order_id
+        WHERE o.order_id IS NOT NULL) GROUP BY 1
+    naive: >-
+      SELECT s.app_status AS `shipments.app_status`, avg(o.total_amount) AS `orders.avg_order_value`
+      FROM silver.sz_shipment s LEFT JOIN silver.order_summary o ON s.order_id = o.order_id GROUP BY 1

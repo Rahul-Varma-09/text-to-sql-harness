@@ -1,0 +1,28 @@
+# Hand-written for the P2.12 spike from semantic/model/dw_ch/orders.yaml. Domain: sales.
+cubes:
+  - name: orders
+    sql_table: silver.order_summary
+    description: One row per customer order.
+    joins:
+      - {name: customers, relationship: many_to_one, sql: "{CUBE}.customer_id = {customers.customer_id}"}
+    dimensions:
+      - {name: order_id, sql: order_id, type: string, primary_key: true, public: false}
+      - {name: order_status, sql: order_status, type: string}
+      - {name: payment_method, sql: payment_method, type: string}
+      - {name: order_date, sql: order_date, type: time}
+      - {name: ordered_at, sql: order_timestamp, type: time}
+      # ClickHouse: compare as Bool, which parses the "true"/"false" Cube sends in filters
+      - {name: is_cancelled, sql: "toBool({CUBE}.is_cancelled)", type: boolean}
+    measures:
+      - {name: order_count, type: count, description: Number of orders.}
+      - {name: gross_order_value, sql: order_value, type: sum, format: currency}
+      - {name: revenue, sql: total_amount, type: sum, format: currency}
+      - {name: discounts, sql: discount_amount, type: sum, format: currency}
+      - {name: avg_order_value, sql: total_amount, type: avg, format: currency}
+      - name: cancelled_orders
+        type: count
+        filters: [{sql: "{CUBE}.is_cancelled = 1"}]
+        description: Number of cancelled orders.
+    access_policy:
+      - groups: [analyst, sales]
+        member_level: {includes: "*"}

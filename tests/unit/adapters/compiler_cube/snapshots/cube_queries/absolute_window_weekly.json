@@ -1,0 +1,27 @@
+{
+  "dimensions": [
+    "shipments.channel"
+  ],
+  "filters": [],
+  "limit": 10001,
+  "measures": [
+    "shipments.shipment_count"
+  ],
+  "order": [
+    [
+      "orders.order_date",
+      "asc"
+    ]
+  ],
+  "timeDimensions": [
+    {
+      "dateRange": [
+        "2026-03-01",
+        "2026-03-31"
+      ],
+      "dimension": "orders.order_date",
+      "granularity": "week"
+    }
+  ],
+  "timezone": "Asia/Kolkata"
+}

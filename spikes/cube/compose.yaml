@@ -1,0 +1,42 @@
+# P2.12 Cube spike: Cube Core against the integration stack's ClickHouse seed.
+# Start: docker compose --env-file tests/infra/compose.env --env-file spikes/cube/spike.env \
+#          -f spikes/cube/compose.yaml up -d --wait   (after `make infra-up` and `make infra-seed`)
+name: t2s-spike-cube
+
+services:
+  cube:
+    image: cubejs/cube:v1.8.30
+    ports: ["127.0.0.1:${T2S_CUBE_PORT}:4000"]
+    environment:
+      CUBEJS_DB_TYPE: clickhouse
+      CUBEJS_DB_HOST: clickhouse
+      CUBEJS_DB_PORT: "8123"
+      CUBEJS_DB_NAME: silver
+      CUBEJS_DB_USER: ${T2S_RO_USER}
+      CUBEJS_DB_PASS: ${T2S_RO_PASSWORD}
+      # Not "true": in readonly mode Cube's ClickHouse driver stops setting join_use_nulls, so
+      # orphan join keys come back as '' / 0 and averages go wrong (see REPORT.md). harness_ro
+      # is read-only in ClickHouse itself (readonly = 2), which still allows query settings.
+      CUBEJS_DB_CLICKHOUSE_READONLY: "false"
+      CUBEJS_API_SECRET: ${T2S_CUBE_API_SECRET}
+      CUBEJS_DEV_MODE: "false"           # dev mode skips authentication; the spike tests it
+      CUBEJS_LOG_LEVEL: warn
+      # Outside dev mode Cube expects Cube Store (a separate service) for its queue and cache;
+      # the spike keeps both in memory. Production needs Cube Store (see REPORT.md).
+      CUBEJS_CACHE_AND_QUEUE_DRIVER: memory
+      # database roles a request may run as (cube.js picks one from the JWT's db_role)
+      SPIKE_ROLE_PASSWORD_harness_ro: ${T2S_RO_PASSWORD}
+      SPIKE_ROLE_PASSWORD_spike_pune: ${T2S_SPIKE_PUNE_PASSWORD}
+    volumes:
+      - ./conf:/cube/conf
+    networks: [int]
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:4000/livez').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+networks:
+  int:
+    name: t2s-int_default
+    external: true

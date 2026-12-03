@@ -1,0 +1,29 @@
+# Hand-written for the P2.12 spike from semantic/model/dw_ch/shipments.yaml. Domain: operations.
+cubes:
+  - name: shipments
+    sql_table: silver.sz_shipment
+    description: One row per shipment delivered (or attempted) to a customer.
+    joins:
+      - {name: trips, relationship: many_to_one, sql: "{CUBE}.trip_id = {trips.trip_id}"}
+      - {name: fulfilment_centres, relationship: many_to_one, sql: "{CUBE}.fc_code = {fulfilment_centres.fc_code}"}
+      - {name: orders, relationship: many_to_one, sql: "{CUBE}.order_id = {orders.order_id}"}
+    dimensions:
+      - {name: shipment_id, sql: shipment_id, type: string, primary_key: true, public: false}
+      - {name: channel, sql: channel, type: string}
+      - {name: app_status, sql: app_status, type: string}
+      - {name: customer_city, sql: customer_city, type: string}
+      - {name: customer_type, sql: customer_type, type: string}
+    measures:
+      - {name: shipment_count, type: count, description: Number of shipments.}
+      - {name: billed_value, sql: actual_billed_value, type: sum, format: currency}
+      - {name: booked_value, sql: booked_value, type: sum, format: currency}
+      - {name: delivery_charges, sql: delivery_charges, type: sum, format: currency}
+      - {name: avg_billed_value, sql: actual_billed_value, type: avg, format: currency}
+    access_policy:
+      - groups: [analyst, operations]
+        member_level: {includes: "*"}
+      - group: ops_city
+        member_level: {includes: "*"}
+        row_level:
+          filters:
+            - {member: customer_city, operator: equals, values: ["{ securityContext.city }"]}

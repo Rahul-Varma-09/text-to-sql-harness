@@ -1,0 +1,10 @@
+{
+  "dimensions": [],
+  "filters": [],
+  "limit": 10001,
+  "measures": [
+    "orders.revenue"
+  ],
+  "timeDimensions": [],
+  "timezone": "Asia/Kolkata"
+}

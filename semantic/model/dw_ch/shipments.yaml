@@ -1,0 +1,25 @@
+name: shipments
+source: dw_ch
+table: silver.sz_shipment
+domain: operations
+primary_key: shipment_id
+description: One row per shipment delivered (or attempted) to a customer.
+synonyms: [deliveries, consignments]
+dimensions:
+  - {name: channel, column: channel, type: string}
+  - {name: app_status, column: app_status, type: string, synonyms: [delivery status]}
+  - {name: customer_city, column: customer_city, type: string}
+  - {name: customer_type, column: customer_type, type: string}
+metrics:
+  - {name: shipment_count, aggregation: count, description: Number of shipments., synonyms: [number of deliveries]}
+  - {name: billed_value, aggregation: sum, column: actual_billed_value, format: currency, description: Value billed for shipments.}
+  - {name: booked_value, aggregation: sum, column: booked_value, format: currency}
+  - {name: delivery_charges, aggregation: sum, column: delivery_charges, format: currency}
+  - {name: avg_billed_value, aggregation: avg, column: actual_billed_value, format: currency, description: Average billed value per shipment.}
+joins:
+  - to: trips
+    keys: [{column: trip_id, to_column: trip_id}]
+  - to: fulfilment_centres
+    keys: [{column: fc_code, to_column: fc_code}]
+  - to: orders
+    keys: [{column: order_id, to_column: order_id}]

@@ -1,0 +1,80 @@
+# Generated from the semantic store (dw_ch/orders.yaml) by harness.semantic.cube.
+# Do not edit: changes are overwritten. Edit the semantic store instead.
+cubes:
+- name: orders
+  data_source: dw_ch
+  sql: SELECT * FROM silver.order_summary FINAL
+  description: One row per customer order.
+  meta:
+    source: dw_ch
+    domain: sales
+  joins:
+  - name: customers
+    relationship: many_to_one
+    sql: '{CUBE}.customer_id = {customers.customer_id}'
+  dimensions:
+  - name: order_status
+    sql: '{CUBE}.order_status'
+    type: string
+  - name: payment_method
+    sql: '{CUBE}.payment_method'
+    type: string
+  - name: order_date
+    sql: '{CUBE}.order_date'
+    type: time
+  - name: ordered_at
+    sql: '{CUBE}.order_timestamp'
+    type: time
+  - name: is_cancelled
+    sql: toBool({CUBE}.is_cancelled)
+    type: boolean
+  - name: order_id
+    sql: '{CUBE}.order_id'
+    type: string
+    primary_key: true
+    public: false
+  measures:
+  - name: order_count
+    type: count
+    description: Number of orders.
+    meta:
+      certified: false
+  - name: gross_order_value
+    type: sum
+    sql: '{CUBE}.order_value'
+    format: currency
+    description: Order value before discounts.
+    meta:
+      certified: false
+  - name: revenue
+    type: sum
+    sql: '{CUBE}.total_amount'
+    format: currency
+    description: Total amount charged for orders.
+    meta:
+      certified: false
+  - name: discounts
+    type: sum
+    sql: '{CUBE}.discount_amount'
+    format: currency
+    meta:
+      certified: false
+  - name: avg_order_value
+    type: avg
+    sql: '{CUBE}.total_amount'
+    format: currency
+    meta:
+      certified: false
+  - name: cancelled_orders
+    type: count
+    filters:
+    - sql: '{CUBE}.is_cancelled = 1'
+    description: Number of cancelled orders.
+    meta:
+      certified: false
+  access_policy:
+  - groups:
+    - all_domains
+    - domain_sales
+    member_level:
+      includes: '*'

@@ -1,0 +1,36 @@
+"""StoreBundle port: the durable stores the app runs on, opened and closed together.
+
+Adapter packages provide a bundle through the ``t2s.stores`` entry-point group; the app picks
+one by ``META_DB_ADAPTER``. ``memory`` (in-memory fakes) is built in."""
+
+from typing import Protocol, runtime_checkable
+
+from harness.core.ports.audit import AuditLog
+from harness.core.ports.catalog import CatalogStore
+from harness.core.ports.events import EventStore
+from harness.core.ports.users import UserStore
+
+STORES_ENTRY_POINT_GROUP = "t2s.stores"
+
+
+@runtime_checkable
+class StoreBundle(Protocol):
+    @property
+    def users(self) -> UserStore: ...
+
+    @property
+    def catalog(self) -> CatalogStore: ...
+
+    @property
+    def audit(self) -> AuditLog: ...
+
+    @property
+    def events(self) -> EventStore:
+        """The append-only event log behind conversation memory (P3.9)."""
+        ...
+
+    async def open(self) -> None:
+        """Connect and check the stores are ready (e.g. the schema is migrated)."""
+        ...
+
+    async def close(self) -> None: ...

@@ -1,0 +1,732 @@
+"""Typed settings models. Every field maps to exactly one key in .env.example.
+
+Field names map to environment keys through each section's prefix (``ApiSettings.host`` is
+``API_HOST``). No field has a default: safe defaults live only in ``.env.example``, so a
+missing key fails at startup instead of silently taking a value from code.
+"""
+
+import re
+from collections.abc import Callable
+from decimal import Decimal
+from typing import Annotated, Literal, Self
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    NonNegativeInt,
+    PositiveInt,
+    SecretStr,
+    field_validator,
+    model_validator,
+)
+
+# ------------------------------------------------------------------ value types
+
+
+def _blank_to_none(value: object) -> object:
+    return None if isinstance(value, str) and not value.strip() else value
+
+
+def _split_csv(value: object) -> object:
+    if isinstance(value, str):
+        return tuple(part.strip() for part in value.split(",") if part.strip())
+    return value
+
+
+def _required(value: object) -> object:
+    if value is None or (isinstance(value, str) and not value.strip()):
+        raise ValueError("is empty; it must be set (see .env.example)")
+    return value
+
+
+def _min_secret_length(minimum: int) -> Callable[[SecretStr], SecretStr]:
+    def check(value: SecretStr) -> SecretStr:
+        if len(value.get_secret_value()) < minimum:
+            raise ValueError(f"must be at least {minimum} characters")
+        return value
+
+    return check
+
+
+OptionalStr = Annotated[str | None, BeforeValidator(_blank_to_none)]
+OptionalSecret = Annotated[SecretStr | None, BeforeValidator(_blank_to_none)]
+OptionalPort = Annotated[
+    Annotated[int, Field(ge=1, le=65535)] | None, BeforeValidator(_blank_to_none)
+]
+Csv = Annotated[tuple[str, ...], BeforeValidator(_split_csv)]
+Port = Annotated[int, Field(ge=1, le=65535)]
+RoutePath = Annotated[str, Field(pattern=r"^/[a-z0-9][a-z0-9.-]*$")]
+SigningKey = Annotated[
+    SecretStr, BeforeValidator(_required), AfterValidator(_min_secret_length(32))
+]
+
+UiFeature = Literal[
+    "chat",
+    "sources",
+    "catalog",
+    "review",
+    "semantic",
+    "insights",
+    "forecasts",
+    "approvals",
+    "admin",
+    "evals",
+]
+
+Identifier = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]
+
+SOURCE_ID_PATTERN = re.compile(r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")
+
+
+def section(prefix: str) -> ConfigDict:
+    """Model config for a settings section whose keys are ``<PREFIX><FIELD_NAME>``."""
+    return ConfigDict(
+        alias_generator=lambda name: f"{prefix}{name.upper()}",
+        extra="forbid",
+        frozen=True,
+        str_strip_whitespace=True,
+        str_min_length=1,
+    )
+
+
+# ------------------------------------------------------------------ sections
+
+
+class AppSettings(BaseModel):
+    model_config = section("APP_")
+
+    env: Literal["dev", "staging", "prod"]
+    name: str
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = Field(alias="LOG_LEVEL")
+
+
+class ApiSettings(BaseModel):
+    model_config = section("API_")
+
+    host: str
+    port: Port
+    base_path: Annotated[str, Field(pattern=r"^(/[a-z0-9][a-z0-9-]*)+$")]
+    version: Annotated[str, Field(pattern=r"^v[0-9]+$")]
+    cors_origins: Csv
+    docs_enabled: bool
+    """Serve interactive API docs at ROUTE_DOCS and the schema at ROUTE_OPENAPI."""
+
+
+class RouteSettings(BaseModel):
+    """Route prefixes, mounted under ``API_BASE_PATH/API_VERSION``."""
+
+    model_config = section("ROUTE_")
+
+    config: RoutePath
+    auth: RoutePath
+    ask: RoutePath
+    sessions: RoutePath
+    sources: RoutePath
+    review: RoutePath
+    semantic: RoutePath
+    insights: RoutePath
+    forecasts: RoutePath
+    approvals: RoutePath
+    admin: RoutePath
+    evals: RoutePath
+    health: RoutePath
+    mcp: RoutePath
+    docs: RoutePath
+    openapi: RoutePath
+
+    @model_validator(mode="after")
+    def _unique(self) -> Self:
+        paths = list(self.model_dump().values())
+        duplicates = sorted({p for p in paths if paths.count(p) > 1})
+        if duplicates:
+            raise ValueError(f"route paths must be unique; duplicated: {', '.join(duplicates)}")
+        return self
+
+
+class AuthSettings(BaseModel):
+    model_config = section("AUTH_")
+
+    provider: Literal["internal"]
+    jwt_signing_key: SigningKey
+    jwt_algorithm: Literal["HS256", "HS384", "HS512"]
+    access_ttl_s: PositiveInt
+    refresh_ttl_s: PositiveInt
+    password_hash: Literal["argon2id"]
+    password_min_length: Annotated[int, Field(ge=8)]
+    max_failed_logins: PositiveInt
+    lockout_s: PositiveInt
+    login_rate_per_min: PositiveInt
+    bootstrap_admin_email: OptionalStr
+    bootstrap_admin_password: OptionalSecret
+    refresh_cookie_name: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]+$")]
+    default_db_role: str
+    """Database role for app roles with no mapping of their own."""
+    argon2_time_cost: PositiveInt
+    argon2_memory_kib: PositiveInt
+    argon2_parallelism: PositiveInt
+
+    @model_validator(mode="after")
+    def _refresh_outlives_access(self) -> Self:
+        if self.refresh_ttl_s <= self.access_ttl_s:
+            raise ValueError("AUTH_REFRESH_TTL_S must be longer than AUTH_ACCESS_TTL_S")
+        return self
+
+    @model_validator(mode="after")
+    def _bootstrap_admin_complete(self) -> Self:
+        if (self.bootstrap_admin_email is None) != (self.bootstrap_admin_password is None):
+            raise ValueError(
+                "AUTH_BOOTSTRAP_ADMIN_EMAIL and AUTH_BOOTSTRAP_ADMIN_PASSWORD go together"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _argon2_memory(self) -> Self:
+        if self.argon2_memory_kib < 8 * self.argon2_parallelism:
+            raise ValueError("AUTH_ARGON2_MEMORY_KIB must be at least 8 x AUTH_ARGON2_PARALLELISM")
+        return self
+
+
+class DbConnection(BaseModel):
+    """A database connection as plain properties (no DSN): what a client connects with."""
+
+    model_config = ConfigDict(frozen=True)
+
+    host: str | None
+    port: int | None
+    """None = the driver's default port."""
+    user: str | None
+    password: SecretStr | None
+    database: str | None
+    secure: bool
+    """Require TLS."""
+
+    @property
+    def configured(self) -> bool:
+        return any((self.host, self.port, self.user, self.password, self.database))
+
+    def missing(self, prefix: str) -> list[str]:
+        """The required keys (HOST, DATABASE) that are empty, named in full."""
+        return [
+            f"{prefix}{key}"
+            for key, value in (("HOST", self.host), ("DATABASE", self.database))
+            if not value
+        ]
+
+
+class StoreSettings(BaseModel):
+    """Metadata, memory and vector stores. Adapter names select an adapter package. Database
+    connections are plain properties: ``<PREFIX>_HOST``, ``_PORT``, ``_USER``, ``_PASSWORD``,
+    ``_DATABASE``, ``_SECURE``."""
+
+    model_config = section("")
+
+    meta_db_adapter: Identifier
+    """Store adapter for users and the catalog: ``memory``, or an installed one (``postgres``)."""
+    meta_db_host: OptionalStr
+    meta_db_port: OptionalPort
+    meta_db_user: OptionalStr
+    meta_db_password: OptionalSecret
+    meta_db_database: OptionalStr
+    meta_db_secure: bool
+    meta_db_pool_max: PositiveInt
+    memory_db_host: OptionalStr
+    memory_db_port: OptionalPort
+    memory_db_user: OptionalStr
+    memory_db_password: OptionalSecret
+    memory_db_database: OptionalStr
+    memory_db_secure: bool
+    memory_cache_url: OptionalSecret
+    vector_adapter: Identifier
+    """Vector store adapter for cards and values: ``memory``, or an installed one (``qdrant``)."""
+    vector_url: OptionalStr
+    vector_collection_prefix: str
+    vector_hybrid: bool
+    vector_dense_model: str
+    """Embedding model for meaning, e.g. ``BAAI/bge-small-en-v1.5``."""
+    vector_sparse_model: str
+    """Sparse model for exact words in hybrid search, e.g. ``Qdrant/bm25``."""
+    vector_model_cache_dir: str
+    """Where embedding models are downloaded once and read from."""
+
+    def _connection(self, prefix: str) -> DbConnection:
+        return DbConnection(
+            host=getattr(self, f"{prefix}_host"),
+            port=getattr(self, f"{prefix}_port"),
+            user=getattr(self, f"{prefix}_user"),
+            password=getattr(self, f"{prefix}_password"),
+            database=getattr(self, f"{prefix}_database"),
+            secure=getattr(self, f"{prefix}_secure"),
+        )
+
+    @property
+    def meta_db(self) -> DbConnection:
+        """The metadata database (users, catalog, audit)."""
+        return self._connection("meta_db")
+
+    @property
+    def memory_db(self) -> DbConnection:
+        """The memory event log database; unconfigured = in-memory fake."""
+        return self._connection("memory_db")
+
+    @model_validator(mode="after")
+    def _meta_db_matches_adapter(self) -> Self:
+        meta = self.meta_db
+        if self.meta_db_adapter == "memory":
+            if meta.configured:
+                raise ValueError(
+                    "META_DB_HOST/PORT/USER/PASSWORD/DATABASE are set but META_DB_ADAPTER=memory "
+                    "would ignore them"
+                )
+        elif missing := meta.missing("META_DB_"):
+            raise ValueError(
+                f"META_DB_ADAPTER={self.meta_db_adapter} needs {' and '.join(missing)}"
+            )
+        memory = self.memory_db
+        if memory.configured and (missing := memory.missing("MEMORY_DB_")):
+            raise ValueError(f"the memory event log database needs {' and '.join(missing)}")
+        return self
+
+
+class CelerySettings(BaseModel):
+    model_config = section("CELERY_")
+
+    broker_url: OptionalSecret
+    result_backend: OptionalSecret
+    default_queue: str
+    queues: Csv
+    task_time_limit_s: PositiveInt
+    worker_concurrency: PositiveInt
+    timezone: str
+    """IANA zone Beat reads the ``*_CRON`` schedules in, e.g. ``UTC`` or ``Asia/Kolkata``."""
+
+
+class LlmSettings(BaseModel):
+    model_config = section("LLM_")
+
+    mode: Literal["live", "record", "replay", "fake"]
+    small_adapter: str
+    small_model: OptionalStr
+    frontier_adapter: str
+    frontier_model: OptionalStr
+    api_key: OptionalSecret
+    timeout_s: PositiveInt
+    max_retries: Annotated[int, Field(ge=0)]
+    frontier_refusal_fallback: bool
+    replay_dir: str
+
+    @model_validator(mode="after")
+    def _live_needs_credentials(self) -> Self:
+        if self.mode in ("live", "record"):
+            missing = [
+                key
+                for key, value in (
+                    ("LLM_API_KEY", self.api_key),
+                    ("LLM_SMALL_MODEL", self.small_model),
+                    ("LLM_FRONTIER_MODEL", self.frontier_model),
+                )
+                if value is None
+            ]
+            if missing:
+                raise ValueError(f"LLM_MODE={self.mode} needs {', '.join(missing)}")
+        return self
+
+
+class IngestSettings(BaseModel):
+    """Knowledge ingestion (P1). Later P1 tasks add sampling, thresholds and the schedule."""
+
+    model_config = section("INGEST_")
+
+    connect_timeout_s: PositiveInt
+    """Upper bound on a source connection test."""
+    profile_top_k: PositiveInt
+    """Frequent values kept per column profile (feeds the value index, P2.9)."""
+    sample_rows: PositiveInt
+    """Rows sampled per object when profiling."""
+    status_max_distinct: PositiveInt
+    """A column with more distinct values than this is not treated as a status."""
+    value_max_distinct: PositiveInt
+    """String columns with at most this many distinct values go in the value index (P2.9)."""
+    glossary_file: OptionalStr
+    """The column glossary (YAML): the organisation's own words and the group each means;
+    empty for none."""
+    exclude_tables: Csv
+    """Glob patterns (case-insensitive) for tables ingestion skips, matched against the name
+    and ``database.name``: test, backup and temp copies, e.g. ``*_test,*_bkp,*_temp``."""
+    group_min_confidence: Annotated[float, Field(ge=0.0, le=1.0)]
+    """Rule-based column groups below this confidence are left for LLM enrichment."""
+    overlap_sample_rows: PositiveInt
+    """Child rows sampled when checking a relationship's value overlap."""
+    overlap_min_ratio: Annotated[float, Field(ge=0.0, le=1.0)]
+    """Below this share of child values found in the parent, a relationship is demoted."""
+    relationship_min_confidence: Annotated[float, Field(ge=0.0, le=1.0)]
+    """Inferred relationships below this confidence are not proposed."""
+    query_log_lookback_days: PositiveInt
+    """How far back the query log is read for observed joins."""
+    query_log_limit: PositiveInt
+    """At most this many logged statements are read per run."""
+    enrich_batch_columns: PositiveInt
+    """Columns per enrichment request; larger objects are split, smaller ones packed."""
+    enrich_sample_values: NonNegativeInt
+    """Frequent values per column sent to the LLM as examples (0 sends none)."""
+    enrich_max_tokens: PositiveInt
+    """Output token limit of one enrichment request."""
+    schedule_cron: OptionalStr
+    """When Beat ingests every registered source (five cron fields); empty = no schedule."""
+    conf_high: Annotated[float, Field(ge=0.0, le=1.0)]
+    """At or above this confidence, a low-impact artifact is accepted without review (P2.2)."""
+    conf_low: Annotated[float, Field(ge=0.0, le=1.0)]
+    """Below this confidence, a low-impact artifact is hidden; between the two, provisional."""
+    impact_cut: Annotated[float, Field(ge=0.0)]
+    """At or above this impact, an artifact goes to review whatever its confidence."""
+    spotcheck_rate: Annotated[float, Field(ge=0.0, le=1.0)]
+    """Share of would-be auto-accepted artifacts sent to review as spot checks (P2.4)."""
+    target_precision: Annotated[float, Field(gt=0.0, le=1.0)]
+    """Recalibration: the share of auto-accepted artifacts people must agree with."""
+    hide_precision: Annotated[float, Field(ge=0.0, lt=1.0)]
+    """Recalibration: below CONF_LOW, people agree with at most this share."""
+    recalibration_min_samples: PositiveInt
+    """Recalibration recommends nothing from fewer reviewed decisions than this."""
+    recalibration_cron: OptionalStr
+    """When Beat writes a recalibration report per source (five cron fields); empty = off."""
+
+    @field_validator("recalibration_cron")
+    @classmethod
+    def _recalibration_five_fields(cls, value: str | None) -> str | None:
+        if value is not None and len(value.split()) != 5:
+            raise ValueError("needs 5 cron fields: minute hour day-of-month month day-of-week")
+        return value
+
+    @model_validator(mode="after")
+    def _confidence_bands(self) -> Self:
+        if self.conf_low > self.conf_high:
+            raise ValueError(
+                f"INGEST_CONF_LOW={self.conf_low} must not exceed INGEST_CONF_HIGH={self.conf_high}"
+            )
+        return self
+
+    @field_validator("schedule_cron")
+    @classmethod
+    def _five_fields(cls, value: str | None) -> str | None:
+        if value is not None and len(value.split()) != 5:
+            raise ValueError("needs 5 cron fields: minute hour day-of-month month day-of-week")
+        return value
+
+
+class SemanticSettings(BaseModel):
+    """The semantic layer (P2)."""
+
+    model_config = section("SEMANTIC_")
+
+    store_dir: str
+    """Directory of the semantic store's YAML files (``<source>/<entity>.yaml``,
+    ``vocabulary.yaml``): the source of truth, reviewed like code."""
+    engine: Literal["cube", "native"]
+    """What compiles metric questions: Cube Core from the generated model, or the harness's
+    own compiler."""
+
+
+class QuerySettings(BaseModel):
+    """The query plane (P3)."""
+
+    model_config = section("QUERY_")
+
+    max_rows: PositiveInt
+    max_question_chars: PositiveInt
+    """Longer questions are refused by the input guard (P3.2)."""
+    router_max_tokens: PositiveInt
+    """Output budget of the router's small-model call (P3.2)."""
+    ir_max_tokens: PositiveInt
+    """Output budget of each IR generation call (P3.4)."""
+    delta_max_tokens: PositiveInt
+    """Output budget of each follow-up delta call (P3.9)."""
+    repair_max: NonNegativeInt
+    """Extra IR generation turns that fix what the validator found (P3.4)."""
+    timezone: str
+    """IANA zone for "today", day boundaries and time buckets (P3.5), e.g. Asia/Kolkata."""
+    max_rows_scanned: PositiveInt
+    """Queries EXPLAIN says would read more rows are refused (P3.6)."""
+    summary_top_n: PositiveInt
+    """Highest and lowest groups the summary names per metric (P3.7)."""
+    chart_max_bars: PositiveInt
+    """More categories than this are shown as a table, not a bar chart (P3.7)."""
+    chart_max_series: PositiveInt
+    """More lines or bar series than this are shown as a table (P3.7)."""
+    chart_label_chars: PositiveInt
+    """Bars turn horizontal when a category label is longer than this (P3.7)."""
+    compose_max_tokens: PositiveInt
+    """Output budget of the answer composer's call (P3.8)."""
+    compose_repair_max: NonNegativeInt
+    """Extra composer turns when the output guard finds numbers the facts don't support."""
+    compose_preview_rows: PositiveInt
+    """Result rows the composer sees besides the computed facts."""
+    number_grouping: Literal["international", "indian"]
+    """Digit grouping in answers: 1,234,567 or 12,34,567."""
+    currency_symbol: OptionalStr
+    """Written before money in answers (empty: none)."""
+
+    @field_validator("timezone")
+    @classmethod
+    def _zone(cls, value: str) -> str:
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError) as exc:
+            raise ValueError(f"unknown time zone {value!r}") from exc
+        return value
+
+
+_SKILL_PIN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*@\d+\.\d+\.\d+$")
+
+
+class SkillsSettings(BaseModel):
+    """Agent skills in SKILLS_DIR; only the pinned version of each loads (P3.4, P9)."""
+
+    model_config = section("SKILLS_")
+
+    dir: str
+    pinned: Csv
+
+    @field_validator("pinned")
+    @classmethod
+    def _pins(cls, pins: tuple[str, ...]) -> tuple[str, ...]:
+        if bad := [p for p in pins if not _SKILL_PIN.match(p)]:
+            raise ValueError(f"pins must be name@major.minor.patch: {', '.join(bad)}")
+        names = [p.split("@")[0] for p in pins]
+        if twice := sorted({n for n in names if names.count(n) > 1}):
+            raise ValueError(f"skills pinned twice: {', '.join(twice)}")
+        return pins
+
+
+class EvalSettings(BaseModel):
+    """Golden sets and the eval runner (P3.12)."""
+
+    model_config = section("EVAL_")
+
+    golden_set: str
+    """The golden set file the runner uses by default."""
+    baseline_file: OptionalStr
+    """The baseline numbers of the system being replaced, measured by hand."""
+    report_dir: str
+    max_cost: Annotated[Decimal, Field(gt=0)]
+    """Live and record runs stop before a case that would start past this (USD)."""
+    sample: PositiveInt
+    """Cases in the quick sample (``--sample``), spread across the set."""
+
+
+class CacheSettings(BaseModel):
+    """The semantic and result caches (P3.10), in the cache store (Redis with
+    MEMORY_CACHE_URL, else in memory)."""
+
+    model_config = section("CACHE_")
+
+    ttl_s: PositiveInt
+    """How long an answer or a result is reused at most."""
+    key_prefix: str
+    """Namespace of every cache key, so the cache can share a Redis with Celery."""
+
+
+class RetrievalSettings(BaseModel):
+    """Hierarchical retrieval for IR generation (P3.3): domains, then entities, then members,
+    with a token budget per stage that together stay within the total."""
+
+    model_config = section("RETRIEVAL_")
+
+    top_domains: PositiveInt
+    top_k: PositiveInt
+    """Hits per search at the entity and member levels."""
+    max_entities: PositiveInt
+    """Entities shown at most (plus a bridge when needed), best ranked first."""
+    value_top_k: PositiveInt
+    token_budget: PositiveInt
+    budget_domains: PositiveInt
+    budget_entities: PositiveInt
+    budget_members: PositiveInt
+    budget_values: PositiveInt
+    budget_joins: PositiveInt
+    chars_per_token: Annotated[float, Field(gt=0)]
+    """For estimating tokens without a tokenizer; lower is more conservative."""
+
+    @model_validator(mode="after")
+    def _stages_fit(self) -> Self:
+        stages = (
+            self.budget_domains
+            + self.budget_entities
+            + self.budget_members
+            + self.budget_values
+            + self.budget_joins
+        )
+        if stages > self.token_budget:
+            raise ValueError(
+                f"RETRIEVAL_BUDGET_* add up to {stages}, more than "
+                f"RETRIEVAL_TOKEN_BUDGET={self.token_budget}"
+            )
+        return self
+
+    """The most rows an answer returns; an IR asking for more is refused (P3.1)."""
+
+
+class CubeSettings(BaseModel):
+    """Cube Core (P2.12 spike, P2.13 generator, P3.5 compiler)."""
+
+    model_config = section("CUBE_")
+
+    api_url: OptionalStr
+    """Cube's REST API, e.g. ``http://127.0.0.1:4000``; empty while nothing queries Cube."""
+    api_secret: OptionalSecret
+    """Signs the JWTs that carry each request's security context (CUBEJS_API_SECRET)."""
+    api_path: str
+    """Cube's REST API base path (Cube's default ``/cubejs-api/v1``)."""
+    model_dir: str
+    """Where the Cube model is generated from the semantic store; never edited by hand."""
+    timeout_s: PositiveInt
+
+
+class ObservabilitySettings(BaseModel):
+    model_config = section("")
+
+    otel_service_name: str
+    otel_exporter_otlp_endpoint: OptionalStr
+    otel_exporter_otlp_headers: OptionalSecret
+    """Comma-separated ``key=value`` headers for the collector, e.g. an auth token."""
+    trace_sample_rate: Annotated[float, Field(ge=0.0, le=1.0)]
+    llm_prices_file: str
+    """TOML price table used to cost LLM usage."""
+
+
+class UiSettings(BaseModel):
+    """Served to the React app at runtime (runtime-config.json and ROUTE_CONFIG)."""
+
+    model_config = section("UI_")
+
+    app_title: str
+    features: Annotated[tuple[UiFeature, ...], BeforeValidator(_split_csv)]
+    theme: str
+    default_locale: Annotated[str, Field(pattern=r"^[a-z]{2,3}(-[A-Z]{2})?$")]
+    currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
+    stream_transport: Literal["sse", "websocket"]
+    poll_interval_ms: PositiveInt
+    page_size: PositiveInt
+    chart_renderer: Literal["chartjs", "uplot"]
+    table_virtualize_after: PositiveInt
+
+
+class UiRouteSettings(BaseModel):
+    """Browser paths of the web app's pages: one per feature, plus the status page."""
+
+    model_config = section("UI_ROUTE_")
+
+    status: RoutePath
+    login: RoutePath
+    account: RoutePath
+    """Change password (forced when the account must change it)."""
+    chat: RoutePath
+    sources: RoutePath
+    catalog: RoutePath
+    review: RoutePath
+    semantic: RoutePath
+    insights: RoutePath
+    forecasts: RoutePath
+    approvals: RoutePath
+    admin: RoutePath
+    evals: RoutePath
+
+    @model_validator(mode="after")
+    def _unique(self) -> Self:
+        paths = list(self.model_dump().values())
+        duplicates = sorted({p for p in paths if paths.count(p) > 1})
+        if duplicates:
+            raise ValueError(f"UI route paths must be unique; duplicated: {', '.join(duplicates)}")
+        return self
+
+
+class SourceSettings(BaseModel):
+    """One ``SOURCE__<ID>__<FIELD>`` block per id in ``SOURCE_IDS``: plain connection
+    properties, like any database client takes. Empty values mean "not set"; each adapter
+    says which it needs."""
+
+    model_config = section("")
+
+    adapter: str
+    host: OptionalStr
+    port: OptionalPort
+    """Empty = the adapter's default port (ClickHouse: 8123, or 8443 with SECURE)."""
+    user: OptionalStr
+    password: OptionalSecret
+    database: Csv
+    """One or more databases, comma-separated; the first is the default. Empty = none set."""
+    secure: bool
+    """Connect over TLS."""
+    role: OptionalStr
+    """The database role the harness itself connects as (ingestion, EXPLAIN)."""
+    query_roles: Csv
+    """Database roles users may query this source as through the semantic layer, besides
+    ``role`` (P3.7); each needs its own database user for the compiler (Cube:
+    CUBE_ROLE_PASSWORD__<role>). Empty = only ``role``."""
+    analytics_route: OptionalStr
+
+    @model_validator(mode="after")
+    def _memory_takes_no_connection(self) -> Self:
+        if self.adapter == "memory":
+            given = [k for k in ("host", "port", "user", "password") if getattr(self, k)]
+            if given or self.database:
+                keys = ", ".join(
+                    k.upper() for k in [*given, *(["database"] if self.database else [])]
+                )
+                raise ValueError(f"the memory adapter takes no connection properties ({keys} set)")
+        return self
+
+
+# ------------------------------------------------------------------ root
+
+
+class Settings(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    app: AppSettings
+    api: ApiSettings
+    routes: RouteSettings
+    auth: AuthSettings
+    stores: StoreSettings
+    celery: CelerySettings
+    llm: LlmSettings
+    ingest: IngestSettings
+    semantic: SemanticSettings
+    cube: CubeSettings
+    query: QuerySettings
+    retrieval: RetrievalSettings
+    cache: CacheSettings
+    evals: EvalSettings
+    skills: SkillsSettings
+    observability: ObservabilitySettings
+    ui: UiSettings
+    ui_routes: UiRouteSettings
+    sources: dict[str, SourceSettings]
+
+    @model_validator(mode="after")
+    def _sources_consistent(self) -> Self:
+        for source_id, source in self.sources.items():
+            if not SOURCE_ID_PATTERN.match(source_id):
+                raise ValueError(f"source id {source_id!r} must be lower_snake_case")
+            route = source.analytics_route
+            if route is not None and (route == source_id or route not in self.sources):
+                raise ValueError(
+                    f"SOURCE__{source_id.upper()}__ANALYTICS_ROUTE must name another id in "
+                    f"SOURCE_IDS, got {route!r}"
+                )
+        return self
+
+    @model_validator(mode="after")
+    def _production_rules(self) -> Self:
+        if self.app.env == "prod" and self.llm.mode != "live":
+            raise ValueError("APP_ENV=prod requires LLM_MODE=live")
+        return self
+
+
+SECTIONS: dict[str, type[BaseModel]] = {
+    name: field.annotation  # type: ignore[misc]
+    for name, field in Settings.model_fields.items()
+    if name != "sources"
+}

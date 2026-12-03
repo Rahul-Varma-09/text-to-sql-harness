@@ -1,0 +1,38 @@
+{
+  "dimensions": [
+    "customers.city"
+  ],
+  "filters": [
+    {
+      "member": "orders.revenue",
+      "operator": "gt",
+      "values": [
+        "100000"
+      ]
+    },
+    {
+      "and": [
+        {
+          "member": "orders.discounts",
+          "operator": "gte",
+          "values": [
+            "10"
+          ]
+        },
+        {
+          "member": "orders.discounts",
+          "operator": "lte",
+          "values": [
+            "500.5"
+          ]
+        }
+      ]
+    }
+  ],
+  "limit": 10001,
+  "measures": [
+    "orders.revenue"
+  ],
+  "timeDimensions": [],
+  "timezone": "Asia/Kolkata"
+}

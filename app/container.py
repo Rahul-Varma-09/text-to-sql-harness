@@ -1,0 +1,416 @@
+"""Composition root: builds the concrete services the app runs with, from settings."""
+
+import logging
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import timedelta
+from pathlib import Path
+
+from app.caches import build_cache
+from app.compilers import build_compiler
+from app.llm import build_llm
+from app.sources import source_adapter_factory
+from app.stores import build_stores
+from app.vectors import build_vectors
+from harness.auth import AccessTokens, AuthService
+from harness.config import Settings
+from harness.core import (
+    CacheStore,
+    Clock,
+    LlmClient,
+    QueryCompiler,
+    Responder,
+    StoreBundle,
+    SystemClock,
+    UserStore,
+    VectorStore,
+)
+from harness.jobs import CeleryJobs, InlineJobs, JobQueue, create_producer
+from harness.knowledge import (
+    Calibrator,
+    CatalogBrowser,
+    ColumnGroupStage,
+    ConfidenceModel,
+    EnrichmentStage,
+    IngestionService,
+    ProfileStage,
+    RelationshipStage,
+    ReviewQueue,
+    RunSummary,
+    ScoringStage,
+    SourceAdapterFactory,
+    SourceRegistry,
+    TierPolicy,
+    ValueIndex,
+    load_glossary,
+)
+from harness.memory import SessionMemory
+from harness.observability import (
+    Telemetry,
+    Tracer,
+    UsageCostRecorder,
+    configure_tracing,
+    load_prices,
+)
+from harness.query import (
+    AskPipeline,
+    Composer,
+    DeltaGenerator,
+    Executor,
+    InputGuard,
+    IRGenerator,
+    Planner,
+    ResultCache,
+    Retriever,
+    Router,
+    SemanticCache,
+    SourcePool,
+    SqlValidator,
+)
+from harness.semantic import (
+    CardIndex,
+    CardService,
+    CubeModelWriter,
+    SemanticService,
+    YamlSemanticStore,
+)
+from harness.skills import load_skill, parse_pins
+
+log = logging.getLogger(__name__)
+
+IR_SKILL = "query-ir-generation"
+"""The skill IR generation follows; its version comes from SKILLS_PINNED."""
+COMPOSE_SKILL = "answer-composition"
+"""The skill the answer composer follows (P3.8)."""
+DELTA_SKILL = "query-ir-delta"
+"""The skill follow-up deltas follow (P3.9)."""
+
+
+@dataclass(frozen=True)
+class Container:
+    settings: Settings
+    clock: Clock
+    telemetry: Telemetry
+    stores: StoreBundle
+    usage: UsageCostRecorder
+    llm: LlmClient
+    auth: AuthService
+    sources: SourceRegistry
+    ingestion: IngestionService
+    catalog: CatalogBrowser
+    review: ReviewQueue
+    calibration: Calibrator
+    semantic: SemanticService
+    """The semantic store, validated against the catalog (P2.5)."""
+    vectors: VectorStore
+    cards: CardService
+    """Three-level cards over the semantic model and catalog, in the vector store (P2.8)."""
+    cube_model: CubeModelWriter | None
+    """Generates the Cube model into CUBE_MODEL_DIR (P2.13); None with SEMANTIC_ENGINE=native."""
+    """Tier threshold recommendations from reviewed decisions (P2.4)."""
+    """What needs a person, ranked; bulk decisions (P2.3)."""
+    """Read views of the catalog for the Catalog browser."""
+    router: Router
+    """Input guard and lane decision for every question (P3.2)."""
+    retriever: Retriever
+    """What IR generation sees of the semantic model for a question, within budget (P3.3)."""
+    ir_generator: IRGenerator
+    """QueryIR from a question and its retrieval, with repair turns (P3.4)."""
+    planner: Planner
+    """A validated QueryIR to a plan: dates, limits, member types, source (P3.5)."""
+    compiler: QueryCompiler | None
+    """Plans to the source's SQL and their results (P3.5); None until one is configured."""
+    sql_validator: SqlValidator
+    """The last check before compiled SQL runs: read-only, allow-listed, role, cost (P3.6)."""
+    source_pool: SourcePool
+    """Open source adapters for EXPLAIN (P3.6); closed when the app stops."""
+    executor: Executor | None
+    """Runs validated plans as the user's role; summary and chart (P3.7). None with no
+    compiler."""
+    composer: Composer
+    """The written answer, every number checked against the facts (P3.8)."""
+    memory: SessionMemory
+    """Conversations as event streams; the working set follow-ups build on (P3.9)."""
+    delta_generator: DeltaGenerator
+    """Follow-ups as changes to the previous query (the L0 lane, P3.9)."""
+    cache: CacheStore
+    """Redis with MEMORY_CACHE_URL, else in memory (P3.10); closed when the app stops."""
+    retriever_tracer: Tracer
+    """The query plane's tracer (spans ``query.*``)."""
+    result_cache: ResultCache
+    """Rows of a validated statement by role, reused while fresh (P3.10)."""
+    semantic_cache: SemanticCache
+    """Whole answers by resolved plan, model version and scope (P3.10)."""
+    jobs: JobQueue
+    """Background work: Celery when CELERY_BROKER_URL is set, else run in the request."""
+
+    @property
+    def users(self) -> UserStore:
+        return self.stores.users
+
+    async def semantic_changed(self) -> None:
+        """Bring what is derived from the semantic store up to date after a change: the
+        cards and value index, and the Cube model. Runs in the background after a save; a
+        failure leaves the previous version in place and is logged, and the next change or
+        rebuild retries."""
+        try:
+            await self.cards.refresh_all()
+        except Exception:
+            log.exception("refreshing the cards and value index failed")
+        try:
+            dropped = await self.semantic_cache.invalidate()  # answers built on the old model
+            log.info("semantic change: %d cached answers dropped", dropped)
+        except Exception:
+            log.exception("clearing the semantic cache failed")
+        await self.regenerate_cube_model()
+
+    async def regenerate_cube_model(self) -> None:
+        if self.cube_model is None:
+            return
+        try:
+            result = await self.cube_model.write()
+        except Exception:
+            log.exception("generating the Cube model failed")
+            return
+        for skipped in result.skipped:
+            log.warning("Cube model leaves out %s: %s", skipped.entity, skipped.reason)
+        if result.written or result.removed:
+            log.info("Cube model: wrote %s, removed %s", result.written, result.removed)
+
+    async def warm_compiler(self) -> None:
+        """Cube compiles its model per database role on the first request; do it now."""
+        if self.compiler is None:
+            return
+        roles = {s.role for s in self.settings.sources.values() if s.role}
+        try:
+            await self.compiler.warm(roles)
+        except Exception:
+            log.exception("warming the query compiler failed")
+
+    @property
+    def ask(self) -> AskPipeline:
+        """The query plane end to end (P3.11), from the components above; built per use, so
+        a test that swaps a component gets a pipeline with it."""
+        return AskPipeline(
+            router=self.router,
+            retriever=self.retriever,
+            ir_generator=self.ir_generator,
+            delta_generator=self.delta_generator,
+            planner=self.planner,
+            compiler=self.compiler,
+            validator=self.sql_validator,
+            explain_source=self.source_pool.get,
+            executor=self.executor,
+            composer=self.composer,
+            memory=self.memory,
+            semantic_cache=self.semantic_cache,
+            result_cache=self.result_cache,
+            model=self.semantic.model,
+            tracer=self.retriever_tracer,
+        )
+
+    @property
+    def tokens(self) -> AccessTokens:
+        return self.auth.tokens
+
+
+def build_container(
+    settings: Settings,
+    *,
+    clock: Clock | None = None,
+    telemetry: Telemetry | None = None,
+    stores: StoreBundle | None = None,
+    source_adapters: SourceAdapterFactory | None = None,
+    llm: LlmClient | None = None,
+    vectors: VectorStore | None = None,
+    llm_fake_responses: Mapping[str, Responder] | None = None,
+    set_global_tracing: bool = False,
+) -> Container:
+    """Stores are built here but opened in the app's lifespan (they may need the event loop).
+    ``llm_fake_responses`` scripts the model by purpose with LLM_MODE=fake, metered like any
+    other model (the eval oracle)."""
+    clock = clock or SystemClock()
+    telemetry = telemetry or configure_tracing(
+        settings.observability, settings.app, set_global=set_global_tracing
+    )
+    stores = stores or build_stores(settings)
+    vectors = vectors or build_vectors(settings)
+    semantic_store = YamlSemanticStore(Path(settings.semantic.store_dir))
+    adapters = source_adapters or source_adapter_factory(settings, clock)
+    tracer = Tracer("knowledge", telemetry.provider)
+    usage = UsageCostRecorder(load_prices(settings.observability.llm_prices_file))
+    fakes = {"fake_responses": llm_fake_responses} if llm_fake_responses is not None else {}
+    llm = llm or build_llm(
+        settings, usage_sink=usage, clock=clock, tracer=Tracer("llm", telemetry.provider), **fakes
+    )
+    ingest = settings.ingest
+    card_index = CardIndex(vectors)
+    value_index = ValueIndex(stores.catalog, vectors, max_distinct=ingest.value_max_distinct)
+    query_tracer = Tracer("query", telemetry.provider)
+    compiler = build_compiler(settings, clock)
+    pins = parse_pins(settings.skills.pinned)
+    compose_skill = load_skill(Path(settings.skills.dir), COMPOSE_SKILL, pins)
+    cache = build_cache(settings)
+    ingestion = IngestionService(
+        settings.sources,
+        stores.catalog,
+        adapters,
+        clock,
+        stages=[
+            ProfileStage(ingest.sample_rows),
+            ColumnGroupStage(
+                status_max_distinct=ingest.status_max_distinct,
+                min_confidence=ingest.group_min_confidence,
+                glossary=load_glossary(
+                    Path(ingest.glossary_file) if ingest.glossary_file else None
+                ),
+            ),
+        ],
+        source_stages=[
+            RelationshipStage(
+                overlap_sample_rows=ingest.overlap_sample_rows,
+                min_overlap=ingest.overlap_min_ratio,
+                min_confidence=ingest.relationship_min_confidence,
+                query_log_lookback=timedelta(days=ingest.query_log_lookback_days),
+                query_log_limit=ingest.query_log_limit,
+            ),
+            EnrichmentStage(
+                llm,
+                batch_columns=ingest.enrich_batch_columns,
+                sample_values=ingest.enrich_sample_values,
+                max_tokens=ingest.enrich_max_tokens,
+            ),
+            # last: scores every open artifact from its evidence and the join graph
+            ScoringStage(
+                ConfidenceModel.default(min_overlap=ingest.overlap_min_ratio),
+                TierPolicy(
+                    conf_high=ingest.conf_high,
+                    conf_low=ingest.conf_low,
+                    impact_cut=ingest.impact_cut,
+                    spotcheck_rate=ingest.spotcheck_rate,
+                ),
+            ),
+        ],
+        stale_after_s=settings.celery.task_time_limit_s,
+        exclude=ingest.exclude_tables,
+        tracer=tracer,
+    )
+    return Container(
+        settings=settings,
+        clock=clock,
+        telemetry=telemetry,
+        stores=stores,
+        usage=usage,
+        llm=llm,
+        auth=AuthService(stores.users, settings.auth, settings.app, clock),
+        sources=SourceRegistry(
+            settings.sources,
+            stores.catalog,
+            adapters,
+            clock,
+            connect_timeout_s=ingest.connect_timeout_s,
+            tracer=tracer,
+        ),
+        ingestion=ingestion,
+        catalog=CatalogBrowser(stores.catalog),
+        review=ReviewQueue(stores.catalog, clock),
+        semantic=SemanticService(semantic_store, stores.catalog, stores.audit, clock),
+        vectors=vectors,
+        cube_model=(
+            CubeModelWriter(semantic_store, stores.catalog, Path(settings.cube.model_dir))
+            if settings.semantic.engine == "cube"
+            else None
+        ),
+        cards=CardService(semantic_store, stores.catalog, card_index, value_index),
+        calibration=Calibrator(
+            stores.catalog,
+            clock,
+            conf_high=ingest.conf_high,
+            conf_low=ingest.conf_low,
+            target_precision=ingest.target_precision,
+            hide_precision=ingest.hide_precision,
+            min_samples=ingest.recalibration_min_samples,
+        ),
+        router=Router(
+            llm,
+            InputGuard(max_chars=settings.query.max_question_chars),
+            max_tokens=settings.query.router_max_tokens,
+            tracer=query_tracer,
+        ),
+        retriever=Retriever(card_index, value_index, settings.retrieval, tracer=query_tracer),
+        ir_generator=IRGenerator(
+            llm,
+            load_skill(Path(settings.skills.dir), IR_SKILL, pins),
+            max_tokens=settings.query.ir_max_tokens,
+            repair_max=settings.query.repair_max,
+            max_rows=settings.query.max_rows,
+            tracer=query_tracer,
+        ),
+        planner=Planner(
+            {sid: source.adapter for sid, source in settings.sources.items()},
+            clock,
+            max_rows=settings.query.max_rows,
+            timezone=settings.query.timezone,
+        ),
+        compiler=compiler,
+        sql_validator=SqlValidator(
+            {sid: source.role for sid, source in settings.sources.items()},
+            {sid: source.query_roles for sid, source in settings.sources.items()},
+            max_rows_scanned=settings.query.max_rows_scanned,
+            tracer=query_tracer,
+        ),
+        source_pool=SourcePool(settings.sources, adapters),
+        executor=(
+            Executor(
+                compiler,
+                top_n=settings.query.summary_top_n,
+                max_bars=settings.query.chart_max_bars,
+                max_series=settings.query.chart_max_series,
+                label_chars=settings.query.chart_label_chars,
+                tracer=query_tracer,
+            )
+            if compiler is not None
+            else None
+        ),
+        composer=Composer(
+            llm,
+            compose_skill,
+            max_tokens=settings.query.compose_max_tokens,
+            repair_max=settings.query.compose_repair_max,
+            preview_rows=settings.query.compose_preview_rows,
+            grouping=settings.query.number_grouping,
+            currency=settings.query.currency_symbol or "",
+            tracer=query_tracer,
+        ),
+        memory=SessionMemory(stores.events, clock),
+        cache=cache,
+        retriever_tracer=query_tracer,
+        result_cache=ResultCache(cache, clock, ttl_s=settings.cache.ttl_s, tracer=query_tracer),
+        semantic_cache=SemanticCache(
+            cache,
+            clock,
+            ttl_s=settings.cache.ttl_s,
+            answer_style=f"{compose_skill.content_hash}:{settings.query.number_grouping}:"
+            f"{settings.query.currency_symbol or ''}",
+            tracer=query_tracer,
+        ),
+        delta_generator=DeltaGenerator(
+            llm,
+            load_skill(Path(settings.skills.dir), DELTA_SKILL, pins),
+            max_tokens=settings.query.delta_max_tokens,
+            repair_max=settings.query.repair_max,
+            max_rows=settings.query.max_rows,
+            tracer=query_tracer,
+        ),
+        jobs=_jobs(settings, ingestion),
+    )
+
+
+def _jobs(settings: Settings, ingestion: IngestionService) -> JobQueue:
+    if settings.celery.broker_url is not None:
+        return CeleryJobs(create_producer(settings))
+
+    async def run(source_id: str, force: bool) -> RunSummary:
+        return await ingestion.run(source_id, force=force)
+
+    return InlineJobs(run)

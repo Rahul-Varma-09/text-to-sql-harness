@@ -1,0 +1,22 @@
+[project]
+name = "t2s-adapter-cache-redis"
+version = "0.1.0"
+description = "CacheStore on Redis: the semantic and result caches shared by every API worker."
+requires-python = ">=3.14"
+dependencies = [
+    "redis>=6.4.0",
+    "t2s-harness",
+]
+
+[project.entry-points."t2s.caches"]
+redis = "adapter_cache_redis:redis_cache"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["adapter_cache_redis"]
+
+[tool.uv.sources]
+t2s-harness = { workspace = true }

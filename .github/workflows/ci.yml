@@ -1,0 +1,102 @@
+# Every pull request and every push to main. Tiers and budgets: tests/README.md.
+#   T0 static      always
+#   T1 + T2        on a pull request, only tests affected by the change; on main, everything
+#   T3 integration on main, and on pull requests whose change reaches integration tests
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    name: T0 static
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen --all-packages
+      - run: make static
+
+  fast:
+    name: T1 unit + T2 contract
+    needs: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      integration: ${{ steps.select.outputs.integration }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # the selector needs the merge base
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen --all-packages
+      - name: Select affected tests
+        id: select
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="origin/${BASE_REF}"
+            echo "BASE=${base}" >> "$GITHUB_ENV"
+            selected="$(uv run --frozen python scripts/affected_tests.py --base "${base}")"
+          else
+            selected="tests"
+          fi
+          printf '%s\n' "${selected}"
+          if printf '%s\n' "${selected}" | grep -qE '^tests$|^tests/integration/'; then
+            echo "integration=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "integration=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: T1 + T2 (affected)
+        if: github.event_name == 'pull_request'
+        run: make test-fast BASE="${BASE}"
+      - name: T1 + T2 (everything)
+        if: github.event_name != 'pull_request'
+        run: make test-fast ALL=1
+
+  web:
+    name: Web lint, types, tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: make web-install
+      - run: make web-check
+      - run: make web-build
+
+  integration:
+    name: T3 integration
+    needs: fast
+    if: needs.fast.outputs.integration == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen --all-packages
+      - run: make infra-up
+      - run: make test-int
+      - if: always()
+        run: make infra-down

@@ -1,0 +1,44 @@
+{
+  "dimensions": [],
+  "filters": [
+    {
+      "member": "customers.city",
+      "operator": "equals",
+      "values": [
+        "Pune",
+        "Mumbai"
+      ]
+    },
+    {
+      "member": "orders.order_status",
+      "operator": "notEquals",
+      "values": [
+        "Returned"
+      ]
+    },
+    {
+      "member": "orders.is_cancelled",
+      "operator": "equals",
+      "values": [
+        "false"
+      ]
+    },
+    {
+      "member": "orders.payment_method",
+      "operator": "contains",
+      "values": [
+        "card"
+      ]
+    },
+    {
+      "member": "customers.segment",
+      "operator": "set"
+    }
+  ],
+  "limit": 10001,
+  "measures": [
+    "orders.order_count"
+  ],
+  "timeDimensions": [],
+  "timezone": "Asia/Kolkata"
+}

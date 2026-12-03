@@ -1,0 +1,51 @@
+# harness.config
+
+Builds the single typed `Settings` object. This is the only code that reads the environment;
+ruff (TID251) refuses `os.environ` / `os.getenv` anywhere else.
+
+**Delivered in:** P0.2 (P10.4 adds production secret profiles)
+
+## Public interface
+
+```python
+from harness.config import get_settings, load_settings, Settings, SettingsError
+
+settings = get_settings()  # cached; loads ENV_FILE (default .env)
+prefix = f"{settings.api.base_path}/{settings.api.version}"
+```
+
+| Name | Purpose |
+| --- | --- |
+| `get_settings()` | Process-wide settings, loaded once. Call `get_settings.cache_clear()` in tests that change `ENV_FILE`. |
+| `load_settings(env_file=None, environ=None)` | Load without caching. Tests pass `environ={}` to ignore the developer's shell. |
+| `Settings` and its section models | `app`, `api`, `routes`, `auth`, `stores`, `celery`, `llm`, `observability`, `ui`, `sources`. Frozen. |
+| `SettingsError` | Raised at startup listing every missing, unknown or invalid key. Never contains values. |
+| `static_keys()`, `source_keys(id)`, `read_env_file(path)` | Used by the parity test. |
+
+## Rules
+
+- **Every key is required.** No field has a default in code; safe defaults live only in
+  `.env.example`. An empty value means "not configured" and becomes `None` for optional
+  fields.
+- **Unknown keys fail.** A key in the env file that no setting reads is an error, so typos
+  surface at startup.
+- **Process environment wins** over the file. With no file present (production), the
+  environment alone is used. If `ENV_FILE` is set explicitly, the file must exist.
+- **Database connections are plain properties**, never DSNs: `<PREFIX>_HOST`, `_PORT`, `_USER`,
+  `_PASSWORD`, `_DATABASE`, `_SECURE` for `META_DB`, `MEMORY_DB` and each `SOURCE__<ID>`.
+- **Secrets** (`AUTH_JWT_SIGNING_KEY`, database passwords, broker URLs, `LLM_API_KEY`) are `SecretStr`:
+  hidden in `repr` and dumps.
+- **Sources** are dynamic: `SOURCE_IDS=a,b` plus one complete `SOURCE__<ID>__<FIELD>` block
+  per id. A block for an undeclared id is an error.
+- **Cross-field rules:** `LLM_MODE=live` needs the API key and both model IDs;
+  `APP_ENV=prod` needs `LLM_MODE=live`; `AUTH_REFRESH_TTL_S` > `AUTH_ACCESS_TTL_S`; route
+  paths are unique; `ANALYTICS_ROUTE` names another declared source.
+
+## Adding a setting
+
+1. Add the key to `.env.example` with a comment and a safe default, and to `.env.test`.
+2. Add the field to the matching section in `settings.py` (field `foo` in a section with
+   prefix `API_` reads `API_FOO`).
+3. Use it via `get_settings()`.
+
+`tests/unit/config/test_env_parity.py` fails if step 1 and step 2 disagree.

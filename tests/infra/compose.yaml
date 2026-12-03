@@ -1,0 +1,89 @@
+# Integration stack (T3). Start with `make infra-up`, seed with `make infra-seed`,
+# stop with `make infra-down`. Ports and credentials come from compose.env.
+name: t2s-int
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${T2S_PG_ADMIN_USER}
+      POSTGRES_PASSWORD: ${T2S_PG_ADMIN_PASSWORD}
+      POSTGRES_DB: postgres
+    command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements", "-c", "pg_stat_statements.track=all"]
+    ports: ["127.0.0.1:${T2S_PG_PORT}:5432"]
+    volumes:
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/01-databases.sql:ro
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${T2S_PG_ADMIN_USER} -d postgres"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    environment:
+      CLICKHOUSE_USER: ${T2S_CH_ADMIN_USER}
+      CLICKHOUSE_PASSWORD: ${T2S_CH_ADMIN_PASSWORD}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    ports: ["127.0.0.1:${T2S_CH_HTTP_PORT}:8123"]
+    ulimits:
+      nofile: {soft: 262144, hard: 262144}
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8123/ping || exit 1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.0
+    ports: ["127.0.0.1:${T2S_QDRANT_PORT}:6333"]
+    volumes:
+      - qdrant-data:/qdrant/storage
+
+  redis:
+    image: redis:7.4-alpine
+    ports: ["127.0.0.1:${T2S_REDIS_PORT}:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Cube Core (P2.13) over the ClickHouse seed. The model is generated from the semantic store
+  # into ${T2S_CUBE_MODEL_DIR} (CUBE_MODEL_DIR in .env.integration); cube.js is the config.
+  # Conditions from the P2.12 spike (spikes/cube/REPORT.md) are noted where they apply.
+  cube:
+    image: cubejs/cube:v1.8.30
+    depends_on:
+      clickhouse: {condition: service_healthy}
+    ports: ["127.0.0.1:${T2S_CUBE_PORT}:4000"]
+    environment:
+      CUBEJS_API_SECRET: ${T2S_CUBE_API_SECRET}
+      CUBEJS_DEV_MODE: "false"               # dev mode skips authentication
+      CUBEJS_LOG_LEVEL: warn
+      CUBEJS_CACHE_AND_QUEUE_DRIVER: memory  # C5: production runs Cube Store instead
+      # C1: read-only mode drops join_use_nulls (orphan rows become ''/0); harness_ro is
+      # read-only in ClickHouse itself
+      CUBEJS_DB_CLICKHOUSE_READONLY: "false"
+      SOURCE__DW_CH__ADAPTER: clickhouse
+      SOURCE__DW_CH__HOST: clickhouse
+      SOURCE__DW_CH__PORT: "8123"
+      SOURCE__DW_CH__DATABASE: silver
+      CUBE_ROLE_PASSWORD__harness_ro: ${T2S_RO_PASSWORD}  # the role T2S_RO_USER names
+      CUBE_ROLE_PASSWORD__harness_pune: ${T2S_PUNE_PASSWORD}  # T2S_PUNE_USER: row policy, Pune only
+    volumes:
+      - ../../semantic/cube_conf/cube.js:/cube/conf/cube.js:ro
+      - ../../${T2S_CUBE_MODEL_DIR}:/cube/conf/model:ro
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:4000/livez').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+
+volumes:
+  postgres-data:
+  clickhouse-data:
+  qdrant-data:

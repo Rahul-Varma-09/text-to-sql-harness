@@ -1,0 +1,76 @@
+# Generated from the semantic store (dw_ch/shipments.yaml) by harness.semantic.cube.
+# Do not edit: changes are overwritten. Edit the semantic store instead.
+cubes:
+- name: shipments
+  data_source: dw_ch
+  sql: SELECT * FROM silver.sz_shipment FINAL
+  description: One row per shipment delivered (or attempted) to a customer.
+  meta:
+    source: dw_ch
+    domain: operations
+  joins:
+  - name: trips
+    relationship: many_to_one
+    sql: '{CUBE}.trip_id = {trips.trip_id}'
+  - name: fulfilment_centres
+    relationship: many_to_one
+    sql: '{CUBE}.fc_code = {fulfilment_centres.fc_code}'
+  - name: orders
+    relationship: many_to_one
+    sql: '{CUBE}.order_id = {orders.order_id}'
+  dimensions:
+  - name: channel
+    sql: '{CUBE}.channel'
+    type: string
+  - name: app_status
+    sql: '{CUBE}.app_status'
+    type: string
+  - name: customer_city
+    sql: '{CUBE}.customer_city'
+    type: string
+  - name: customer_type
+    sql: '{CUBE}.customer_type'
+    type: string
+  - name: shipment_id
+    sql: '{CUBE}.shipment_id'
+    type: string
+    primary_key: true
+    public: false
+  measures:
+  - name: shipment_count
+    type: count
+    description: Number of shipments.
+    meta:
+      certified: false
+  - name: billed_value
+    type: sum
+    sql: '{CUBE}.actual_billed_value'
+    format: currency
+    description: Value billed for shipments.
+    meta:
+      certified: false
+  - name: booked_value
+    type: sum
+    sql: '{CUBE}.booked_value'
+    format: currency
+    meta:
+      certified: false
+  - name: delivery_charges
+    type: sum
+    sql: '{CUBE}.delivery_charges'
+    format: currency
+    meta:
+      certified: false
+  - name: avg_billed_value
+    type: avg
+    sql: '{CUBE}.actual_billed_value'
+    format: currency
+    description: Average billed value per shipment.
+    meta:
+      certified: false
+  access_policy:
+  - groups:
+    - all_domains
+    - domain_operations
+    member_level:
+      includes: '*'

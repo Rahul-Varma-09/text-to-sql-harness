@@ -1,0 +1,279 @@
+"""The semantic store over HTTP: who may read and change it, saves refused with their issues,
+and the store written as files. Tests use a copy of the store in a temporary directory."""
+
+import shutil
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.container import Container, build_container
+from app.factory import create_app
+from harness.config import Settings
+from harness.core import (
+    CatalogObject,
+    CatalogSource,
+    ColumnInfo,
+    ColumnProfile,
+    ObjectKind,
+    ObjectRef,
+    Role,
+    SourceObject,
+)
+from harness.observability import Telemetry
+
+NOW = datetime(2026, 12, 1, tzinfo=UTC)
+REPO = Path(__file__).resolve().parents[3]
+
+
+@pytest.fixture
+def container(settings: Settings, telemetry: Telemetry, tmp_path: Path) -> Container:
+    store = tmp_path / "model"
+    shutil.copytree(REPO / "semantic" / "model", store)
+    local = settings.model_copy(
+        update={"semantic": settings.semantic.model_copy(update={"store_dir": str(store)})}
+    )
+    return build_container(local, telemetry=telemetry)
+
+
+@pytest.fixture
+def client(container: Container) -> Iterator[TestClient]:
+    with TestClient(create_app(container=container)) as client:
+        yield client
+
+
+@pytest.fixture
+def path(settings: Settings) -> str:
+    return f"{settings.api.base_path}/{settings.api.version}{settings.routes.semantic}"
+
+
+async def _token(container: Container, role: Role, domain: str = "operations") -> dict[str, str]:
+    email = f"{role.value}.{domain}@example.in"
+    await container.auth.create_user(
+        email=email,
+        display_name="X",
+        password="correct horse battery",
+        roles=frozenset({role}),
+        domains=frozenset({domain}) if role is Role.DOMAIN_HEAD else frozenset(),
+    )
+    pair = await container.auth.login(email, "correct horse battery", client=email)
+    return {"Authorization": f"Bearer {pair.access_token}"}
+
+
+async def _catalog_with_vehicles(container: Container) -> None:
+    """A registered source with just the vehicles table, for validating that one entity."""
+    catalog = container.stores.catalog
+    await catalog.upsert_source(
+        CatalogSource(
+            source_id="dw_ch", engine="memory", display_name="W", created_at=NOW, updated_at=NOW
+        )
+    )
+    columns = ("vehicle_id", "vehicle_type", "status", "city", "transporter_name")
+    await catalog.put_object(
+        CatalogObject(
+            object_id="o-vehicle",
+            source_id="dw_ch",
+            object=SourceObject(
+                ref=ObjectRef(namespace="silver", name="sz_vehicle"),
+                kind=ObjectKind.TABLE,
+                columns=tuple(
+                    ColumnInfo(name=c, native_type="String", nullable=False) for c in columns
+                ),
+            ),
+            object_hash="h",
+            first_seen_run="r1",
+            last_seen_run="r1",
+        )
+    )
+
+
+async def test_who_may_read_and_change(client: TestClient, container: Container, path: str) -> None:
+    assert client.get(f"{path}/model").status_code == 401
+    viewer = await _token(container, Role.VIEWER)
+    assert client.get(f"{path}/model", headers=viewer).status_code == 403
+    analyst = await _token(container, Role.ANALYST)
+    model = client.get(f"{path}/model", headers=analyst).json()
+    assert len(model["entities"]) == 6
+    vehicles = client.get(f"{path}/entities/vehicles", headers=analyst).json()
+    assert (
+        client.put(f"{path}/entities/vehicles", headers=analyst, json=vehicles).status_code == 403
+    )
+    joined = client.get(
+        f"{path}/join-path", headers=analyst, params={"from": "shipments", "to": "customers"}
+    )
+    assert [s["join"]["to"] for s in joined.json()] == ["orders", "customers"]
+    assert client.get(f"{path}/entities/nope", headers=analyst).status_code == 404
+
+
+async def test_saves_are_validated_and_written(
+    client: TestClient, container: Container, path: str
+) -> None:
+    await _catalog_with_vehicles(container)
+    steward = await _token(container, Role.DATA_STEWARD)
+    vehicles = client.get(f"{path}/entities/vehicles", headers=steward).json()
+
+    broken = vehicles | {
+        "dimensions": [
+            *vehicles["dimensions"],
+            {"name": "depot", "column": "depot", "type": "string"},
+        ]
+    }
+    refused = client.put(f"{path}/entities/vehicles", headers=steward, json=broken)
+    assert refused.status_code == 422
+    body = refused.json()
+    assert body["detail"] == (
+        "the semantic model would be invalid: "
+        "dimension depot: silver.sz_vehicle has no column 'depot'"
+    )
+    assert [(i["code"], i["member"]) for i in body["issues"]] == [("unknown_column", "depot")]
+
+    described = vehicles | {"description": "Every delivery vehicle in the fleet."}
+    saved = client.put(f"{path}/entities/vehicles", headers=steward, json=described)
+    assert (saved.status_code, saved.json()) == (200, {"warnings": []})
+    written = Path(container.settings.semantic.store_dir) / "dw_ch" / "vehicles.yaml"
+    assert "description: Every delivery vehicle in the fleet." in written.read_text()
+
+    renamed = client.put(f"{path}/entities/fleet", headers=steward, json=described)
+    assert renamed.status_code == 422  # the body names another entity
+
+
+async def test_certification_and_its_audit_trail(
+    client: TestClient, container: Container, path: str
+) -> None:
+    await _catalog_with_vehicles(container)
+    url = f"{path}/entities/vehicles/metrics/vehicle_count/certification"
+    body = {"certified": True, "note": "fleet register reconciled"}
+    steward = await _token(container, Role.DATA_STEWARD)
+    assert client.post(url, headers=steward, json=body).status_code == 403  # not a Domain Head
+    sales_head = await _token(container, Role.DOMAIN_HEAD, "sales")
+    refused = client.post(url, headers=sales_head, json=body)
+    assert refused.status_code == 403
+    assert "only its Domain Head certifies it" in refused.json()["detail"]
+
+    ops_head = await _token(container, Role.DOMAIN_HEAD, "operations")
+    certified = client.post(url, headers=ops_head, json=body)
+    assert (certified.status_code, certified.json()["certified"]) == (200, True)
+    missing = client.post(
+        f"{path}/entities/vehicles/metrics/nope/certification", headers=ops_head, json=body
+    )
+    assert missing.status_code == 404
+
+    trail = client.get(
+        f"{path}/audit", headers=steward, params={"subject": "vehicles.vehicle_count"}
+    ).json()
+    me = client.get(f"{path.rsplit('/', 1)[0]}/auth/me", headers=ops_head).json()
+    assert [(e["action"], e["actor"], e["note"]) for e in trail] == [
+        ("semantic.metric.certify", f"user:{me['user_id']}", "fleet register reconciled")
+    ]
+    analyst = await _token(container, Role.ANALYST)
+    assert client.get(f"{path}/audit", headers=analyst).status_code == 403
+    written = Path(container.settings.semantic.store_dir) / "dw_ch" / "vehicles.yaml"
+    assert "certified: true" in written.read_text()
+
+
+async def test_cards_are_searched_rebuilt_and_kept_current(
+    client: TestClient, container: Container, path: str
+) -> None:
+    await _catalog_with_vehicles(container)
+    analyst = await _token(container, Role.ANALYST)
+    steward = await _token(container, Role.DATA_STEWARD)
+    search = f"{path}/cards/search"
+    assert client.post(f"{path}/index/rebuild", headers=analyst).status_code == 403
+    rebuilt = client.post(f"{path}/index/rebuild", headers=steward).json()["cards"]
+    assert (rebuilt["removed"], rebuilt["by_kind"]["entity"], rebuilt["by_kind"]["table"]) == (
+        0,
+        6,
+        0,  # the one catalog table is modelled by vehicles
+    )
+
+    params: dict[str, str | int] = {
+        "q": "vehicle count",
+        "level": 3,
+        "domain": "operations",
+        "top_k": 3,
+    }
+    hits = client.get(search, headers=analyst, params=params).json()
+    assert hits[0]["ref"] == "vehicles.vehicle_count"
+    assert (hits[0]["kind"], hits[0]["level"], hits[0]["certified"]) == ("metric", 3, False)
+    assert client.get(search, headers=analyst, params={"q": ""}).status_code == 422
+    assert client.get(search, headers=analyst, params={"q": "x", "level": 4}).status_code == 422
+
+    vehicles = client.get(f"{path}/entities/vehicles", headers=steward).json()
+    described = vehicles | {"description": "Every delivery van and truck in the fleet."}
+    assert client.put(f"{path}/entities/vehicles", headers=steward, json=described).is_success
+    entity = client.get(
+        search, headers=analyst, params={"q": "delivery van truck", "kind": "entity"}
+    ).json()[0]  # refreshed after the save, in the background
+    assert (entity["ref"], "Every delivery van and truck" in entity["text"]) == ("vehicles", True)
+
+    ops_head = await _token(container, Role.DOMAIN_HEAD, "operations")
+    url = f"{path}/entities/vehicles/metrics/vehicle_count/certification"
+    assert client.post(url, headers=ops_head, json={"certified": True}).is_success
+    hits = client.get(search, headers=analyst, params=params).json()
+    assert (hits[0]["ref"], hits[0]["certified"]) == ("vehicles.vehicle_count", True)
+
+
+async def test_values_resolve_to_columns(
+    client: TestClient, container: Container, path: str
+) -> None:
+    await _catalog_with_vehicles(container)
+    await container.stores.catalog.put_profiles(
+        "o-vehicle",
+        "r1",
+        [
+            ColumnProfile(
+                column="city",
+                null_fraction=0.0,
+                distinct_estimate=2,
+                top_values=(("Pune", 30), ("Mumbai", 20)),
+                sampled_rows=50,
+            )
+        ],
+        NOW,
+    )
+    analyst = await _token(container, Role.ANALYST)
+    steward = await _token(container, Role.DATA_STEWARD)
+    rebuilt = client.post(f"{path}/index/rebuild", headers=steward).json()
+    assert (rebuilt["values"]["columns"], rebuilt["values"]["values"]) == (1, 2)
+
+    resolve = f"{path}/values/resolve"
+    params: dict[str, str | list[str]] = {"q": "vans in Pune", "entity": ["vehicles"]}
+    (best, *_) = client.get(resolve, headers=analyst, params=params).json()
+    assert (best["value"], best["column"], best["dimension"], best["exact"]) == (
+        "Pune",
+        "city",
+        "vehicles.city",
+        True,
+    )
+    assert best["share"] == 0.6
+    assert client.get(resolve, params=params).status_code == 401
+
+
+async def test_saves_regenerate_the_cube_model(
+    settings: Settings, telemetry: Telemetry, tmp_path: Path, path: str
+) -> None:
+    shutil.copytree(REPO / "semantic" / "model", tmp_path / "model")
+    cubed = settings.model_copy(
+        update={
+            "semantic": settings.semantic.model_copy(
+                update={"store_dir": str(tmp_path / "model"), "engine": "cube"}
+            ),
+            "cube": settings.cube.model_copy(update={"model_dir": str(tmp_path / "cube")}),
+        }
+    )
+    container = build_container(cubed, telemetry=telemetry)
+    await _catalog_with_vehicles(container)
+    source = await container.stores.catalog.get_source("dw_ch")
+    assert source is not None
+    await container.stores.catalog.upsert_source(source.model_copy(update={"engine": "clickhouse"}))
+    with TestClient(create_app(container=container)) as client:
+        generated = tmp_path / "cube" / "vehicles.yml"
+        assert generated.exists()  # written when the app started
+        assert not (tmp_path / "cube" / "orders.yml").exists()  # its table isn't in the catalog
+        steward = await _token(container, Role.DATA_STEWARD)
+        vehicles = client.get(f"{path}/entities/vehicles", headers=steward).json()
+        described = vehicles | {"description": "Every van and truck."}
+        assert client.put(f"{path}/entities/vehicles", headers=steward, json=described).is_success
+        assert "description: Every van and truck." in generated.read_text()  # in the background

@@ -1,0 +1,72 @@
+{
+  "api": {
+    "basePath": "/api",
+    "prefix": "/api/v1",
+    "version": "v1"
+  },
+  "app": {
+    "env": "dev",
+    "name": "t2s-harness-test"
+  },
+  "auth": {
+    "accessTtlS": 900,
+    "passwordMinLength": 12,
+    "refreshTtlS": 604800
+  },
+  "routes": {
+    "admin": "/admin",
+    "approvals": "/approvals",
+    "ask": "/ask",
+    "auth": "/auth",
+    "config": "/config",
+    "docs": "/docs",
+    "evals": "/evals",
+    "forecasts": "/forecasts",
+    "health": "/health",
+    "insights": "/insights",
+    "mcp": "/mcp",
+    "openapi": "/openapi.json",
+    "review": "/review",
+    "semantic": "/semantic",
+    "sessions": "/sessions",
+    "sources": "/sources"
+  },
+  "ui": {
+    "appTitle": "Ask your data",
+    "chartRenderer": "chartjs",
+    "currency": "INR",
+    "defaultLocale": "en-IN",
+    "features": [
+      "chat",
+      "sources",
+      "catalog",
+      "review",
+      "semantic",
+      "insights",
+      "forecasts",
+      "approvals",
+      "admin",
+      "evals"
+    ],
+    "pageSize": 25,
+    "pollIntervalMs": 15000,
+    "streamTransport": "sse",
+    "tableVirtualizeAfter": 200,
+    "theme": "default"
+  },
+  "uiRoutes": {
+    "account": "/account",
+    "admin": "/admin",
+    "approvals": "/approvals",
+    "catalog": "/catalog",
+    "chat": "/chat",
+    "evals": "/evals",
+    "forecasts": "/forecasts",
+    "insights": "/insights",
+    "login": "/login",
+    "review": "/review",
+    "semantic": "/semantic",
+    "sources": "/sources",
+    "status": "/status"
+  }
+}

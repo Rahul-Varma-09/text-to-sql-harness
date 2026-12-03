@@ -1,0 +1,34 @@
+{
+  "dimensions": [],
+  "filters": [
+    {
+      "member": "orders.order_date",
+      "operator": "afterOrOnDate",
+      "values": [
+        "2026-01-01"
+      ]
+    },
+    {
+      "member": "orders.ordered_at",
+      "operator": "inDateRange",
+      "values": [
+        "2026-03-01",
+        "2026-03-31"
+      ]
+    },
+    {
+      "member": "customers.registered_at",
+      "operator": "inDateRange",
+      "values": [
+        "2026-06-15",
+        "2026-06-15"
+      ]
+    }
+  ],
+  "limit": 10001,
+  "measures": [
+    "orders.order_count"
+  ],
+  "timeDimensions": [],
+  "timezone": "Asia/Kolkata"
+}

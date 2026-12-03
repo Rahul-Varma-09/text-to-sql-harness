@@ -1,0 +1,593 @@
+"""Ask (P3.11): one question through the whole query plane, as a stream of events.
+
+    guard + router -> retrieval -> IR (L1) or follow-up delta (L0) -> planner
+      -> semantic cache? -> compile -> validate (EXPLAIN) -> result cache? -> execute
+      -> compose -> caches -> done
+
+Every step is also recorded in the conversation's memory (P3.9), so a session can be replayed
+or resumed, and follow-ups build on the last answered turn. The stream is typed events, not
+HTTP; ``app/routers/ask.py`` frames them as server-sent events.
+
+Events, in the order a full answer streams them: ``session``, ``status`` (before each stage),
+``lane``, ``query``, ``cache`` (on a hit), ``result``, ``answer``, ``done``. A stop at any
+stage sends ``error`` then ``done``; ``done`` always comes last, with the outcome. Messages in
+events are safe to show users: internal reasons go to the log and the trace, not the stream."""
+
+import logging
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import datetime
+from enum import StrEnum
+from typing import Annotated, Any, Final, Literal
+
+from pydantic import Field
+
+from harness.core import (
+    AccessDeniedError,
+    ConcurrencyConflictError,
+    CoreModel,
+    Granularity,
+    HarnessError,
+    Principal,
+    QueryCompiler,
+    QueryIR,
+    QueryLimitExceededError,
+    QueryPlan,
+    QueryResult,
+    ResultColumn,
+    SemanticModel,
+    SourceAdapter,
+    SourceUnavailableError,
+)
+from harness.memory import SessionMemory, WorkingSet
+from harness.observability import SpanAttr, Tracer
+from harness.query.cache import ResultCache, SemanticCache, semantic_version
+from harness.query.chart import ChartSpec
+from harness.query.compose import Answer, Composer, member_label
+from harness.query.execute import Execution, Executor
+from harness.query.followup import DeltaGenerator, FollowUpStatus
+from harness.query.generate import GenerationStatus, IRGenerator
+from harness.query.plan import Planner
+from harness.query.retrieval import Retriever
+from harness.query.router import PreviousTurn, Route, Router
+from harness.query.sqlcheck import SqlValidator
+
+log = logging.getLogger(__name__)
+
+
+# ------------------------------------------------------------------ events
+
+
+class Stage(StrEnum):
+    ROUTE = "route"
+    RETRIEVE = "retrieve"
+    QUERY = "query"
+    PLAN = "plan"
+    COMPILE = "compile"
+    VALIDATE = "validate"
+    EXECUTE = "execute"
+    COMPOSE = "compose"
+
+
+STATUS: Final = {
+    Stage.ROUTE: "Reading the question",
+    Stage.RETRIEVE: "Finding the right data",
+    Stage.QUERY: "Working out the query",
+    Stage.PLAN: "Planning the query",
+    Stage.COMPILE: "Preparing the query",
+    Stage.VALIDATE: "Checking the query is safe to run",
+    Stage.EXECUTE: "Running the query",
+    Stage.COMPOSE: "Writing the answer",
+}
+
+
+class Outcome(StrEnum):
+    ANSWERED = "answered"
+    CLARIFY = "clarify"
+    OUT_OF_SCOPE = "out_of_scope"
+    REFUSED = "refused"
+    NOT_AVAILABLE = "not_available"
+    """The lane exists in a later release (L2 raw SQL, L3 analysis)."""
+    CANNOT_ANSWER = "cannot_answer"
+    FAILED = "failed"
+
+
+class SessionEvent(CoreModel):
+    type: Literal["session"] = "session"
+    session_id: str
+    turn: int
+    resumed: bool
+
+
+class StatusEvent(CoreModel):
+    type: Literal["status"] = "status"
+    stage: Stage
+    message: str
+
+
+class LaneEvent(CoreModel):
+    type: Literal["lane"] = "lane"
+    route: Route
+    reason: str
+    clarification: str = ""
+
+
+class QueryEvent(CoreModel):
+    type: Literal["query"] = "query"
+    ir: QueryIR
+    via: Literal["generated", "merged"]
+    changes: tuple[str, ...] = ()
+
+
+class CacheEvent(CoreModel):
+    type: Literal["cache"] = "cache"
+    kind: Literal["semantic", "result"]
+    fetched_at: datetime
+    age_s: float
+
+
+class ResultField(CoreModel):
+    """How to show one result column: its label, what it is, how its values read."""
+
+    name: str
+    label: str
+    role: Literal["dimension", "time", "metric"]
+    format: Literal["number", "currency", "percent"] = "number"
+    granularity: Granularity | None = None
+    """For the time column: the bucket size its values start."""
+
+
+class ShownQuery(CoreModel):
+    """The statement behind the rows, for the "show query" panel. Row-level security is
+    applied by the database under the user's role, so the text holds nothing the user may
+    not see."""
+
+    source_id: str
+    dialect: str
+    statement: str
+
+
+def result_fields(plan: QueryPlan) -> tuple[ResultField, ...]:
+    """One field per result column, in ``plan.result_keys()`` order."""
+    fields: list[ResultField] = []
+    for key in plan.result_keys():
+        if key == plan.time_key and plan.window is not None:
+            fields.append(
+                ResultField(
+                    name=key,
+                    label=member_label(plan.window.dimension),
+                    role="time",
+                    granularity=plan.window.granularity,
+                )
+            )
+            continue
+        member = plan.members.get(key)
+        metric = member is not None and member.kind == "metric"
+        fields.append(
+            ResultField(
+                name=key,
+                label=member_label(key, metric=metric),
+                role="metric" if metric else "dimension",
+                format=member.format if member is not None and metric else "number",
+            )
+        )
+    return tuple(fields)
+
+
+class ResultEvent(CoreModel):
+    type: Literal["result"] = "result"
+    columns: tuple[ResultColumn, ...]
+    rows: tuple[tuple[Any, ...], ...]
+    truncated: bool
+    chart: ChartSpec
+    fields: tuple[ResultField, ...] = ()
+    query: ShownQuery | None = None
+
+
+class AnswerEvent(CoreModel):
+    type: Literal["answer"] = "answer"
+    answer: Answer
+
+
+class ErrorEvent(CoreModel):
+    type: Literal["error"] = "error"
+    stage: Stage
+    code: str
+    message: str
+
+
+class DoneEvent(CoreModel):
+    type: Literal["done"] = "done"
+    outcome: Outcome
+    session_id: str
+    turn: int
+    elapsed_ms: int
+    message: str = ""
+    """For outcomes without an answer: what to tell the user."""
+
+
+AskEvent = Annotated[
+    SessionEvent
+    | StatusEvent
+    | LaneEvent
+    | QueryEvent
+    | CacheEvent
+    | ResultEvent
+    | AnswerEvent
+    | ErrorEvent
+    | DoneEvent,
+    Field(discriminator="type"),
+]
+
+
+MESSAGES: Final = {
+    Outcome.OUT_OF_SCOPE: "I can only answer questions about your company's data.",
+    Outcome.NOT_AVAILABLE: {
+        Route.L2: (
+            "This needs individual records or custom logic beyond the semantic layer; that "
+            "kind of question is answered from a later release."
+        ),
+        Route.L3: (
+            "This needs an investigation over several steps (why something changed, what "
+            "drives it); that kind of question is answered from a later release."
+        ),
+    },
+}
+
+
+def safe_message(exc: BaseException, stage: Stage) -> tuple[str, str]:
+    """(code, message) to show for a failure; the exception's own text stays in the log."""
+    match exc:
+        case AccessDeniedError():
+            return "access_denied", "You don't have access to the data this question needs."
+        case QueryLimitExceededError():
+            return "too_slow", "The query took too long. Try a shorter period or fewer groups."
+        case SourceUnavailableError():
+            return "unavailable", "The data source isn't reachable right now. Try again shortly."
+        case ConcurrencyConflictError():
+            return (
+                "conflict",
+                "This conversation changed elsewhere (another tab?). Reload it and ask again.",
+            )
+        case _:
+            return "failed", f"Something went wrong while {STATUS[stage].lower()}."
+
+
+class _TurnEndedError(Exception):
+    """A stage ended the turn on purpose (clarify, refuse, refused by the validator...): the
+    events and the memory record are already done; not a failure."""
+
+
+# ------------------------------------------------------------------ the pipeline
+
+
+class AskPipeline:
+    def __init__(
+        self,
+        *,
+        router: Router,
+        retriever: Retriever,
+        ir_generator: IRGenerator,
+        delta_generator: DeltaGenerator,
+        planner: Planner,
+        compiler: QueryCompiler | None,
+        validator: SqlValidator,
+        explain_source: Callable[[str], SourceAdapter],
+        executor: Executor | None,
+        composer: Composer,
+        memory: SessionMemory,
+        semantic_cache: SemanticCache,
+        result_cache: ResultCache,
+        model: Callable[[], Awaitable[SemanticModel]],
+        tracer: Tracer | None = None,
+    ) -> None:
+        self._router = router
+        self._retriever = retriever
+        self._ir = ir_generator
+        self._delta = delta_generator
+        self._planner = planner
+        self._compiler = compiler
+        self._validator = validator
+        self._explain_source = explain_source
+        self._executor = executor
+        self._composer = composer
+        self._memory = memory
+        self._semantic_cache = semantic_cache
+        self._result_cache = result_cache
+        self._model = model
+        self._tracer = tracer or Tracer("query")
+
+    async def session(self, principal: Principal, session_id: str | None) -> WorkingSet:
+        """The conversation to ask in: loaded (only its owner may) or started. Done before
+        streaming, so a wrong owner or an unknown id is a plain HTTP error."""
+        if session_id is None:
+            return await self._memory.start(principal)
+        return await self._memory.load(session_id, principal)
+
+    async def ask(
+        self,
+        question: str,
+        state: WorkingSet,
+        principal: Principal,
+        *,
+        max_age_s: float | None = None,
+    ) -> AsyncIterator[AskEvent]:
+        started = time.monotonic()
+        run = _Run(self, state, principal, max_age_s)
+        with self._tracer.stage("ask", principal=principal, session_id=state.session_id) as span:
+            try:
+                async for event in run.go(question):
+                    yield event
+            finally:
+                span.set_attribute("t2s.ask.outcome", run.outcome.value)
+                if run.route is not None:
+                    span.set_attribute(SpanAttr.LANE, run.route.value)
+        yield DoneEvent(
+            outcome=run.outcome,
+            session_id=run.state.session_id,
+            turn=run.turn,
+            elapsed_ms=round((time.monotonic() - started) * 1000),
+            message=run.message,
+        )
+
+
+class _Run:
+    """One ask: the state it carries between stages."""
+
+    def __init__(
+        self,
+        pipeline: AskPipeline,
+        state: WorkingSet,
+        principal: Principal,
+        max_age_s: float | None,
+    ) -> None:
+        self.p = pipeline
+        self.state = state
+        self.principal = principal
+        self.max_age_s = max_age_s
+        self.outcome = Outcome.FAILED
+        self.message = ""
+        self.turn = 0
+        self.route: Route | None = None
+
+    async def go(self, question: str) -> AsyncIterator[AskEvent]:
+        stage = Stage.ROUTE
+        try:
+            resumed = bool(self.state.turns)
+            if self.state.open_turn is not None:  # a stream the client left mid-way
+                self.state = await self.p._memory.fail(
+                    self.state, self.principal, stage="abandoned", reason="interrupted"
+                )
+            self.state = await self.p._memory.ask(self.state, self.principal, question)
+            self.turn = len(self.state.turns)
+            yield SessionEvent(session_id=self.state.session_id, turn=self.turn, resumed=resumed)
+            async for event in self._answer(question):
+                if isinstance(event, StatusEvent):
+                    stage = event.stage
+                yield event
+        except _TurnEndedError:
+            pass
+        except Exception as exc:  # every failure ends the turn with a safe message
+            if not isinstance(exc, HarnessError):
+                log.exception("ask failed at %s", stage.value)
+            else:
+                log.warning("ask failed at %s: %s", stage.value, exc)
+            code, message = safe_message(exc, stage)
+            self.outcome, self.message = Outcome.FAILED, message
+            yield ErrorEvent(stage=stage, code=code, message=message)
+            await self._record_failure(stage.value, f"{type(exc).__name__}: {exc}")
+
+    async def _record_failure(self, stage: str, reason: str) -> None:
+        if self.state.open_turn is None:
+            return
+        try:
+            self.state = await self.p._memory.fail(
+                self.state, self.principal, stage=stage, reason=reason[:500]
+            )
+        except HarnessError:
+            log.exception("recording the failed turn failed")
+
+    async def _close_without_answer(self, outcome: Outcome, message: str, stage: Stage) -> None:
+        """End the turn without rows: clarify, refuse, out of scope, not available, cannot
+        answer. Recorded as answered (a reply was given) or failed, never as the base."""
+        self.outcome, self.message = outcome, message
+        if outcome in (Outcome.CLARIFY, Outcome.OUT_OF_SCOPE, Outcome.REFUSED):
+            self.state = await self.p._memory.answer(
+                self.state,
+                self.principal,
+                headline=message,
+                rows=0,
+                truncated=False,
+                fallback=False,
+                chart="none",
+            )
+        else:
+            await self._record_failure(stage.value, f"{outcome.value}: {message}")
+        raise _TurnEndedError
+
+    # ------------------------------------------------------------------ the stages
+
+    async def _answer(self, question: str) -> AsyncIterator[AskEvent]:
+        p, me = self.p, self.principal
+        sid = self.state.session_id
+
+        yield StatusEvent(stage=Stage.ROUTE, message=STATUS[Stage.ROUTE])
+        base = self.state.base
+        previous = PreviousTurn(question=base.question, ir=base.ir) if base else None
+        decision = await p._router.route(question, previous=previous, principal=me, session_id=sid)
+        self.route = decision.route
+        yield LaneEvent(
+            route=decision.route, reason=decision.reason, clarification=decision.clarification
+        )
+        self.state = await p._memory.decide(self.state, me, decision.route.value, decision.reason)
+        match decision.route:
+            case Route.REFUSED:
+                await self._close_without_answer(Outcome.REFUSED, decision.reason, Stage.ROUTE)
+            case Route.OUT_OF_SCOPE:
+                await self._close_without_answer(
+                    Outcome.OUT_OF_SCOPE, str(MESSAGES[Outcome.OUT_OF_SCOPE]), Stage.ROUTE
+                )
+            case Route.CLARIFY:
+                await self._close_without_answer(
+                    Outcome.CLARIFY, decision.clarification, Stage.ROUTE
+                )
+            case Route.L2 | Route.L3:
+                lanes = MESSAGES[Outcome.NOT_AVAILABLE]
+                assert isinstance(lanes, dict)  # noqa: S101 - the table above
+                await self._close_without_answer(
+                    Outcome.NOT_AVAILABLE, lanes[decision.route], Stage.ROUTE
+                )
+            case _:
+                pass
+
+        model = await p._model()
+        yield StatusEvent(stage=Stage.RETRIEVE, message=STATUS[Stage.RETRIEVE])
+        retrieval = await p._retriever.retrieve(
+            decision.question, model, principal=me, session_id=sid
+        )
+
+        yield StatusEvent(stage=Stage.QUERY, message=STATUS[Stage.QUERY])
+        today = p._planner.today()
+        ir: QueryIR | None = None
+        via: Literal["generated", "merged"] = "generated"
+        changes: tuple[str, ...] = ()
+        if decision.route is Route.L0 and base is not None and base.ir is not None:
+            follow = await p._delta.generate(
+                decision.question,
+                base.question,
+                base.ir,
+                retrieval,
+                model,
+                today=today,
+                principal=me,
+                session_id=sid,
+            )
+            if follow.status is FollowUpStatus.OK and follow.ir is not None:
+                ir, via, changes = follow.ir, "merged", follow.changes
+            elif follow.status is FollowUpStatus.NEW_QUESTION:
+                self.route = Route.L1
+                yield LaneEvent(route=Route.L1, reason=follow.reason or "a new question")
+                self.state = await p._memory.decide(self.state, me, "L1", follow.reason)
+            elif follow.status is FollowUpStatus.CANNOT_ANSWER:
+                await self._close_without_answer(
+                    Outcome.CANNOT_ANSWER, follow.reason or "No data answers this.", Stage.QUERY
+                )
+            else:
+                raise HarnessError(f"follow-up {follow.status.value}: {follow.reason}")
+        if ir is None:
+            generated = await p._ir.generate(
+                retrieval, model, today=today, previous=previous, principal=me, session_id=sid
+            )
+            if generated.status is GenerationStatus.CANNOT_ANSWER:
+                await self._close_without_answer(
+                    Outcome.CANNOT_ANSWER,
+                    generated.reason or "No data in the semantic layer answers this.",
+                    Stage.QUERY,
+                )
+            if generated.status is not GenerationStatus.OK or generated.ir is None:
+                raise HarnessError(f"IR generation {generated.status.value}: {generated.reason}")
+            ir = generated.ir
+        yield QueryEvent(ir=ir, via=via, changes=changes)
+        self.state = await p._memory.resolve(self.state, me, ir, via=via, changes=changes)
+
+        yield StatusEvent(stage=Stage.PLAN, message=STATUS[Stage.PLAN])
+        plan = p._planner.plan(ir, model)
+        version = semantic_version(model)
+        hit = await p._semantic_cache.get(plan, version, me, max_age_s=self.max_age_s)
+        if hit is not None:
+            yield CacheEvent(kind="semantic", fetched_at=hit.fetched_at, age_s=hit.age_s)
+            shown = ShownQuery(
+                source_id=plan.source_id, dialect=plan.source_engine, statement=hit.statement
+            )
+            for event in self._deliver(plan, hit.execution, hit.answer, shown):
+                yield event
+            await self._record_answer(hit.execution.result, hit.answer)
+            return
+
+        if p._compiler is None or p._executor is None:
+            raise SourceUnavailableError("no query compiler is configured")
+        yield StatusEvent(stage=Stage.COMPILE, message=STATUS[Stage.COMPILE])
+        compiled = await p._compiler.compile(plan, me)
+
+        yield StatusEvent(stage=Stage.VALIDATE, message=STATUS[Stage.VALIDATE])
+        validation = await p._validator.validate(
+            compiled, plan, model, me, p._explain_source(plan.source_id), session_id=sid
+        )
+        if not validation.ok:
+            codes = ", ".join(sorted({i.code.value for i in validation.issues}))
+            log.warning("query refused by the validator (%s): %s", codes, validation.issues)
+            message = (
+                "This query would read more data than allowed. Try a shorter period or a "
+                "narrower question."
+                if codes == "too_costly"
+                else "The query didn't pass the safety checks, so it wasn't run."
+            )
+            self.outcome, self.message = Outcome.FAILED, message
+            yield ErrorEvent(stage=Stage.VALIDATE, code=f"refused:{codes}", message=message)
+            await self._record_failure(Stage.VALIDATE.value, codes)
+            raise _TurnEndedError
+
+        yield StatusEvent(stage=Stage.EXECUTE, message=STATUS[Stage.EXECUTE])
+        cached = await p._result_cache.get(plan, compiled, me, max_age_s=self.max_age_s)
+        fetched_at: datetime | None = None
+        if cached is not None:
+            yield CacheEvent(kind="result", fetched_at=cached.fetched_at, age_s=cached.age_s)
+            execution = p._executor.describe(plan, cached.result, principal=me, session_id=sid)
+            fetched_at = cached.fetched_at
+        else:
+            execution = await p._executor.run(plan, validation, me, session_id=sid)
+            await p._result_cache.put(plan, compiled, me, execution.result)
+
+        yield StatusEvent(stage=Stage.COMPOSE, message=STATUS[Stage.COMPOSE])
+        answer = await p._composer.compose(
+            question,
+            plan,
+            model,
+            execution,
+            rows_scanned=validation.rows_scanned,
+            principal=me,
+            session_id=sid,
+        )
+        await p._semantic_cache.put(
+            plan,
+            version,
+            me,
+            execution=execution,
+            answer=answer,
+            statement=compiled.statement,
+            fetched_at=fetched_at,
+        )
+        shown = ShownQuery(
+            source_id=plan.source_id, dialect=plan.source_engine, statement=compiled.statement
+        )
+        for event in self._deliver(plan, execution, answer, shown):
+            yield event
+        await self._record_answer(execution.result, answer)
+
+    def _deliver(
+        self, plan: QueryPlan, execution: Execution, answer: Answer, shown: ShownQuery
+    ) -> list[AskEvent]:
+        result = execution.result
+        return [
+            ResultEvent(
+                columns=result.columns,
+                rows=result.rows,
+                truncated=result.truncated,
+                chart=execution.chart,
+                fields=result_fields(plan),
+                query=shown,
+            ),
+            AnswerEvent(answer=answer),
+        ]
+
+    async def _record_answer(self, result: QueryResult, answer: Answer) -> None:
+        self.state = await self.p._memory.answer(
+            self.state,
+            self.principal,
+            headline=answer.headline,
+            rows=len(result.rows),
+            truncated=result.truncated,
+            fallback=answer.fallback,
+            chart=answer.chart.type.value,
+        )
+        self.outcome = Outcome.ANSWERED

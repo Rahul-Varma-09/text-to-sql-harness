@@ -1,0 +1,62 @@
+# Column glossary: this organisation's own words, and the column group each one means.
+#
+# The catalog groups columns by rules that know general words (amount, status, city). This
+# file teaches it the words only this business uses. Each entry is:
+#
+#   term     one or more words in snake_case; matches a column name containing them in
+#            order, in any naming style (form_factor, FORM_FACTOR, formFactor, formfactor)
+#   group    id | money | status | datetime | measure | text | attribute | audit
+#   meaning  one plain sentence: what the word means here
+#
+# Edit it like code (reviewed changes). Changes apply on the next forced ingestion run
+# ("Re-run all objects"). Not to be confused with semantic/model/vocabulary.yaml, which maps
+# the words people ask questions with to metrics and entities.
+
+terms:
+  - term: form_factor
+    group: attribute
+    meaning: The physical format a product is sold in, such as a pack type or size.
+
+  - term: first_form
+    group: attribute
+    meaning: The product format a customer bought first.
+
+  - term: classification
+    group: attribute
+    meaning: A category assigned to a record.
+
+  - term: tenure
+    group: attribute
+    meaning: How long something has been in operation, recorded as a band.
+
+  - term: timing
+    group: attribute
+    meaning: The hours or time slots during which something operates.
+
+  - term: night_window
+    group: attribute
+    meaning: The overnight time window in which an activity can run.
+
+  - term: to_types
+    group: attribute
+    meaning: The kinds of destination something is sent to.
+
+  - term: codes
+    group: attribute
+    meaning: Several codes held in one column, so it is a description, not a key to join on.
+
+  - term: threshold
+    group: measure
+    meaning: A limit value that triggers a rule when crossed.
+
+  - term: capacity
+    group: measure
+    meaning: How much something can hold or handle, such as crates or shipments.
+
+  - term: needed_by
+    group: datetime
+    meaning: The date or time by which something is required.
+
+  - term: perform_qc
+    group: status
+    meaning: Whether a quality check is to be performed (yes or no).

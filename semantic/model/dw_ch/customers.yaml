@@ -1,0 +1,14 @@
+name: customers
+source: dw_ch
+table: silver.customer_master
+domain: sales
+primary_key: customer_id
+description: One row per customer.
+dimensions:
+  - {name: city, column: city, type: string}
+  - {name: state, column: state, type: string}
+  - {name: segment, column: customer_segment, type: string, synonyms: [customer segment]}
+  - {name: registered_at, column: registration_date, type: time}
+metrics:
+  - {name: customer_count, aggregation: count, description: Number of customers.}
+  - {name: lifetime_revenue, aggregation: sum, column: total_revenue, format: currency}

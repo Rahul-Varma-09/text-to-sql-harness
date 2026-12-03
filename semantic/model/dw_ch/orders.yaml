@@ -1,0 +1,25 @@
+name: orders
+source: dw_ch
+table: silver.order_summary
+domain: sales
+primary_key: order_id
+description: One row per customer order.
+dimensions:
+  - {name: order_status, column: order_status, type: string}
+  - {name: payment_method, column: payment_method, type: string}
+  - {name: order_date, column: order_date, type: time}
+  - {name: ordered_at, column: order_timestamp, type: time}
+  - {name: is_cancelled, column: is_cancelled, type: boolean}
+metrics:
+  - {name: order_count, aggregation: count, description: Number of orders., synonyms: [number of orders]}
+  - {name: gross_order_value, aggregation: sum, column: order_value, format: currency, description: Order value before discounts.}
+  - {name: revenue, aggregation: sum, column: total_amount, format: currency, description: Total amount charged for orders., synonyms: [sales]}
+  - {name: discounts, aggregation: sum, column: discount_amount, format: currency}
+  - {name: avg_order_value, aggregation: avg, column: total_amount, format: currency}
+  - name: cancelled_orders
+    aggregation: count
+    filters: [{dimension: is_cancelled, op: equals, values: [1]}]
+    description: Number of cancelled orders.
+joins:
+  - to: customers
+    keys: [{column: customer_id, to_column: customer_id}]

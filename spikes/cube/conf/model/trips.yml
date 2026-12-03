@@ -1,0 +1,20 @@
+# Hand-written for the P2.12 spike from semantic/model/dw_ch/trips.yaml. Domain: operations.
+cubes:
+  - name: trips
+    sql_table: silver.sz_trip
+    description: One row per delivery trip a vehicle makes from a fulfilment centre.
+    joins:
+      - {name: fulfilment_centres, relationship: many_to_one, sql: "{CUBE}.fc_code = {fulfilment_centres.fc_code}"}
+      - {name: vehicles, relationship: many_to_one, sql: "{CUBE}.vehicle_id = {vehicles.vehicle_id}"}
+    dimensions:
+      - {name: trip_id, sql: trip_id, type: string, primary_key: true, public: true}
+      - {name: fc_code, sql: fc_code, type: string}
+      - {name: channel, sql: channel, type: string}
+      - {name: job_type, sql: employee_job_type, type: string}
+    measures:
+      - {name: trip_count, type: count, description: Number of trips.}
+      - {name: crates, sql: group_crates_count, type: sum, description: Crates carried on trips.}
+      - {name: geo_coded_shipments, sql: geo_coded_shipment_count, type: sum}
+    access_policy:
+      - groups: [analyst, operations, ops_city]
+        member_level: {includes: "*"}

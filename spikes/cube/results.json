@@ -1,0 +1,662 @@
+[
+  {
+    "id": "g01",
+    "kind": "golden",
+    "question": "How many orders are there?",
+    "passed": true,
+    "detail": "1 rows match",
+    "cube_cold_ms": 93.33216700179037,
+    "cube_warm_ms": 13.854249991709366,
+    "clickhouse_ms": 2.472041000146419,
+    "explain_rows": {},
+    "sql": "SELECT count(`orders`.order_id) `orders__order_count` \nFROM  silver.order_summary  AS `orders`\nLIMIT 10000"
+  },
+  {
+    "id": "g02",
+    "kind": "golden",
+    "question": "What is total revenue?",
+    "passed": true,
+    "detail": "1 rows match",
+    "cube_cold_ms": 21.2038330064388,
+    "cube_warm_ms": 10.916915998677723,
+    "clickhouse_ms": 4.607416994986124,
+    "explain_rows": {
+      "silver.order_summary": 200
+    },
+    "sql": "SELECT sum(`orders`.total_amount) `orders__revenue` \nFROM  silver.order_summary  AS `orders`\nLIMIT 10000"
+  },
+  {
+    "id": "g03",
+    "kind": "golden",
+    "question": "What is GMV?",
+    "passed": true,
+    "detail": "1 rows match",
+    "cube_cold_ms": 16.06541698856745,
+    "cube_warm_ms": 11.78437500493601,
+    "clickhouse_ms": 4.00662500760518,
+    "explain_rows": {
+      "silver.order_summary": 200
+    },
+    "sql": "SELECT sum(`orders`.order_value) `orders__gross_order_value` \nFROM  silver.order_summary  AS `orders`\nLIMIT 10000"
+  },
+  {
+    "id": "g04",
+    "kind": "golden",
+    "question": "Revenue by order status",
+    "passed": true,
+    "detail": "4 rows match",
+    "cube_cold_ms": 19.912250005290844,
+    "cube_warm_ms": 10.049458011053503,
+    "clickhouse_ms": 4.1248339985031635,
+    "explain_rows": {
+      "silver.order_summary": 200
+    },
+    "sql": "SELECT `orders`.order_status `orders__order_status`, sum(`orders`.total_amount) `orders__revenue` \nFROM  silver.order_summary  AS `orders`\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "g05",
+    "kind": "golden",
+    "question": "Average order value by order status",
+    "passed": true,
+    "detail": "4 rows match",
+    "cube_cold_ms": 16.53404200624209,
+    "cube_warm_ms": 10.436249998747371,
+    "clickhouse_ms": 3.279291995568201,
+    "explain_rows": {
+      "silver.order_summary": 200
+    },
+    "sql": "SELECT `orders`.order_status `orders__order_status`, avg(`orders`.total_amount) `orders__avg_order_value` \nFROM  silver.order_summary  AS `orders`\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "g06",
+    "kind": "golden",
+    "question": "How many orders were cancelled?",
+    "passed": true,
+    "detail": "1 rows match",
+    "cube_cold_ms": 19.58491699770093,
+    "cube_warm_ms": 9.153583989245817,
+    "clickhouse_ms": 4.54979098867625,
+    "explain_rows": {
+      "silver.order_summary": 200
+    },
+    "sql": "SELECT count(CASE WHEN (`orders`.is_cancelled = 1) THEN `orders`.order_id END) `orders__cancelled_orders` \nFROM  silver.order_summary  AS `orders`\nLIMIT 10000"
+  },
+  {
+    "id": "g07",
+    "kind": "golden",
+    "question": "Orders per month",
+    "passed": true,
+    "detail": "11 rows match",
+    "cube_cold_ms": 20.72358400619123,
+    "cube_warm_ms": 13.196040992625058,
+    "clickhouse_ms": 4.333584001869895,
+    "explain_rows": {
+      "silver.order_summary": 200
+    },
+    "sql": "SELECT toDateTime64(toStartOfMonth(toTimeZone(toDateTime64(`orders`.order_date, 6), 'UTC'), 'UTC'), 0, 'UTC') `orders__order_date_month`, count(`orders`.order_id) `orders__order_count` \nFROM  silver.order_summary  AS `orders`\nGROUP BY 1\nORDER BY  1  ASC\nLIMIT 10000"
+  },
+  {
+    "id": "g08",
+    "kind": "golden",
+    "question": "Revenue in March 2026",
+    "passed": true,
+    "detail": "1 rows match",
+    "cube_cold_ms": 18.575000009150244,
+    "cube_warm_ms": 9.901249999529682,
+    "clickhouse_ms": 4.119167002500035,
+    "explain_rows": {
+      "silver.order_summary": 200
+    },
+    "sql": "SELECT sum(`orders`.total_amount) `orders__revenue` \nFROM  silver.order_summary  AS `orders`\nWHERE (`orders`.order_date >= parseDateTime64BestEffort('2026-03-01T00:00:00.000Z', 3) AND `orders`.order_date <= parseDateTime64BestEffort('2026-03-31T23:59:59.999Z', 3))\nLIMIT 10000"
+  },
+  {
+    "id": "g09",
+    "kind": "golden",
+    "question": "Revenue by customer segment",
+    "passed": true,
+    "detail": "4 rows match",
+    "cube_cold_ms": 19.717000002856366,
+    "cube_warm_ms": 9.479209009441547,
+    "clickhouse_ms": 4.096000004210509,
+    "explain_rows": {
+      "silver.customer_master": 160,
+      "silver.order_summary": 200
+    },
+    "sql": "SELECT `customers`.customer_segment `customers__segment`, sum(`orders`.total_amount) `orders__revenue` \nFROM  silver.order_summary  AS `orders`\nLEFT JOIN  silver.customer_master  AS `customers` ON `orders`.customer_id = `customers`.customer_id\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "g10",
+    "kind": "golden",
+    "question": "Revenue from customers in Pune",
+    "passed": true,
+    "detail": "1 rows match",
+    "cube_cold_ms": 19.756333000259474,
+    "cube_warm_ms": 9.479083004407585,
+    "clickhouse_ms": 4.819792011403479,
+    "explain_rows": {
+      "silver.customer_master": 160,
+      "silver.order_summary": 200
+    },
+    "sql": "SELECT sum(`orders`.total_amount) `orders__revenue` \nFROM  silver.order_summary  AS `orders`\nLEFT JOIN  silver.customer_master  AS `customers` ON `orders`.customer_id = `customers`.customer_id\nWHERE (`customers`.city = 'Pune')\nLIMIT 10000"
+  },
+  {
+    "id": "g11",
+    "kind": "golden",
+    "question": "Discounts on orders that were not cancelled, by status",
+    "passed": true,
+    "detail": "4 rows match",
+    "cube_cold_ms": 19.75300000049174,
+    "cube_warm_ms": 12.203791993670166,
+    "clickhouse_ms": 18.951416001073085,
+    "explain_rows": {
+      "silver.order_summary": 200
+    },
+    "sql": "SELECT `orders`.order_status `orders__order_status`, sum(`orders`.discount_amount) `orders__discounts` \nFROM  silver.order_summary  AS `orders`\nWHERE (toBool(`orders`.is_cancelled) = 'false')\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "g12",
+    "kind": "golden",
+    "question": "Customers by segment",
+    "passed": true,
+    "detail": "4 rows match",
+    "cube_cold_ms": 32.79429201211315,
+    "cube_warm_ms": 11.3017500116257,
+    "clickhouse_ms": 4.076625002198853,
+    "explain_rows": {
+      "silver.customer_master": 160
+    },
+    "sql": "SELECT `customers`.customer_segment `customers__segment`, count(`customers`.customer_id) `customers__customer_count` \nFROM  silver.customer_master  AS `customers`\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "g13",
+    "kind": "golden",
+    "question": "Lifetime revenue by customer city",
+    "passed": true,
+    "detail": "9 rows match",
+    "cube_cold_ms": 22.967083001276478,
+    "cube_warm_ms": 10.520374999032356,
+    "clickhouse_ms": 5.094665990327485,
+    "explain_rows": {
+      "silver.customer_master": 160
+    },
+    "sql": "SELECT `customers`.city `customers__city`, sum(`customers`.total_revenue) `customers__lifetime_revenue` \nFROM  silver.customer_master  AS `customers`\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "g14",
+    "kind": "golden",
+    "question": "Deliveries by delivery status",
+    "passed": true,
+    "detail": "5 rows match",
+    "cube_cold_ms": 23.92591699026525,
+    "cube_warm_ms": 11.861416001920588,
+    "clickhouse_ms": 16.248917003395036,
+    "explain_rows": {
+      "silver.sz_shipment": 240
+    },
+    "sql": "SELECT `shipments`.app_status `shipments__app_status`, count(`shipments`.shipment_id) `shipments__shipment_count` \nFROM  silver.sz_shipment  AS `shipments`\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "g15",
+    "kind": "golden",
+    "question": "Billed value by customer type",
+    "passed": true,
+    "detail": "5 rows match",
+    "cube_cold_ms": 27.36150000419002,
+    "cube_warm_ms": 11.158833993249573,
+    "clickhouse_ms": 8.195041998988017,
+    "explain_rows": {
+      "silver.sz_shipment": 240
+    },
+    "sql": "SELECT `shipments`.customer_type `shipments__customer_type`, sum(`shipments`.actual_billed_value) `shipments__billed_value` \nFROM  silver.sz_shipment  AS `shipments`\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "g16",
+    "kind": "golden",
+    "question": "Average billed value per shipment by delivery status",
+    "passed": true,
+    "detail": "5 rows match",
+    "cube_cold_ms": 22.075875007431023,
+    "cube_warm_ms": 9.8200420034118,
+    "clickhouse_ms": 4.066624998813495,
+    "explain_rows": {
+      "silver.sz_shipment": 240
+    },
+    "sql": "SELECT `shipments`.app_status `shipments__app_status`, avg(`shipments`.actual_billed_value) `shipments__avg_billed_value` \nFROM  silver.sz_shipment  AS `shipments`\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "g17",
+    "kind": "golden",
+    "question": "Delivery charges for customers in Mumbai",
+    "passed": true,
+    "detail": "1 rows match",
+    "cube_cold_ms": 17.36933400388807,
+    "cube_warm_ms": 14.183917010086589,
+    "clickhouse_ms": 8.336208004038781,
+    "explain_rows": {
+      "silver.sz_shipment": 240
+    },
+    "sql": "SELECT sum(`shipments`.delivery_charges) `shipments__delivery_charges` \nFROM  silver.sz_shipment  AS `shipments`\nWHERE (`shipments`.customer_city = 'Mumbai')\nLIMIT 10000"
+  },
+  {
+    "id": "g18",
+    "kind": "golden",
+    "question": "Shipments by the city of the fulfilment centre",
+    "passed": true,
+    "detail": "9 rows match",
+    "cube_cold_ms": 38.978540993412025,
+    "cube_warm_ms": 21.35245800309349,
+    "clickhouse_ms": 6.691875008982606,
+    "explain_rows": {
+      "silver.sz_fc_master": 24,
+      "silver.sz_shipment": 240
+    },
+    "sql": "SELECT `fulfilment_centres`.city `fulfilment_centres__city`, count(`shipments`.shipment_id) `shipments__shipment_count` \nFROM  silver.sz_shipment  AS `shipments`\nLEFT JOIN  silver.sz_fc_master  AS `fulfilment_centres` ON `shipments`.fc_code = `fulfilment_centres`.fc_code\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "g19",
+    "kind": "golden",
+    "question": "Billed value by fulfilment centre type",
+    "passed": true,
+    "detail": "5 rows match",
+    "cube_cold_ms": 20.966708994819783,
+    "cube_warm_ms": 15.275958998245187,
+    "clickhouse_ms": 8.684874992468394,
+    "explain_rows": {
+      "silver.sz_fc_master": 24,
+      "silver.sz_shipment": 240
+    },
+    "sql": "SELECT `fulfilment_centres`.fc_type `fulfilment_centres__fc_type`, sum(`shipments`.actual_billed_value) `shipments__billed_value` \nFROM  silver.sz_shipment  AS `shipments`\nLEFT JOIN  silver.sz_fc_master  AS `fulfilment_centres` ON `shipments`.fc_code = `fulfilment_centres`.fc_code\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "g20",
+    "kind": "golden",
+    "question": "Shipments by order status",
+    "passed": true,
+    "detail": "5 rows match",
+    "cube_cold_ms": 26.24645800096914,
+    "cube_warm_ms": 15.429250008310191,
+    "clickhouse_ms": 8.31904100778047,
+    "explain_rows": {
+      "silver.order_summary": 200,
+      "silver.sz_shipment": 240
+    },
+    "sql": "SELECT `orders`.order_status `orders__order_status`, count(`shipments`.shipment_id) `shipments__shipment_count` \nFROM  silver.sz_shipment  AS `shipments`\nLEFT JOIN  silver.order_summary  AS `orders` ON `shipments`.order_id = `orders`.order_id\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "g21",
+    "kind": "golden",
+    "question": "Billed value by customer segment (two joins away)",
+    "passed": true,
+    "detail": "5 rows match",
+    "cube_cold_ms": 26.79383299255278,
+    "cube_warm_ms": 13.398708993918262,
+    "clickhouse_ms": 6.122624996351078,
+    "explain_rows": {
+      "silver.customer_master": 160,
+      "silver.order_summary": 200,
+      "silver.sz_shipment": 240
+    },
+    "sql": "SELECT `customers`.customer_segment `customers__segment`, sum(`shipments`.actual_billed_value) `shipments__billed_value` \nFROM  silver.sz_shipment  AS `shipments`\nLEFT JOIN  silver.order_summary  AS `orders` ON `shipments`.order_id = `orders`.order_id\nLEFT JOIN  silver.customer_master  AS `customers` ON `orders`.customer_id = `customers`.customer_id\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "g22",
+    "kind": "golden",
+    "question": "Trips by job type",
+    "passed": true,
+    "detail": "5 rows match",
+    "cube_cold_ms": 36.01704198808875,
+    "cube_warm_ms": 15.300125000067055,
+    "clickhouse_ms": 4.496207999181934,
+    "explain_rows": {
+      "silver.sz_trip": 90
+    },
+    "sql": "SELECT `trips`.employee_job_type `trips__job_type`, count(`trips`.trip_id) `trips__trip_count` \nFROM  silver.sz_trip  AS `trips`\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "g23",
+    "kind": "golden",
+    "question": "Crates carried by FC city",
+    "passed": true,
+    "detail": "8 rows match",
+    "cube_cold_ms": 19.905667009879835,
+    "cube_warm_ms": 11.681791991577484,
+    "clickhouse_ms": 4.52624999161344,
+    "explain_rows": {
+      "silver.sz_fc_master": 24,
+      "silver.sz_trip": 90
+    },
+    "sql": "SELECT `fulfilment_centres`.city `fulfilment_centres__city`, sum(`trips`.group_crates_count) `trips__crates` \nFROM  silver.sz_trip  AS `trips`\nLEFT JOIN  silver.sz_fc_master  AS `fulfilment_centres` ON `trips`.fc_code = `fulfilment_centres`.fc_code\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "g24",
+    "kind": "golden",
+    "question": "Trips by vehicle type",
+    "passed": true,
+    "detail": "5 rows match",
+    "cube_cold_ms": 29.417874990031123,
+    "cube_warm_ms": 11.307125008897856,
+    "clickhouse_ms": 10.777667004731484,
+    "explain_rows": {
+      "silver.sz_vehicle": 45,
+      "silver.sz_trip": 90
+    },
+    "sql": "SELECT `vehicles`.vehicle_type `vehicles__vehicle_type`, count(`trips`.trip_id) `trips__trip_count` \nFROM  silver.sz_trip  AS `trips`\nLEFT JOIN  silver.sz_vehicle  AS `vehicles` ON `trips`.vehicle_id = `vehicles`.vehicle_id\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "g25",
+    "kind": "golden",
+    "question": "Geo-coded shipments on trips by FC type",
+    "passed": true,
+    "detail": "5 rows match",
+    "cube_cold_ms": 21.561916000791825,
+    "cube_warm_ms": 8.769207997829653,
+    "clickhouse_ms": 7.266249987878837,
+    "explain_rows": {
+      "silver.sz_fc_master": 24,
+      "silver.sz_trip": 90
+    },
+    "sql": "SELECT `fulfilment_centres`.fc_type `fulfilment_centres__fc_type`, sum(`trips`.geo_coded_shipment_count) `trips__geo_coded_shipments` \nFROM  silver.sz_trip  AS `trips`\nLEFT JOIN  silver.sz_fc_master  AS `fulfilment_centres` ON `trips`.fc_code = `fulfilment_centres`.fc_code\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "g26",
+    "kind": "golden",
+    "question": "Top 5 transporters by number of trips",
+    "passed": true,
+    "detail": "5 rows match",
+    "cube_cold_ms": 23.329124989686534,
+    "cube_warm_ms": 8.935874997405335,
+    "clickhouse_ms": 3.9132079982664436,
+    "explain_rows": {
+      "silver.sz_vehicle": 45,
+      "silver.sz_trip": 90
+    },
+    "sql": "SELECT `vehicles`.transporter_name `vehicles__transporter`, count(`trips`.trip_id) `trips__trip_count` \nFROM  silver.sz_trip  AS `trips`\nLEFT JOIN  silver.sz_vehicle  AS `vehicles` ON `trips`.vehicle_id = `vehicles`.vehicle_id\nGROUP BY 1\nORDER BY  2  DESC,  1  ASC\nLIMIT 5"
+  },
+  {
+    "id": "g27",
+    "kind": "golden",
+    "question": "Fleet size by vehicle status",
+    "passed": true,
+    "detail": "5 rows match",
+    "cube_cold_ms": 15.235915998346172,
+    "cube_warm_ms": 9.297542012063786,
+    "clickhouse_ms": 11.491375000332482,
+    "explain_rows": {
+      "silver.sz_vehicle": 45
+    },
+    "sql": "SELECT `vehicles`.status `vehicles__status`, count(`vehicles`.vehicle_id) `vehicles__vehicle_count` \nFROM  silver.sz_vehicle  AS `vehicles`\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "g28",
+    "kind": "golden",
+    "question": "Vehicles of type 1 by city",
+    "passed": true,
+    "detail": "4 rows match",
+    "cube_cold_ms": 19.45045799948275,
+    "cube_warm_ms": 9.49383300030604,
+    "clickhouse_ms": 5.918750001001172,
+    "explain_rows": {
+      "silver.sz_vehicle": 45
+    },
+    "sql": "SELECT `vehicles`.city `vehicles__city`, count(`vehicles`.vehicle_id) `vehicles__vehicle_count` \nFROM  silver.sz_vehicle  AS `vehicles`\nWHERE (`vehicles`.vehicle_type = 'vehicle_type_1')\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "g29",
+    "kind": "golden",
+    "question": "How many dark stores are there?",
+    "passed": true,
+    "detail": "1 rows match",
+    "cube_cold_ms": 18.7138750043232,
+    "cube_warm_ms": 9.316499999840744,
+    "clickhouse_ms": 5.250667003565468,
+    "explain_rows": {
+      "silver.sz_fc_master": 24
+    },
+    "sql": "SELECT COUNT(DISTINCT `fulfilment_centres`.fc_code) `fulfilment_centres__fc_count` \nFROM  silver.sz_fc_master  AS `fulfilment_centres`\nLIMIT 10000"
+  },
+  {
+    "id": "g30",
+    "kind": "golden",
+    "question": "Fulfilment centres by city",
+    "passed": true,
+    "detail": "9 rows match",
+    "cube_cold_ms": 17.06220798951108,
+    "cube_warm_ms": 9.144915995420888,
+    "clickhouse_ms": 5.749999996623956,
+    "explain_rows": {
+      "silver.sz_fc_master": 24
+    },
+    "sql": "SELECT `fulfilment_centres`.city `fulfilment_centres__city`, COUNT(DISTINCT `fulfilment_centres`.fc_code) `fulfilment_centres__fc_count` \nFROM  silver.sz_fc_master  AS `fulfilment_centres`\nGROUP BY 1\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "f01",
+    "kind": "fanout",
+    "question": "Crates by delivery status (a trip has several shipments)",
+    "passed": true,
+    "detail": "5 rows match; the plain join overcounts",
+    "cube_cold_ms": 30.273374999524094,
+    "cube_warm_ms": 13.891208000131883,
+    "clickhouse_ms": 10.091667005326599,
+    "explain_rows": {
+      "silver.sz_trip": 180,
+      "silver.sz_shipment": 240
+    },
+    "sql": " WITH \ncte_0 AS (  SELECT `keys`.`shipments__app_status` `shipments__app_status`, sum(`trips_key_trips`.group_crates_count) `trips__crates` \n  FROM (SELECT DISTINCT `trips_key_shipments`.app_status `shipments__app_status`, `trips_key_trips`.trip_id `trips__trip_id` \n  FROM  silver.sz_shipment  AS `trips_key_shipments`\n  LEFT JOIN  silver.sz_trip  AS `trips_key_trips` ON `trips_key_shipments`.trip_id = `trips_key_trips`.trip_id) AS `keys`\n  LEFT JOIN  silver.sz_trip  AS `trips_key_trips` ON ((`keys`.`trips__trip_id` = `trips_key_trips`.trip_id))\n  GROUP BY 1)\nSELECT `fk_aggregate`.`shipments__app_status` `shipments__app_status`, `fk_aggregate`.`trips__crates` `trips__crates` \nFROM  cte_0  AS `fk_aggregate`\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "f02",
+    "kind": "fanout",
+    "question": "Revenue by delivery status (an order has several shipments)",
+    "passed": true,
+    "detail": "5 rows match; the plain join overcounts",
+    "cube_cold_ms": 27.540625000256114,
+    "cube_warm_ms": 10.95237499976065,
+    "clickhouse_ms": 7.458207997842692,
+    "explain_rows": {
+      "silver.order_summary": 400,
+      "silver.sz_shipment": 240
+    },
+    "sql": " WITH \ncte_0 AS (  SELECT `keys`.`shipments__app_status` `shipments__app_status`, sum(`orders_key_orders`.total_amount) `orders__revenue` \n  FROM (SELECT DISTINCT `orders_key_shipments`.app_status `shipments__app_status`, `orders_key_orders`.order_id `orders__order_id` \n  FROM  silver.sz_shipment  AS `orders_key_shipments`\n  LEFT JOIN  silver.order_summary  AS `orders_key_orders` ON `orders_key_shipments`.order_id = `orders_key_orders`.order_id) AS `keys`\n  LEFT JOIN  silver.order_summary  AS `orders_key_orders` ON ((`keys`.`orders__order_id` = `orders_key_orders`.order_id))\n  GROUP BY 1)\nSELECT `fk_aggregate`.`shipments__app_status` `shipments__app_status`, `fk_aggregate`.`orders__revenue` `orders__revenue` \nFROM  cte_0  AS `fk_aggregate`\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "f03",
+    "kind": "fanout",
+    "question": "Orders and shipments by order status, in one query",
+    "passed": true,
+    "detail": "5 rows match; the plain join overcounts",
+    "cube_cold_ms": 26.00900000834372,
+    "cube_warm_ms": 12.197666001156904,
+    "clickhouse_ms": 12.858207992394455,
+    "explain_rows": {
+      "silver.sz_shipment": 480,
+      "silver.order_summary": 800
+    },
+    "sql": " WITH \ncte_0 AS (  SELECT `orders`.order_status `orders__order_status`, count(`orders`.order_id) `orders__order_count` \n  FROM  silver.order_summary  AS `orders`\n  GROUP BY 1),\ncte_1 AS (  SELECT `orders`.order_status `orders__order_status`, count(`shipments`.shipment_id) `shipments__shipment_count` \n  FROM  silver.sz_shipment  AS `shipments`\n  LEFT JOIN  silver.order_summary  AS `orders` ON `shipments`.order_id = `orders`.order_id\n  GROUP BY 1)\nSELECT `fk_aggregate_keys`.`orders__order_status` `orders__order_status`, `q_0`.`orders__order_count` `orders__order_count`, `q_1`.`shipments__shipment_count` `shipments__shipment_count` \nFROM (SELECT DISTINCT `orders__order_status` `orders__order_status` \nFROM (SELECT DISTINCT `orders__order_status` `orders__order_status` \nFROM  cte_0  AS `cte_0`\n UNION ALL \nSELECT DISTINCT `orders__order_status` `orders__order_status` \nFROM  cte_1  AS `cte_1`) AS `fk_aggregate_keys_source`) AS `fk_aggregate_keys`\nLEFT JOIN  cte_0  AS `q_0` ON (isNotDistinctFrom(`fk_aggregate_keys`.`orders__order_status`, `q_0`.`orders__order_status`))\nLEFT JOIN  cte_1  AS `q_1` ON (isNotDistinctFrom(`fk_aggregate_keys`.`orders__order_status`, `q_1`.`orders__order_status`))\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "f04",
+    "kind": "fanout",
+    "question": "Lifetime revenue of customers by order status (a customer has several orders)",
+    "passed": true,
+    "detail": "4 rows match; the plain join overcounts",
+    "cube_cold_ms": 28.326790998107754,
+    "cube_warm_ms": 9.935583992046304,
+    "clickhouse_ms": 6.254708001506515,
+    "explain_rows": {
+      "silver.customer_master": 320,
+      "silver.order_summary": 200
+    },
+    "sql": " WITH \ncte_0 AS (  SELECT `keys`.`orders__order_status` `orders__order_status`, sum(`customers_key_customers`.total_revenue) `customers__lifetime_revenue` \n  FROM (SELECT DISTINCT `customers_key_orders`.order_status `orders__order_status`, `customers_key_customers`.customer_id `customers__customer_id` \n  FROM  silver.order_summary  AS `customers_key_orders`\n  LEFT JOIN  silver.customer_master  AS `customers_key_customers` ON `customers_key_orders`.customer_id = `customers_key_customers`.customer_id) AS `keys`\n  LEFT JOIN  silver.customer_master  AS `customers_key_customers` ON ((`keys`.`customers__customer_id` = `customers_key_customers`.customer_id))\n  GROUP BY 1)\nSELECT `fk_aggregate`.`orders__order_status` `orders__order_status`, `fk_aggregate`.`customers__lifetime_revenue` `customers__lifetime_revenue` \nFROM  cte_0  AS `fk_aggregate`\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "f05",
+    "kind": "fanout",
+    "question": "Average order value by delivery status",
+    "passed": true,
+    "detail": "5 rows match; the plain join overcounts",
+    "cube_cold_ms": 26.841124999918975,
+    "cube_warm_ms": 9.5764580037212,
+    "clickhouse_ms": 5.514375006896444,
+    "explain_rows": {
+      "silver.order_summary": 400,
+      "silver.sz_shipment": 240
+    },
+    "sql": " WITH \ncte_0 AS (  SELECT `keys`.`shipments__app_status` `shipments__app_status`, avg(`orders_key_orders`.total_amount) `orders__avg_order_value` \n  FROM (SELECT DISTINCT `orders_key_shipments`.app_status `shipments__app_status`, `orders_key_orders`.order_id `orders__order_id` \n  FROM  silver.sz_shipment  AS `orders_key_shipments`\n  LEFT JOIN  silver.order_summary  AS `orders_key_orders` ON `orders_key_shipments`.order_id = `orders_key_orders`.order_id) AS `keys`\n  LEFT JOIN  silver.order_summary  AS `orders_key_orders` ON ((`keys`.`orders__order_id` = `orders_key_orders`.order_id))\n  GROUP BY 1)\nSELECT `fk_aggregate`.`shipments__app_status` `shipments__app_status`, `fk_aggregate`.`orders__avg_order_value` `orders__avg_order_value` \nFROM  cte_0  AS `fk_aggregate`\nORDER BY  2  DESC\nLIMIT 10000"
+  },
+  {
+    "id": "r01",
+    "kind": "rmt",
+    "question": "sql_table on a ReplacingMergeTree counts unmerged versions twice",
+    "passed": true,
+    "detail": "counted 50; 45 vehicles exist, 5 with a newer version",
+    "cube_cold_ms": null,
+    "cube_warm_ms": null,
+    "clickhouse_ms": null,
+    "explain_rows": {},
+    "sql": ""
+  },
+  {
+    "id": "r02",
+    "kind": "rmt",
+    "question": "sql: SELECT * FROM ... FINAL counts each vehicle once",
+    "passed": true,
+    "detail": "counted 45, 45 vehicles exist",
+    "cube_cold_ms": null,
+    "cube_warm_ms": null,
+    "clickhouse_ms": null,
+    "explain_rows": {},
+    "sql": ""
+  },
+  {
+    "id": "s01",
+    "kind": "security",
+    "question": "No token: refused",
+    "passed": true,
+    "detail": "refused: HTTP 403: Authorization header isn't set",
+    "cube_cold_ms": null,
+    "cube_warm_ms": null,
+    "clickhouse_ms": null,
+    "explain_rows": {},
+    "sql": ""
+  },
+  {
+    "id": "s02",
+    "kind": "security",
+    "question": "Token signed with another secret: refused",
+    "passed": true,
+    "detail": "refused: HTTP 403: Invalid token",
+    "cube_cold_ms": null,
+    "cube_warm_ms": null,
+    "clickhouse_ms": null,
+    "explain_rows": {},
+    "sql": ""
+  },
+  {
+    "id": "s03",
+    "kind": "security",
+    "question": "A user in no group sees nothing",
+    "passed": true,
+    "detail": "refused: HTTP 500: Error: You requested hidden member: 'vehicles.vehicle_count'. Please make it visible using `public: true`. Please note primaryKey fields are `public: false` by default: https://docs.cube.dev/reference/data-modeling/joins#setting-a-primary-key.",
+    "cube_cold_ms": null,
+    "cube_warm_ms": null,
+    "clickhouse_ms": null,
+    "explain_rows": {},
+    "sql": ""
+  },
+  {
+    "id": "s04",
+    "kind": "security",
+    "question": "Sales users can't read operations cubes",
+    "passed": true,
+    "detail": "refused: HTTP 500: Error: You requested hidden member: 'vehicles.vehicle_count'. Please make it visible using `public: true`. Please note primaryKey fields are `public: false` by default: https://docs.cube.dev/reference/data-modeling/joins#setting-a-primary-key.",
+    "cube_cold_ms": null,
+    "cube_warm_ms": null,
+    "clickhouse_ms": null,
+    "explain_rows": {},
+    "sql": ""
+  },
+  {
+    "id": "s05",
+    "kind": "security",
+    "question": "Operations users can't reach sales cubes through a join",
+    "passed": true,
+    "detail": "refused: HTTP 500: Error: You requested hidden member: 'orders.order_status'. Please make it visible using `public: true`. Please note primaryKey fields are `public: false` by default: https://docs.cube.dev/reference/data-modeling/joins#setting-a-primary-key.",
+    "cube_cold_ms": null,
+    "cube_warm_ms": null,
+    "clickhouse_ms": null,
+    "explain_rows": {},
+    "sql": ""
+  },
+  {
+    "id": "s06",
+    "kind": "security",
+    "question": "A city-scoped user sees only their city (Cube row filter from the JWT)",
+    "passed": true,
+    "detail": "got [{'vehicles.city': 'Pune', 'vehicles.vehicle_count': '5'}], expected Pune: 5",
+    "cube_cold_ms": null,
+    "cube_warm_ms": null,
+    "clickhouse_ms": null,
+    "explain_rows": {},
+    "sql": ""
+  },
+  {
+    "id": "s07",
+    "kind": "security",
+    "question": "...and can't widen it with their own filter",
+    "passed": true,
+    "detail": "got []",
+    "cube_cold_ms": null,
+    "cube_warm_ms": null,
+    "clickhouse_ms": null,
+    "explain_rows": {},
+    "sql": ""
+  },
+  {
+    "id": "s08",
+    "kind": "security",
+    "question": "The request runs as its database role: ClickHouse's row policy applies",
+    "passed": true,
+    "detail": "cities seen as spike_pune: ['Pune']",
+    "cube_cold_ms": null,
+    "cube_warm_ms": null,
+    "clickhouse_ms": null,
+    "explain_rows": {},
+    "sql": ""
+  },
+  {
+    "id": "s09",
+    "kind": "security",
+    "question": "...and a role without that policy sees every city",
+    "passed": true,
+    "detail": "cities seen as harness_ro: 9",
+    "cube_cold_ms": null,
+    "cube_warm_ms": null,
+    "clickhouse_ms": null,
+    "explain_rows": {},
+    "sql": ""
+  },
+  {
+    "id": "s10",
+    "kind": "security",
+    "question": "A token without a database role is refused",
+    "passed": true,
+    "detail": "refused: HTTP 500: Error: unknown database role 'undefined'",
+    "cube_cold_ms": null,
+    "cube_warm_ms": null,
+    "clickhouse_ms": null,
+    "explain_rows": {},
+    "sql": ""
+  },
+  {
+    "id": "s11",
+    "kind": "security",
+    "question": "A token naming an unknown database role is refused",
+    "passed": true,
+    "detail": "refused: HTTP 500: Error: unknown database role 'default'",
+    "cube_cold_ms": null,
+    "cube_warm_ms": null,
+    "clickhouse_ms": null,
+    "explain_rows": {},
+    "sql": ""
+  }
+]
