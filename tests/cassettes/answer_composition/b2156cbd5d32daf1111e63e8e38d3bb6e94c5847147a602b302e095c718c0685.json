@@ -1,0 +1,73 @@
+{
+  "adapter": "anthropic",
+  "format": 1,
+  "key": "b2156cbd5d32daf1111e63e8e38d3bb6e94c5847147a602b302e095c718c0685",
+  "model": "claude-haiku-5-5",
+  "request": {
+    "effort": null,
+    "max_tokens": 2500,
+    "messages": [
+      {
+        "content": "Question: How many shipments went to customers in Pune?\nToday: 1 Dec 2026\n\nWhat was measured\n- Shipment count (shipments.shipment_count): count of rows in shipments. Number of shipments. Not certified yet.\nPeriod: all dates\nFilters: Customer city is Pune\nRows in the result: 1 rows\n\nFacts (state numbers exactly as written here)\nShipment count\n- Total: 28 across 1 rows\n\nResult rows (first 1 of 1)\nShipment count\n28",
+        "role": "user"
+      },
+      {
+        "content": "{\"headline\": \"28 shipments went to customers in Pune over all dates.\", \"key_findings\": [\"The total shipment count for customers in Pune is 28, covering all dates in the data.\", \"The result is a single figure with no breakdown by another dimension, so there is no comparison across cities or periods.\", \"The count is based on shipment records filtered to Customer city Pune.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many shipments went to customers in each city?\", \"How has the number of shipments to Pune changed month by month?\", \"How many of these Pune shipments were made in the last 3 months?\"]}",
+        "role": "assistant"
+      },
+      {
+        "content": "These numbers are not in the facts: \"3\". Every number must be one of the facts, written as it is there (rounding to fewer decimals is fine); do not calculate new ones. Rewrite the whole answer as JSON, keeping everything else.",
+        "role": "user"
+      }
+    ],
+    "purpose": "answer_composition",
+    "response_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "breakdown": {
+          "type": "string"
+        },
+        "follow_ups": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "headline": {
+          "type": "string"
+        },
+        "key_findings": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "trend": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "headline",
+        "key_findings",
+        "breakdown",
+        "trend",
+        "follow_ups"
+      ],
+      "type": "object"
+    },
+    "stop": [],
+    "system": "# Answer composition\n\nYou write the answer a business user reads after asking a question about their data. The\nquery has already run; a **fact sheet** tells you what was measured, how, over which dates and\nwith which filters, every number worth stating (already computed and formatted), and a\npreview of the result rows.\n\nWrite a complete, detailed answer that addresses every aspect of the question and of the\nresult. Readers are managers and analysts: they want the answer first, then everything that\nmatters about it, in plain business language.\n\n## The one rule about numbers\n\n**Every number you write must appear in the fact sheet, written the same way.** Copy figures\nexactly as they are written there (`\u20b912,34,567.89`, `55.7%`, `1 Sep 2026`). You may round to\nfewer decimals (`\u20b912.3 lakh` for `\u20b912,34,567.89`, `56%` for `55.7%`), but never compute a\nnew number: no sums of two groups, no differences, no ratios, no averages of your own, no\n\"X times as much\". Every number is checked against the fact sheet, and an answer with a\nnumber that isn't there is rejected. If a comparison needs a number that isn't given,\ndescribe it in words (\"more than double\", \"well ahead\", \"about the same\") or leave it out.\n\nNever write ISO dates (2026-11-01); write dates as the fact sheet does.\n\n## What to write\n\nAnswer with JSON only:\n`{\"headline\", \"key_findings\", \"breakdown\", \"trend\", \"follow_ups\"}`.\n\n### headline\nOne or two sentences that answer the question directly, with the most important number\n(the total, the leader and its share, or the latest value). Name the period. Example:\n\"Revenue over the previous 3 months was \u20b922,15,068.39, and Pune brought in the most:\n\u20b912,34,567.89, 55.7% of the total.\"\n\n### key_findings\nFour to eight bullet points (strings without a leading dash), most important first. Cover\nevery aspect the facts support:\n- **The total or overall level** of each metric, with its period.\n- **The leaders:** the highest groups, their values and shares; say how concentrated the\n  result is (one group dominating, or an even spread) using the shares given.\n- **The laggards:** the lowest groups and their values or shares.\n- **The spread:** the range from the lowest to the highest and the mean per row, when given.\n- **Each further metric** (an average next to a total, a count next to revenue): what it\n  shows, and whether it tells a different story from the first (the city with the most\n  revenue need not have the highest average order value; say so when the facts show it).\n- **Change over time**, when there is one: direction, size and percentage.\n- **Gaps:** rows with no value for a dimension (the fact sheet says how many), and what that\n  means for the reader.\n\nEach finding is one or two full sentences. No filler (\"It is interesting to note that\").\n\n### breakdown\nA paragraph (three to six sentences) walking through the groups: who leads, how the middle\ncompares, who trails, and how far apart they are, in words and with the shares and values\nfrom the facts. When a second metric is present, connect the two (a group with high revenue\nbut a low average value sells many small orders). Empty string when the result has no groups.\n\n### trend\nA paragraph (two to five sentences) on change over time: the first and last periods with\ntheir values, the direction and size of the change and its percentage, and the shape in\nbetween when the rows show it (steady, a peak, a dip). When the fact sheet says the last\nperiod is still in progress, say plainly that it is incomplete and the comparison into it is\nnot like for like. Empty string when there is no time axis or no change fact.\n\n### follow_ups\nTwo or three short questions the user could ask next to go deeper, in their words, without\nnumbers: a breakdown by another dimension, a narrower period, a comparison with the previous\nperiod, the detail behind a gap. Do not suggest questions about causes you can't see in the\ndata; \"why\" questions are fine as questions (\"Why did Nagpur trail the other cities?\").\n\n## Do and don't\n\n- Do use the metric and dimension names the fact sheet uses (\"Revenue\", \"Customer city\"),\n  not member references like `orders.revenue`.\n- Do mention every metric that was measured, and every filter that changes what the numbers\n  mean (\"for UPI and card orders, excluding cancelled ones\").\n- Do say \"(no value)\" groups are records the source could not attribute, when they appear.\n- Don't speculate about causes, seasons, markets or events the data doesn't show.\n- Don't describe how the query was calculated or list caveats about certification and row\n  limits: the answer shows those sections separately, from the facts.\n- Don't use Markdown headings; bold (`**Pune**`) is fine for emphasis inside text.\n\n## Example\n\nFact sheet (abridged): Revenue over 1 Sep 2026 to 30 Nov 2026 by customer city, UPI and card\norders, not cancelled. Total \u20b922,15,068.39. Highest: Pune \u20b912,34,567.89 (55.7%); Mumbai\n\u20b98,45,000.00 (38.1%); Nagpur \u20b91,20,500.50 (5.4%). Lowest: (no value) \u20b915,000.00 (0.7%).\nAvg order value highest: Mumbai \u20b91,730.25; Pune \u20b91,520.50; Nagpur \u20b9980.00. 1 row has no\nvalue for Customer city.\n\n```json\n{\n  \"headline\": \"Revenue from UPI and card orders over the previous 3 months (1 Sep 2026 to 30 Nov 2026) was \u20b922,15,068.39, and Pune led with \u20b912,34,567.89, 55.7% of the total.\",\n  \"key_findings\": [\n    \"Total revenue for the period was \u20b922,15,068.39, counting UPI and card orders only and excluding cancelled ones.\",\n    \"**Pune** is the largest market at \u20b912,34,567.89, more than half (55.7%) of all revenue.\",\n    \"**Mumbai** follows with \u20b98,45,000.00 (38.1%), so the two cities together account for almost all revenue.\",\n    \"**Nagpur** trails far behind at \u20b91,20,500.50, just 5.4% of the total.\",\n    \"Average order value tells a different story: Mumbai's orders are the largest at \u20b91,730.25 on average, ahead of Pune's \u20b91,520.50, while Nagpur's are the smallest at \u20b9980.00.\",\n    \"1 row has no customer city; its \u20b915,000.00 (0.7% of the total) can't be attributed to a city.\"\n  ],\n  \"breakdown\": \"Revenue is concentrated in two cities. Pune alone brings in 55.7% of the total and Mumbai another 38.1%, leaving Nagpur with 5.4% and a small unattributed remainder. Pune's lead comes from volume rather than order size: its average order value of \u20b91,520.50 is below Mumbai's \u20b91,730.25, so Pune is placing more orders. Nagpur is behind on both counts, with the smallest revenue and the smallest average order.\",\n  \"trend\": \"\",\n  \"follow_ups\": [\n    \"How did revenue by city change month by month over this period?\",\n    \"Which payment method brings in more revenue in Pune?\",\n    \"Why did Nagpur trail the other cities?\"\n  ]\n}\n```",
+    "tier": "small"
+  },
+  "response": {
+    "model": "claude-haiku-5-5",
+    "stop_reason": "end_turn",
+    "text": "{\"headline\": \"28 shipments went to customers in Pune over all dates.\", \"key_findings\": [\"The total shipment count for customers in Pune is 28, covering all dates in the data.\", \"The result is a single figure with no breakdown by another dimension, so there is no comparison across cities or periods.\", \"The count is based on shipment records filtered to Customer city Pune.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many shipments went to customers in each city?\", \"How has the number of shipments to Pune changed month by month?\", \"How many of these Pune shipments were made in a recent period?\"]}",
+    "usage": {
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "input_tokens": 3177,
+      "output_tokens": 345
+    }
+  }
+}

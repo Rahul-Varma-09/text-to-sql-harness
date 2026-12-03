@@ -87,6 +87,13 @@ class ColumnValue(CoreModel):
         return VectorDocument(id=f"{self.key}#{digest}", text=self.value, metadata=metadata)
 
 
+class KnownValues(CoreModel):
+    values: tuple[str, ...] = ()
+    """Most common first."""
+    complete: bool = False
+    """``values`` is every value the column holds, not just its most frequent."""
+
+
 class ValueMatch(CoreModel):
     value: str
     source: str
@@ -144,18 +151,28 @@ class ValueIndex:
         self._vectors = vectors
         self._max_distinct = max_distinct
         self._collection = collection
+        self._known: dict[str, tuple[str, ...]] = {}
+        self._complete: dict[str, bool] = {}
 
     async def entries(self, dimensions: Mapping[str, str] | None = None) -> list[ColumnValue]:
         """Every indexable value of every live object in every registered source."""
         dimensions = dimensions or {}
         found: list[ColumnValue] = []
+        complete: dict[str, bool] = {}
         for source in await self._catalog.list_sources():
             for obj in await self._catalog.list_objects(source.source_id):
                 label = f"{obj.object.ref.namespace}.{obj.object.ref.name}"
                 for stored in await self._catalog.get_profiles(obj.object_id):
                     profile = stored.profile
                     sampled = max(profile.sampled_rows, 1)
-                    for value, count in indexable(profile, self._max_distinct):
+                    values = indexable(profile, self._max_distinct)
+                    dimension = dimensions.get(
+                        column_key(source.source_id, label, profile.column), ""
+                    )
+                    if dimension and values:
+                        # the profile keeps only its most frequent values
+                        complete[dimension] = len(values) >= profile.distinct_estimate
+                    for value, count in values:
                         found.append(
                             ColumnValue(
                                 source=source.source_id,
@@ -164,15 +181,32 @@ class ValueIndex:
                                 value=value,
                                 count=count,
                                 share=min(count / sampled, 1.0),
-                                dimension=dimensions.get(
-                                    column_key(source.source_id, label, profile.column), ""
-                                ),
+                                dimension=dimension,
                             )
                         )
+        self._complete = complete
         return found
+
+    def known_values(self, dimension: str) -> KnownValues:
+        """The values of a low-cardinality dimension, most common first, as of the last
+        ``rebuild`` in this process; none for other dimensions or before any rebuild."""
+        return KnownValues(
+            values=self._known.get(dimension, ()),
+            complete=self._complete.get(dimension, False),
+        )
 
     async def rebuild(self, dimensions: Mapping[str, str] | None = None) -> ValueRebuild:
         entries = await self.entries(dimensions)
+        by_dimension: dict[str, list[ColumnValue]] = {}
+        for entry in entries:
+            if entry.dimension:
+                by_dimension.setdefault(entry.dimension, []).append(entry)
+        self._known = {
+            dimension: tuple(
+                dict.fromkeys(e.value for e in sorted(found, key=lambda e: (-e.count, e.value)))
+            )
+            for dimension, found in by_dimension.items()
+        }
         documents = {d.id: d for d in (e.document() for e in entries)}
         indexed = await self._vectors.ids(self._collection)
         fresh = [d for i, d in documents.items() if i not in indexed]

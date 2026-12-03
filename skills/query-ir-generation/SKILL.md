@@ -2,7 +2,7 @@
 name: query-ir-generation
 description: Turns a business question into a QueryIR (metrics, dimensions, filters, a time window, sorting and a row limit) over the semantic layer's members, or says why it cannot be answered there. Use for every L1 question after retrieval.
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
   owner: query
 ---
 
@@ -57,6 +57,13 @@ Answer with JSON only: `{"status": ..., "reason": ..., "query": ...}`.
    - `between` takes two values; `is_set` and `is_not_set` take none; `in` takes one or more.
    - Use the value as given under "Values named in the question" and filter the dimension
      it names.
+   - A dimension line may end with `Values: ...` (every value the column holds) or
+     `Values include: ..., …` (its most common ones). Filter such a dimension only with a
+     listed value, spelled exactly as listed. When the condition the question names is not
+     one of the values (it asks for "cancelled" and the values are codes), express it with
+     a yes/no dimension or a metric that names it instead (`orders.is_cancelled`,
+     `orders.cancelled_orders`). With `Values include`, a value missing from the list may
+     still exist, so use it when the question names it outright.
 5. **Joins.** Members of several entities can be combined only when one of those entities
    reaches all the others through the listed joins (from the many side to the one side);
    the line "asked from" names it. When the question needs entities none of which reaches

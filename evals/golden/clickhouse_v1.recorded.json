@@ -1,10 +1,10 @@
 {
   "set": "clickhouse_v1",
-  "recorded_at": "2026-12-03T08:54:19.211171+00:00",
+  "recorded_at": "2026-12-03T10:53:49.179933+00:00",
   "small_model": "claude-haiku-5-5",
   "frontier_model": "claude-sonnet-5-5",
   "cases": 110,
-  "correct": 108,
+  "correct": 109,
   "case_ids": [
     "ch-001",
     "ch-002",

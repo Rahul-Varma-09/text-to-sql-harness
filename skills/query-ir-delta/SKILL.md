@@ -2,7 +2,7 @@
 name: query-ir-delta
 description: Turns a follow-up question ("now by city", "same for Pune", "only last week", "top 5") into a delta - the change it makes to the previous query - or says it is a new question. Use for every L0 follow-up.
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
   owner: query
 ---
 
@@ -58,7 +58,11 @@ Rules:
    `replace_dimensions: [X]`. **"Also by X", "and by X", "split further by X"** add it:
    `add_dimensions: [X]`.
 2. **"Same for Pune", "what about Mumbai", "only for UPI"** filter: `set_filters` with the
-   value; when the previous query already filters that member, this replaces it.
+   value; when the previous query already filters that member, this replaces it. A
+   dimension listed with `Values: ...` takes only one of those values, spelled as listed;
+   when the follow-up names a condition that isn't one of them ("only the cancelled ones"
+   and the statuses are codes), filter the yes/no dimension that names it instead
+   (`orders.is_cancelled` equals `true`).
 3. **"Only last week", "for March", "this year instead"** change the period: `period`,
    with the same shapes as a query (`{"kind": "relative", "unit": "week", "count": 1,
    "include_current": false}` or `{"kind": "absolute", "start": ..., "end": ...}`).

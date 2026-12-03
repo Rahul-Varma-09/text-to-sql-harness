@@ -279,8 +279,14 @@ class AskPipeline:
         semantic_cache: SemanticCache,
         result_cache: ResultCache,
         model: Callable[[], Awaitable[SemanticModel]],
+        unrestricted_roles: frozenset[str] = frozenset(),
         tracer: Tracer | None = None,
     ) -> None:
+        """``unrestricted_roles``: the database roles that see every row (each source's own
+        role). Only principals querying as one of them get a dimension's values listed in
+        retrieval: the lists come from whole-table profiles, and a role under row policies
+        must not learn values it cannot query."""
+        self._unrestricted_roles = unrestricted_roles
         self._router = router
         self._retriever = retriever
         self._ir = ir_generator
@@ -447,6 +453,7 @@ class _Run:
             decision.question,
             model,
             previous=base.ir if follows_up and base is not None else None,
+            list_values=me.db_role in p._unrestricted_roles,
             principal=me,
             session_id=sid,
         )

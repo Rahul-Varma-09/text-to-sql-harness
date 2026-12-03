@@ -98,6 +98,7 @@ from harness.knowledge.scoring import (
 from harness.knowledge.values import (
     VALUES_COLLECTION,
     ColumnValue,
+    KnownValues,
     ValueIndex,
     ValueMatch,
     ValueRebuild,
@@ -138,6 +139,7 @@ __all__ = [
     "GroupView",
     "Grouping",
     "IngestionService",
+    "KnownValues",
     "Label",
     "ObjectDetail",
     "ObjectNotFoundError",

@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"Our average order value (AOV) across all dates is 23,706.85.\", \"key_findings\": [\"The average order value across all dates is 23,706.85, calculated as the average of total_amount in orders.\", \"This figure is a single overall value with no breakdown by group or time period in the result.\", \"The metric is not certified yet, so it should be treated as provisional until it has been validated.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"What is the average order value broken down by month?\", \"How does average order value vary by customer city or payment method?\", \"What is the average order value for the last 3 months only?\"]}",
+    "text": "{\"headline\": \"Our average order value (AOV) across all dates is 23,706.85.\", \"key_findings\": [\"Average order value across all dates is 23,706.85, calculated as the average of total_amount in orders.\", \"This figure covers every order in the data, with no period or other filter applied.\", \"The metric is not yet certified, so it should be treated as provisional until it has been verified.\", \"The result is a single overall figure, with no breakdown by group or time period.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"What is our AOV broken down by month?\", \"How does AOV compare across customer cities or payment methods?\", \"What is the AOV for the last 3 months only?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2875,
-      "output_tokens": 199
+      "output_tokens": 222
     }
   }
 }

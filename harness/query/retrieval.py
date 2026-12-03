@@ -27,7 +27,7 @@ from harness.core import (
     QueryIR,
     SemanticModel,
 )
-from harness.knowledge import ValueIndex
+from harness.knowledge import KnownValues, ValueIndex
 from harness.observability import Tracer
 from harness.query.joins import JoinPlan, join_plan, reach
 from harness.semantic import CardHit, CardIndex, CardKind, CardLevel
@@ -116,11 +116,28 @@ def _metric_line(entity: Entity, metric: Metric, terms: Sequence[str]) -> str:
     )
 
 
-def _dimension_line(entity: Entity, dimension: Dimension, terms: Sequence[str]) -> str:
+MAX_SHOWN_VALUES: Final = 12
+"""Most values listed on a dimension's line."""
+
+
+def _values(known: KnownValues) -> str:
+    """`` Values: a, b, c.`` when the list is complete, `` Values include: a, b, ….``
+    when it isn't (or is too long to list), so the model knows whether others exist."""
+    if not known.values:
+        return ""
+    shown = known.values[:MAX_SHOWN_VALUES]
+    if known.complete and len(shown) == len(known.values):
+        return f" Values: {', '.join(shown)}."
+    return f" Values include: {', '.join(shown)}, …."
+
+
+def _dimension_line(
+    entity: Entity, dimension: Dimension, terms: Sequence[str], known: KnownValues | None = None
+) -> str:
     description = f" {_short(dimension.description)}" if dimension.description else ""
     return (
         f"- {entity.name}.{dimension.name} [dimension: {dimension.type.value}]{description}"
-        f"{_also([*dimension.synonyms, *terms])}"
+        f"{_also([*dimension.synonyms, *terms])}{_values(known) if known else ''}"
     )
 
 
@@ -156,12 +173,15 @@ class Retriever:
         model: SemanticModel,
         *,
         previous: QueryIR | None = None,
+        list_values: bool = False,
         principal: Principal | None = None,
         session_id: str | None = None,
     ) -> Retrieval:
         """``previous`` is the query a follow-up builds on: its members count as named
         outright, since "only the cancelled ones" or "what about Jaipur?" says nothing about
-        what it changes, and the follow-up can only be read against them."""
+        what it changes, and the follow-up can only be read against them. ``list_values``
+        adds each low-cardinality dimension's values to its line; only for a principal who
+        may see every row, since the lists come from whole-table profiles."""
         s = self._settings
 
         # ---- domains
@@ -238,6 +258,7 @@ class Retriever:
             member_scores=member_scores,
             values=values,
             unmodelled=sorted(unmodelled, key=lambda t: (-unmodelled[t], t))[: s.max_entities],
+            list_values=list_values,
             principal=principal,
             session_id=session_id,
         )
@@ -259,6 +280,7 @@ class Retriever:
         member_scores: dict[str, float],
         values: Sequence[ValueHint],
         unmodelled: Sequence[str],
+        list_values: bool,
         principal: Principal | None,
         session_id: str | None,
     ) -> Retrieval:
@@ -330,7 +352,12 @@ class Retriever:
                 line = (
                     _metric_line(entity, member, member_terms)
                     if isinstance(member, Metric)
-                    else _dimension_line(entity, member, member_terms)
+                    else _dimension_line(
+                        entity,
+                        member,
+                        member_terms,
+                        self._values.known_values(ref) if self._values and list_values else None,
+                    )
                 )
                 if budgets[Stage.MEMBERS].fits(line):
                     lines[owner][ref] = line

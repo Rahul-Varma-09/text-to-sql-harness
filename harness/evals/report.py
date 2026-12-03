@@ -137,6 +137,7 @@ def markdown(run: EvalRun, summary: Summary, baseline: Baseline | None) -> str:
         f"{run.engine}. {summary.ran} of {summary.cases} cases ran"
         + (f"; {summary.skipped} skipped" if summary.skipped else "")
         + (f" (stopped at the cost cap of {run.max_cost})" if run.stopped_for_budget else "")
+        + (" (STOPPED: the model stopped answering; not a measurement)" * run.stopped_unreachable)
         + ".",
     ]
     if run.mode == "oracle":

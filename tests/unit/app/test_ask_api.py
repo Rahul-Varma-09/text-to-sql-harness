@@ -404,3 +404,38 @@ def test_http_errors_come_before_the_stream(client: TestClient, lab: Lab) -> Non
     unknown = client.post(url, json={"question": "q", "session_id": "nope"}, headers=lab.headers())
     assert unknown.status_code == 404
     assert client.post(url, json={"question": ""}, headers=lab.headers()).status_code == 422
+
+
+# ------------------------------------------------------------------ value lists and row security
+
+
+class _SpyRetriever:
+    """Records whether retrieval was asked to list dimension values."""
+
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+        self.list_values: list[bool] = []
+
+    async def retrieve(self, *args: Any, list_values: bool = False, **kwargs: Any) -> Any:
+        self.list_values.append(list_values)
+        return await self.inner.retrieve(*args, list_values=list_values, **kwargs)
+
+
+@pytest.mark.parametrize(
+    ("db_role", "listed"),
+    [("harness_ro", True), ("harness_pune", False)],  # the source's own role / a row-policy role
+)
+def test_value_lists_go_only_to_roles_that_see_every_row(
+    lab: Lab, db_role: str, listed: bool
+) -> None:
+    spy = _SpyRetriever(lab.container.retriever)
+    lab.container = dataclasses.replace(lab.container, retriever=cast(Any, spy))
+    principal = ASHA.model_copy(update={"db_role": db_role})
+    with TestClient(create_app(container=lab.container)) as client:
+        prefix = lab.container.settings.api
+        url = f"{prefix.base_path}/{prefix.version}{lab.container.settings.routes.ask}"
+        response = client.post(
+            url, json={"question": "shipments by channel"}, headers=lab.headers(principal)
+        )
+    assert response.status_code == 200, response.text
+    assert spy.list_values == [listed]

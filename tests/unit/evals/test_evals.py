@@ -425,3 +425,16 @@ async def test_the_report(settings: Settings, telemetry: Telemetry, tmp_path: Pa
     assert data["summary"]["accuracy"] == {"correct": 5, "total": 6}
     assert len(data["run"]["cases"]) == 6
     assert json_path.name.startswith("t-oracle-")
+
+
+async def test_a_run_stops_when_the_model_stops_answering(
+    settings: Settings, telemetry: Telemetry
+) -> None:
+    golden = _golden(*({**CASES[0], "id": f"ch-00{i}"} for i in range(1, 6)))
+    silent = _runner(settings, telemetry, _golden(), [("a", 10), ("b", 5)])  # no answers at all
+    run = await silent.run(golden, "record")
+    assert [c.skipped for c in run.cases] == [False, False, False, True, True]
+    assert run.stopped_unreachable
+    assert run.cases[3].reason == "the model stopped answering"
+    oracle = await silent.run(golden, "oracle")  # only live and record runs stop
+    assert not oracle.stopped_unreachable

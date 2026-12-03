@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"Our fleet currently consists of 45 vehicles across all dates in the vehicles data.\", \"key_findings\": [\"The total vehicle count is 45, measured as the number of rows in the vehicles table with no date restriction.\", \"The figure is not yet certified, so it should be treated as a provisional count until it has been validated.\", \"The result is a single total with no breakdown by category, location or status, so it doesn't show how the fleet is split across those groups.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many vehicles are there broken down by vehicle type?\", \"How many vehicles were added to the fleet over the last 12 months?\"]}",
+    "text": "{\"headline\":\"Our fleet size is 45 vehicles, based on a count of all vehicle records across all dates.\",\"key_findings\":[\"The total vehicle count is 45 across all dates in the vehicles data.\",\"The result is a single total with no breakdown by group, so the count cannot be split by type, location or any other attribute from this answer.\",\"This vehicle count has not been certified yet, so it should be treated as provisional until it is confirmed.\"],\"breakdown\":\"\",\"trend\":\"\",\"follow_ups\":[\"How many vehicles do we have broken down by vehicle type?\",\"How has the vehicle count changed over time?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2886,
-      "output_tokens": 218
+      "output_tokens": 198
     }
   }
 }

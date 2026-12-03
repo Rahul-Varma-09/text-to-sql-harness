@@ -212,6 +212,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     outcome = asyncio.run(
         run_eval(settings, golden, mode, report_dir=args.out or Path(settings.evals.report_dir))
     )
+    if outcome.run.stopped_unreachable:
+        print(
+            f"{golden.name} ({mode}): stopped, the model stopped answering (connection or API "
+            f"errors); nothing was recorded as a result. Check the network and run it again. "
+            f"report: {outcome.report_md}"
+        )
+        return 2
     if mode == "record":
         _write_marker(path, settings, outcome)
     s = outcome.summary

@@ -34,7 +34,7 @@ from harness.skills import load_skill
 
 REPO = Path(__file__).resolve().parents[3]
 SETTINGS = load_settings(REPO / ".env.test")
-SKILL = load_skill(REPO / "skills", "query-ir-generation", {"query-ir-generation": "1.0.0"})
+SKILL = load_skill(REPO / "skills", "query-ir-generation", {"query-ir-generation": "1.1.0"})
 TODAY = date(2026, 12, 2)
 
 
@@ -176,7 +176,7 @@ async def test_one_span_with_status_and_attempts() -> None:
     assert span.attributes is not None
     assert span.attributes["t2s.ir.status"] == "ok"
     assert span.attributes["t2s.ir.attempts"] == 2
-    assert span.attributes["t2s.skill"] == "query-ir-generation@1.0.0"
+    assert span.attributes["t2s.skill"] == "query-ir-generation@1.1.0"
 
 
 # ------------------------------------------------------------------ the response schema

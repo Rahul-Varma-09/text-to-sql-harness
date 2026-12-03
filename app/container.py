@@ -218,6 +218,7 @@ class Container:
             semantic_cache=self.semantic_cache,
             result_cache=self.result_cache,
             model=self.semantic.model,
+            unrestricted_roles=frozenset(s.role for s in self.settings.sources.values() if s.role),
             tracer=self.retriever_tracer,
         )
 

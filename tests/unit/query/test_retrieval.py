@@ -16,7 +16,7 @@ from pydantic import ValidationError
 
 from harness.config import RetrievalSettings, load_settings
 from harness.core import InMemoryVectorStore, ObjectKind, QueryIR, SemanticModel
-from harness.knowledge import ObjectSummary, ValueIndex
+from harness.knowledge import KnownValues, ObjectSummary, ValueIndex
 from harness.observability import Tracer
 from harness.query import (
     Retrieval,
@@ -27,6 +27,7 @@ from harness.query import (
     mentioned,
     previous_members,
 )
+from harness.query.retrieval import _values
 from harness.semantic import CardIndex, YamlSemanticStore, build_cards, dimension_columns
 from testkit.catalogs import ingested_catalog
 from testkit.seed import TABLES, fake_tables
@@ -124,6 +125,26 @@ def test_names_and_terms_are_found_in_any_naming_style() -> None:
 def test_plurals_match_their_singular() -> None:
     assert "vehicles" in mentioned(MODEL, "the largest fleets")  # an entity synonym, plural
     assert "vehicles.city" in mentioned(MODEL, "vehicles across cities")  # -ies plural
+
+
+async def test_low_cardinality_dimensions_list_their_values_when_asked() -> None:
+    hidden = await _retrieve("vehicles in Pune by type")
+    shown = await _retriever().retrieve("vehicles in Pune by type", MODEL, list_values=True)
+    assert not [x for x in hidden.text.splitlines() if x.startswith("- ") and " Values" in x]
+    line = next(x for x in shown.text.splitlines() if x.startswith("- vehicles.vehicle_type ["))
+    assert line.endswith(
+        "Values: vehicle_type_2, vehicle_type_0, vehicle_type_3, vehicle_type_1."
+    )  # every value, most common first
+
+
+def test_a_partial_value_list_says_so() -> None:
+    complete = KnownValues(values=("a", "b"), complete=True)
+    assert _values(complete) == " Values: a, b."
+    assert _values(KnownValues(values=("a", "b"))) == " Values include: a, b, …."
+    many = KnownValues(values=tuple(f"v{i}" for i in range(20)), complete=True)
+    assert _values(many).startswith(" Values include: v0, ")
+    assert _values(many).count(",") == 12
+    assert _values(KnownValues()) == ""
 
 
 async def test_a_follow_up_keeps_what_the_previous_query_used() -> None:

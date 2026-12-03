@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"11 customers have no state recorded, across all dates.\", \"key_findings\": [\"The total number of customers with no state recorded is 11.\", \"The count covers all dates, with the filter set to customers whose state has no value.\", \"The result is a single row, so there is no breakdown by any other dimension.\", \"The customer count metric has not been certified yet, so treat this figure as provisional.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many customers have no city recorded?\", \"What is the total customer count, and what share of it has no state recorded?\", \"Which customer segments or sign-up channels do these 11 customers come from?\"]}",
+    "text": "{\"headline\": \"11 customers have no state recorded, across all dates.\", \"key_findings\": [\"The customer count with no value for Customer state is 11.\", \"This count covers all dates, with no period restriction applied.\", \"The customer count metric is not certified yet, so treat this figure as provisional.\", \"The result is a single row, so there is no breakdown by other dimensions.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"Which cities or regions do these 11 customers belong to?\", \"How many of these customers placed orders in the last 3 months?\", \"Can you show the count of customers with no state recorded by sign-up month?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2887,
-      "output_tokens": 210
+      "output_tokens": 207
     }
   }
 }

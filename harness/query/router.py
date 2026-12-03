@@ -115,9 +115,11 @@ sort, top-N or chart of the same measures ("now by city", "only last week", "sam
 Pune"). Only possible when a previous turn is given.
 - L1: a new question about business measures, counts, totals, averages, rates or trends, \
 optionally broken down, filtered or over time ("revenue by region last month", "how many \
-trips were cancelled yesterday").
+trips were cancelled yesterday"), including the top or bottom few groups by a measure \
+("top 5 products by sales", "which 3 regions have the fewest orders").
 - L2: a data question that needs raw records or logic beyond measures and breakdowns: \
-listing individual rows, running totals, rankings within groups, comparisons of one row \
+listing individual rows, running totals, rankings inside each group (the best seller in \
+every region), comparisons of one row \
 with another ("list the 20 latest orders with their items", "customers whose second order \
 came within a week of the first").
 - L3: a question that needs investigation over several steps: why something changed, what \
@@ -125,7 +127,9 @@ drives it, what would happen if ("why did deliveries drop in March", "what is dr
 rise in returns").
 - clarify: a data question too vague to answer: no measure can be identified \
 ("show me the numbers", "how are we doing"). Put one short question back in \
-"clarification".
+"clarification". A thing of the business named with a breakdown or a filter is not vague: \
+"orders per channel", "customers in each city", "vehicles by type" ask how many of that \
+thing there are, so they are L1.
 - out_of_scope: not a question about the company's data (greetings, general knowledge, \
 writing or code help), or a request to change data.
 

@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"Across all dates, Jaipur has 10 vehicles in total, and vehicle_type_0 accounts for the most with 4, 40.0% of the total.\", \"key_findings\": [\"Total vehicle count for Jaipur is 10 across all dates, counting every vehicle record for the city.\", \"**vehicle_type_0** is the largest group with 4 vehicles, 40.0% of the total.\", \"**vehicle_type_2** follows with 3 vehicles (30.0%), and **vehicle_type_3** has 2 (20.0%).\", \"**vehicle_type_1** is the smallest group with 1 vehicle, 10.0% of the total.\", \"Across the 4 vehicle types the spread runs from 1 to 4 vehicles, with an average of 2.50 vehicles per type.\", \"The result is spread across all four types, with no single type dominating beyond the 40.0% share held by vehicle_type_0.\"], \"breakdown\": \"Jaipur's vehicles are split across four types. vehicle_type_0 leads with 4 vehicles (40.0%), followed by vehicle_type_2 with 3 (30.0%) and vehicle_type_3 with 2 (20.0%). vehicle_type_1 trails with just 1 vehicle (10.0%). The gap between the largest and smallest type is 3 vehicles.\", \"trend\": \"\", \"follow_ups\": [\"How does Jaipur's vehicle count compare with other cities?\", \"Which vehicle type has changed most over time in Jaipur?\", \"Why does vehicle_type_1 have so few vehicles in Jaipur?\"]}",
+    "text": "{\"headline\": \"For Jaipur, the vehicle count across all dates is 10 vehicles, and vehicle_type_0 accounts for the most with 4 vehicles, 40.0% of the total.\", \"key_findings\": [\"The total vehicle count for Jaipur across all dates is 10 vehicles, spread over 4 vehicle types.\", \"**vehicle_type_0** is the largest group with 4 vehicles, 40.0% of the total.\", \"**vehicle_type_2** follows with 3 vehicles (30.0%), and **vehicle_type_3** has 2 (20.0%).\", \"**vehicle_type_1** is the smallest group with 1 vehicle, 10.0% of the total.\", \"The spread is from 1 to 4 vehicles per type, with a mean of 2.50 vehicles per type.\", \"The count covers all dates, so it is a snapshot of the whole record rather than a change over time; the count is not yet certified.\"], \"breakdown\": \"Jaipur's vehicles are spread across four types with no single type dominating. vehicle_type_0 leads with 4 vehicles (40.0%), and vehicle_type_2 is close behind with 3 (30.0%). vehicle_type_3 holds 2 vehicles (20.0%), and vehicle_type_1 is the smallest group with 1 vehicle (10.0%). The gap between the largest and smallest types is 3 vehicles.\", \"trend\": \"\", \"follow_ups\": [\"How does the vehicle count for Jaipur compare with other cities?\", \"What is the vehicle count for Jaipur over a specific recent period?\", \"Why does vehicle_type_1 have so few vehicles in Jaipur?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 3101,
-      "output_tokens": 536
+      "output_tokens": 561
     }
   }
 }

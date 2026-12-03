@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"There were 17 orders in November 2026 (1 Nov 2026 to 30 Nov 2026).\", \"key_findings\": [\"The total order count for the previous month, 1 Nov 2026 to 30 Nov 2026, was 17.\", \"The result is a single total with no breakdown by any other dimension, so there are no leaders or laggards to compare.\", \"The order count has not been certified yet, so treat this figure as provisional.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How did the order count change week by week in November 2026?\", \"How does this compare with the order count for October 2026?\", \"How many of these orders were placed through each sales channel?\"]}",
+    "text": "{\"headline\": \"There were 17 orders in November 2026 (1 Nov 2026 to 30 Nov 2026).\", \"key_findings\": [\"The order count for the previous month, 1 Nov 2026 to 30 Nov 2026, was 17 orders.\", \"The result is a single total with no breakdown by any dimension, so no group leads or trails.\", \"This order count has not yet been certified, so treat it as provisional.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How did the order count change week by week during November 2026?\", \"How does this compare with the orders placed in October 2026?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2898,
-      "output_tokens": 223
+      "output_tokens": 200
     }
   }
 }

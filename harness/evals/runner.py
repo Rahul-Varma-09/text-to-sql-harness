@@ -16,7 +16,7 @@ import time
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime
 from decimal import Decimal
-from typing import Any, Literal
+from typing import Any, Final, Literal
 
 from harness.core import Clock, CoreModel, Principal
 from harness.evals.golden import GoldenCase, GoldenSet
@@ -64,6 +64,10 @@ class CaseResult(CoreModel):
         return self.input_tokens + self.output_tokens
 
 
+UNREACHABLE_STREAK: Final = 3
+"""Cases in a row without one successful model call that stop a live or record run."""
+
+
 class EvalRun(CoreModel):
     set_name: str
     engine: str
@@ -73,6 +77,9 @@ class EvalRun(CoreModel):
     cases: tuple[CaseResult, ...]
     stopped_for_budget: bool = False
     max_cost: Decimal | None = None
+    stopped_unreachable: bool = False
+    """The model stopped answering (connection or API errors) and the rest were skipped: the
+    run measures nothing and must not be kept as a recording."""
 
 
 def _usage(recorder: UsageCostRecorder) -> tuple[int, int, int, Decimal]:
@@ -114,9 +121,14 @@ class EvalRunner:
         started = self._clock.now()
         results: list[CaseResult] = []
         spent = Decimal(0)
-        stopped = False
-        capped = self._max_cost if mode in ("live", "record") else None
+        stopped = unreachable = False
+        streak = 0
+        live = mode in ("live", "record")
+        capped = self._max_cost if live else None
         for case in golden.cases:
+            if unreachable:
+                results.append(self._skipped(case, "the model stopped answering"))
+                continue
             if capped is not None and spent >= capped:
                 stopped = True
                 results.append(self._skipped(case, f"budget of {capped} reached"))
@@ -126,6 +138,10 @@ class EvalRunner:
             results.append(result)
             if progress is not None:
                 progress(result)
+            # every question makes at least one model call (the router); none succeeding,
+            # several times running, means the model is unreachable, not wrong
+            streak = streak + 1 if live and result.llm_calls == 0 and not result.correct else 0
+            unreachable = streak >= UNREACHABLE_STREAK
         return EvalRun(
             set_name=golden.name,
             engine=golden.engine,
@@ -135,6 +151,7 @@ class EvalRunner:
             cases=tuple(results),
             stopped_for_budget=stopped,
             max_cost=capped,
+            stopped_unreachable=unreachable,
         )
 
     @staticmethod

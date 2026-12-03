@@ -257,7 +257,7 @@ def test_adding_then_removing_metrics_restores_the_query(added: list[str]) -> No
 
 
 def test_the_skill_examples_merge_as_they_say() -> None:
-    skill = load_skill(REPO / "skills", "query-ir-delta", {"query-ir-delta": "1.0.0"})
+    skill = load_skill(REPO / "skills", "query-ir-delta", {"query-ir-delta": "1.1.0"})
     example_base = QueryIR.model_validate(BASE.model_dump(exclude={"order_by"}))
     answers = [json.loads(b) for b in re.findall(r"```json\n(.*?)\n```", skill.instructions, re.S)]
     merged = [

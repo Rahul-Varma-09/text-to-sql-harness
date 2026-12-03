@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"Revenue from customers in Mumbai across all dates was 456,972.03.\", \"key_findings\": [\"Total revenue from Mumbai customers over all dates is 456,972.03.\", \"The figure is filtered to orders where Customer city is Mumbai and covers the full available date range.\", \"The Revenue metric is not yet certified, so the figure should be treated as provisional.\", \"The result contains a single total row, so there is no breakdown by other dimensions or time periods.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How did Mumbai revenue change month by month over the full period?\", \"How does Mumbai's revenue compare with the other customer cities?\", \"What is Mumbai's revenue split by payment method?\"]}",
+    "text": "{\"headline\": \"Revenue from customers in Mumbai across all dates was 456,972.03.\", \"key_findings\": [\"Total revenue from customers in Mumbai, across all dates, is 456,972.03.\", \"The result is a single figure for Mumbai, so there is no split by other cities, months or payment methods to compare it against.\", \"The Revenue figure is not yet certified, so it should be treated as provisional.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How does Mumbai's revenue compare with the other customer cities?\", \"How did Mumbai's revenue change month by month?\", \"What was Mumbai's revenue over the last 3 months only?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2911,
-      "output_tokens": 246
+      "output_tokens": 223
     }
   }
 }

@@ -19,7 +19,7 @@ from testkit.followups import BASE, BASE_QUESTION, TODAY, follow_up_retrieval
 
 REPO = Path(__file__).resolve().parents[3]
 SETTINGS = load_settings(REPO / ".env.test")
-SKILL = load_skill(REPO / "skills", "query-ir-delta", {"query-ir-delta": "1.0.0"})
+SKILL = load_skill(REPO / "skills", "query-ir-delta", {"query-ir-delta": "1.1.0"})
 MODEL, RETRIEVAL = asyncio.run(follow_up_retrieval("now by vehicle type", SETTINGS.retrieval))
 
 EMPTY: dict[str, Any] = {
