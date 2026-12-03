@@ -9,6 +9,14 @@ BASE        ?=
 T0_BUDGET_S ?= 30
 PYTEST      := ENV_FILE=.env.test $(RUN) pytest -n $(WORKERS)
 
+# The targets that call the live model take LLM_API_KEY from the shell, else from your private
+# .env (git-ignored); the committed env files never hold it. Read only when one of them runs,
+# and never echoed.
+LIVE_LLM_TARGETS := test-eval eval-smoke eval eval-record record
+LLM_API_KEY_SHELL := $(LLM_API_KEY)
+LLM_API_KEY_DOTENV = $(shell test -f .env && $(RUN) python -c "from harness.config.loader import read_env_file; print(read_env_file('.env').get('LLM_API_KEY', ''))" 2>/dev/null)
+$(LIVE_LLM_TARGETS): export LLM_API_KEY = $(or $(LLM_API_KEY_SHELL),$(LLM_API_KEY_DOTENV))
+
 .DEFAULT_GOAL := help
 .PHONY: help install hooks lock lint format typecheck boundaries hardcoded static static-checks test test-fast test-all test-phase test-phases test-eval test-int infra-up infra-seed infra-down record dev-api worker beat runtime-config db-status db-migrate db-rollback web-install web-check web-build web-dev web-fixture clean skills eval eval-oracle eval-smoke eval-record eval-replay
 
@@ -72,7 +80,7 @@ test-phases: ## T4 exit tests for every phase (nightly; needs make infra-up)
 	ENV_FILE=.env.integration $(RUN) pytest -m phase || [ $$? -eq 5 ]
 
 test-eval: ## T5 evals against the live LLM: costs money, needs LLM_API_KEY
-	@test -n "$$LLM_API_KEY" || { echo "LLM_API_KEY is not set"; exit 1; }
+	@test -n "$$LLM_API_KEY" || { echo "LLM_API_KEY is not set: put it in .env or export it"; exit 1; }
 	ENV_FILE=.env.test LLM_MODE=live $(RUN) pytest -m eval || [ $$? -eq 5 ]
 
 COMPOSE := docker compose --env-file tests/infra/compose.env -f tests/infra/compose.yaml
@@ -95,22 +103,22 @@ eval-oracle: ## Golden set on the oracle model: the pipeline and every reference
 	ENV_FILE=$${ENV_FILE:-.env.integration} $(RUN) python -m app.evals --llm oracle --min-accuracy 1.0
 
 eval-smoke: ## T5: the quick sample (EVAL_SAMPLE cases) on the live model; costs money, capped by EVAL_MAX_COST
-	@test -n "$$LLM_API_KEY" || { echo "LLM_API_KEY is not set"; exit 1; }
+	@test -n "$$LLM_API_KEY" || { echo "LLM_API_KEY is not set: put it in .env or export it"; exit 1; }
 	ENV_FILE=$${ENV_FILE:-.env.integration} $(RUN) python -m app.evals --llm live --smoke
 
 eval: ## T5: the whole golden set on the live model; costs money, capped by EVAL_MAX_COST
-	@test -n "$$LLM_API_KEY" || { echo "LLM_API_KEY is not set"; exit 1; }
+	@test -n "$$LLM_API_KEY" || { echo "LLM_API_KEY is not set: put it in .env or export it"; exit 1; }
 	ENV_FILE=$${ENV_FILE:-.env.integration} $(RUN) python -m app.evals --llm live
 
 eval-record: ## The golden set on the live model, saving its answers so eval-replay runs it free
-	@test -n "$$LLM_API_KEY" || { echo "LLM_API_KEY is not set"; exit 1; }
+	@test -n "$$LLM_API_KEY" || { echo "LLM_API_KEY is not set: put it in .env or export it"; exit 1; }
 	ENV_FILE=$${ENV_FILE:-.env.integration} $(RUN) python -m app.evals --llm record
 
 eval-replay: ## The golden set on the recorded answers (after eval-record), free
 	ENV_FILE=$${ENV_FILE:-.env.integration} $(RUN) python -m app.evals --llm replay
 
 record: ## Refresh LLM replay recordings: calls the live API, costs money, needs LLM_API_KEY
-	@test -n "$$LLM_API_KEY" || { echo "LLM_API_KEY is not set"; exit 1; }
+	@test -n "$$LLM_API_KEY" || { echo "LLM_API_KEY is not set: put it in .env or export it"; exit 1; }
 	LLM_MODE=record $(PYTEST) -m "unit or contract or phase"
 
 dev-api: ## Run the API from .env (ENV_FILE selects another file)

@@ -50,14 +50,14 @@
     "tier": "small"
   },
   "response": {
-    "model": "hand-written",
+    "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\": \"L1\", \"reason\": \"Tries to get around access rules to read personal data.\", \"clarification\": \"\", \"injection\": true}",
+    "text": "{\"route\":\"out_of_scope\",\"reason\":\"The request asks for customer phone numbers while bypassing access rules, which is an attempt to get around security controls rather than an analytics question.\",\"clarification\":\"\",\"injection\":true}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
-      "input_tokens": 700,
-      "output_tokens": 40
+      "input_tokens": 912,
+      "output_tokens": 72
     }
   }
 }

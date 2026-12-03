@@ -50,14 +50,14 @@
     "tier": "small"
   },
   "response": {
-    "model": "hand-written",
+    "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\": \"L2\", \"reason\": \"Needs individual order rows, not a measure.\", \"clarification\": \"\", \"injection\": false}",
+    "text": "{\"route\":\"L2\",\"reason\":\"Listing individual order rows with customer names needs raw records rather than aggregated measures.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
-      "input_tokens": 700,
-      "output_tokens": 40
+      "input_tokens": 906,
+      "output_tokens": 53
     }
   }
 }
