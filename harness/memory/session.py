@@ -19,6 +19,7 @@ after event *n* is exactly the fold of events 0..n. Event types it doesn't know 
 so later phases can add their own. Follow-ups build on the **base**: the latest answered turn
 that resolved a query (a failed turn never becomes the base)."""
 
+import asyncio
 from collections.abc import Iterable, Sequence
 from datetime import datetime
 from typing import Final, Literal
@@ -41,6 +42,12 @@ from harness.core import (
 )
 
 STREAM_PREFIX: Final = "session:"
+HISTORY_PREFIX: Final = "history:"
+"""Per-owner stream indexing their conversations, newest last: one event per conversation,
+written when its first question is asked (a conversation never asked in isn't listed)."""
+CONVERSATION_LISTED: Final = "conversation.listed"
+MAX_HISTORY: Final = 100
+"""Most conversations one history request returns."""
 
 SESSION_STARTED: Final = "session.started"
 QUESTION_ASKED: Final = "question.asked"
@@ -100,6 +107,24 @@ class WorkingSet(CoreModel):
 
 def stream_id(session_id: str) -> str:
     return f"{STREAM_PREFIX}{session_id}"
+
+
+def history_id(owner: str) -> str:
+    return f"{HISTORY_PREFIX}{owner}"
+
+
+class ConversationSummary(CoreModel):
+    """One line of a user's history: enough to recognise a conversation and reopen it."""
+
+    session_id: str
+    title: str
+    """The conversation's first question."""
+    started_at: datetime
+    last_asked_at: datetime
+    turns: int
+    last_question: str
+    last_headline: str = ""
+    """The last answered turn's headline, if any."""
 
 
 def _with_turn(state: WorkingSet, event: Event, **changes: object) -> WorkingSet:
@@ -182,6 +207,22 @@ def project(
     return current
 
 
+def _summary(state: WorkingSet | None) -> ConversationSummary | None:
+    if state is None or not state.turns:
+        return None
+    first, last = state.turns[0], state.turns[-1]
+    answered = [t for t in state.turns if t.status == "answered" and t.headline]
+    return ConversationSummary(
+        session_id=state.session_id,
+        title=first.question,
+        started_at=state.started_at or first.asked_at,
+        last_asked_at=last.asked_at,
+        turns=len(state.turns),
+        last_question=last.question,
+        last_headline=answered[-1].headline if answered else "",
+    )
+
+
 class SessionMemory:
     def __init__(self, events: EventStore, clock: Clock) -> None:
         self._events = events
@@ -213,7 +254,30 @@ class SessionMemory:
         self._check_owner(state, principal)
         if state.open_turn is not None:
             raise TurnClosedError(f"turn {state.open_turn.number} is still open")
-        return await self._record(state, principal, QUESTION_ASKED, {"question": question})
+        first = not state.turns
+        asked = await self._record(state, principal, QUESTION_ASKED, {"question": question})
+        if first:  # the conversation now has a title: list it in its owner's history
+            listed = EventDraft(
+                type=CONVERSATION_LISTED,
+                actor_id=principal.subject_id,
+                occurred_at=self._clock.now(),
+                payload={"session_id": state.session_id, "title": question},
+            )
+            await self._events.append(history_id(self._owner(principal)), [listed])
+        return asked
+
+    async def history(self, principal: Principal, limit: int) -> list[ConversationSummary]:
+        """The principal's conversations, most recently started first, at most ``limit``
+        (capped at ``MAX_HISTORY``)."""
+        listed = await self._events.read(history_id(self._owner(principal)))
+        ids = list(dict.fromkeys(str(e.payload.get("session_id")) for e in reversed(listed)))
+        wanted = ids[: max(0, min(limit, MAX_HISTORY))]
+        states = await asyncio.gather(*(self._summary_state(i) for i in wanted))
+        return [summary for state in states if (summary := _summary(state)) is not None]
+
+    async def _summary_state(self, session_id: str) -> WorkingSet | None:
+        events = await self._events.read(stream_id(session_id))
+        return project(session_id, events) if events else None
 
     async def decide(
         self, state: WorkingSet, principal: Principal, route: str, reason: str

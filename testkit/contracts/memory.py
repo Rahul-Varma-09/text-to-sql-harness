@@ -2,6 +2,7 @@
 the same conversations. Run on the in-memory store (T2) and on Postgres (T3)."""
 
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 
@@ -44,14 +45,21 @@ def agent_for(subject: str) -> Principal:
 
 
 async def answered_turn(
-    memory: SessionMemory, state: WorkingSet, question: str, ir: QueryIR, *, via: str = "generated"
+    memory: SessionMemory,
+    state: WorkingSet,
+    question: str,
+    ir: QueryIR,
+    *,
+    via: str = "generated",
+    by: Principal | None = None,
 ) -> WorkingSet:
-    state = await memory.ask(state, user(), question)
-    state = await memory.decide(state, user(), "L1" if via == "generated" else "L0", "because")
-    state = await memory.resolve(state, user(), ir, via=via, changes=())  # type: ignore[arg-type]
+    who = by or user()
+    state = await memory.ask(state, who, question)
+    state = await memory.decide(state, who, "L1" if via == "generated" else "L0", "because")
+    state = await memory.resolve(state, who, ir, via=via, changes=())  # type: ignore[arg-type]
     return await memory.answer(
         state,
-        user(),
+        who,
         headline=f"answer to {question}",
         rows=3,
         truncated=False,
@@ -150,3 +158,46 @@ class SessionMemoryContract:
     async def test_an_unknown_session_is_not_found(self, memory: SessionMemory) -> None:
         with pytest.raises(NotFoundError):
             await memory.load("no-such-session", user())
+
+    async def test_history_lists_conversations_newest_first(self, memory: SessionMemory) -> None:
+        me = user(f"u-{uuid4().hex}")  # the log is append-only: each run gets a new owner
+        first = await memory.start(me)
+        first = await answered_turn(memory, first, "shipments by channel", FIRST, by=me)
+        first = await memory.ask(first, me, "now by vehicle type")  # still open
+        await memory.start(me)  # never asked in: not listed
+        second = await memory.start(me)
+        second = await answered_turn(memory, second, "revenue by city", FIRST, by=me)
+
+        history = await memory.history(me, limit=10)
+        assert [h.session_id for h in history] == [second.session_id, first.session_id]
+        latest, older = history
+        assert (latest.title, latest.turns, latest.last_headline) == (
+            "revenue by city",
+            1,
+            "answer to revenue by city",
+        )
+        assert (older.title, older.turns, older.last_question) == (
+            "shipments by channel",
+            2,
+            "now by vehicle type",
+        )
+        assert older.last_headline == "answer to shipments by channel"  # the open turn has none
+        assert older.last_asked_at > older.started_at
+        assert [h.session_id for h in await memory.history(me, limit=1)] == [second.session_id]
+
+    async def test_history_is_the_owners_own(self, memory: SessionMemory) -> None:
+        asha, ravi = f"u-asha-{uuid4().hex}", f"u-ravi-{uuid4().hex}"
+        mine = await memory.start(user(asha))
+        mine = await answered_turn(memory, mine, "shipments by channel", FIRST, by=user(asha))
+        theirs = await memory.start(user(ravi))
+        await memory.ask(theirs, user(ravi), "revenue by city")
+
+        assert [h.session_id for h in await memory.history(user(asha), limit=10)] == [
+            mine.session_id
+        ]
+        assert [h.title for h in await memory.history(user(ravi), limit=10)] == ["revenue by city"]
+        # an agent acting for Asha sees Asha's conversations
+        assert [h.session_id for h in await memory.history(agent_for(asha), limit=10)] == [
+            mine.session_id
+        ]
+        assert await memory.history(user(f"u-{uuid4().hex}"), limit=10) == []

@@ -5,8 +5,7 @@ and ``data: <json>``, in the order ``session``, ``status``..., ``lane``, ``query
 ``cache`` (on a hit), ``result``, ``answer``, and always ``done`` last; ``error`` comes before
 ``done`` when a stage stops the turn. Browsers read it with ``fetch`` (an ``EventSource`` can't
 POST). The session is resolved before streaming: an unknown id is 404, another user's 403.
-
-``GET /sessions/{session_id}`` returns a conversation's turns, to resume it."""
+Conversations are read at ROUTE_SESSIONS (``app/routers/sessions.py``)."""
 
 from collections.abc import AsyncIterator
 from typing import Annotated
@@ -17,7 +16,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.container import Container
 from app.dependencies import CurrentPrincipal, get_container
-from harness.memory import WorkingSet
 from harness.query import AskEvent
 
 router = APIRouter(tags=["ask"])
@@ -58,8 +56,3 @@ async def ask(body: AskBody, principal: CurrentPrincipal, container: Deps) -> St
             yield frame(event)
 
     return StreamingResponse(frames(), media_type="text/event-stream", headers=STREAM_HEADERS)
-
-
-@router.get("/sessions/{session_id}", response_model=WorkingSet)
-async def conversation(session_id: str, principal: CurrentPrincipal, container: Deps) -> WorkingSet:
-    return await container.memory.load(session_id, principal)

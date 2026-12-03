@@ -51,7 +51,7 @@ function show(blocks: readonly AnswerBlock[], registries: Blocks = withRenderer(
 
 /** The turn the reducer builds from a fixture event stream. */
 function turnFrom(events = answered("s-1", 1)): Turn {
-  let state = chatReducer({ sessionId: null, turns: [] }, { type: "start", id: "t1", question: "revenue by city" });
+  let state = chatReducer({ sessionId: null, turns: [], opening: { status: "idle" } }, { type: "start", id: "t1", question: "revenue by city" });
   for (const event of events) state = chatReducer(state, { type: "event", id: "t1", event });
   return state.turns[0] as Turn;
 }

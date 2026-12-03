@@ -2,7 +2,7 @@ import { http, HttpResponse } from "msw";
 
 import { createApiClient } from "../api";
 import type { RuntimeConfig } from "../config";
-import type { Answer, AskEvent, ChartSpec } from "../features/chat/types";
+import type { Answer, AskEvent, ChartSpec, Conversation, ConversationSummary } from "../features/chat/types";
 
 /** How the next ask request is answered. */
 export type Script =
@@ -72,8 +72,47 @@ export function answered(sessionId: string, turn: number, headline = "Pune leads
   ];
 }
 
+/** A stored conversation with ``n`` answered turns, as GET ROUTE_SESSIONS/{id} returns it. */
+export function conversation(sessionId: string, questions: string[], status: "answered" | "failed" = "answered"): Conversation {
+  return {
+    session_id: sessionId,
+    owner: "u-asha",
+    started_at: "2026-12-03T09:00:00Z",
+    turns: questions.map((question, i) => ({
+      number: i + 1,
+      question,
+      asked_at: `2026-12-03T09:0${i}:00Z`,
+      status: i === questions.length - 1 ? status : "answered",
+      route: "L1",
+      route_reason: "a new question",
+      ir: { version: 1, metrics: ["orders.revenue"], dimensions: ["customers.city"], filters: [], time: null, order_by: [], limit: null },
+      via: i === 0 ? "generated" : "merged",
+      changes: [],
+      headline: status === "failed" && i === questions.length - 1 ? "" : `Answer to ${question}`,
+      rows: 2,
+      failure: "",
+    })),
+  };
+}
+
+export function summary(c: Conversation): ConversationSummary {
+  const last = c.turns.at(-1);
+  return {
+    session_id: c.session_id,
+    title: c.turns[0]?.question ?? "",
+    started_at: c.started_at ?? "",
+    last_asked_at: last?.asked_at ?? "",
+    turns: c.turns.length,
+    last_question: last?.question ?? "",
+    last_headline: last?.headline ?? "",
+  };
+}
+
 export class FakeAskBackend {
   readonly requests: Record<string, unknown>[] = [];
+  /** Conversations the sessions endpoints serve, newest first; tests add to it. */
+  readonly conversations: Conversation[] = [];
+  historyRequests = 0;
   aborted = 0;
   private scripts: Script[] = [];
 
@@ -86,8 +125,19 @@ export class FakeAskBackend {
   }
 
   handlers() {
-    const url = createApiClient(this.config).url("ask");
+    const api = createApiClient(this.config);
+    const url = api.url("ask");
+    const sessions = api.url("sessions");
     return [
+      http.get(`*${sessions}`, () => {
+        this.historyRequests += 1;
+        return HttpResponse.json(this.conversations.map(summary));
+      }),
+      http.get(`*${sessions}/:id`, ({ params }) => {
+        const found = this.conversations.find((c) => c.session_id === params.id);
+        if (params.id === "someone-elses") return HttpResponse.json({ detail: "this conversation belongs to another user" }, { status: 403 });
+        return found ? HttpResponse.json(found) : HttpResponse.json({ detail: "not found" }, { status: 404 });
+      }),
       http.post(`*${url}`, async ({ request }) => {
         this.requests.push((await request.json()) as Record<string, unknown>);
         const script = this.scripts.shift();

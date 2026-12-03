@@ -2,7 +2,12 @@
  * Chat (P4.1): ask a question, watch the answer stream in stage by stage, stop it, retry it.
  * The answer itself is a list of blocks (P4.2: narrative, chart, table, query) drawn through
  * the block registry, so new kinds of answer plug in without changing this page.
+ *
+ * Conversations (P4.3): the open one is ``?session=<id>`` in the URL, so a reload, a link or
+ * the history list reopens it; its earlier turns come back as summaries. The latest answer
+ * offers its suggested follow-ups as chips.
  */
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUp,
   Check,
@@ -12,13 +17,16 @@ import {
   MessageSquare,
   MessageSquarePlus,
   RotateCcw,
+  Sparkles,
   Square,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useLocation, useSearchParams } from "react-router";
 
 import { useConfig } from "../../config";
-import { Alert, Badge, Button, EmptyState, PageHeader } from "../../ui";
+import { Alert, Badge, Button, EmptyState, Loading, PageHeader, formatCount } from "../../ui";
 import { AnswerBlocks, BlocksProvider, blocksFor, defaultBlocks } from "./blocks";
+import { HISTORY_KEY, History, SESSION_PARAM, ago } from "./History";
 import type { Turn } from "./useChat";
 import { useChat } from "./useChat";
 
@@ -70,6 +78,57 @@ function Steps({ turn }: { turn: Turn }) {
   );
 }
 
+/** A turn from an earlier visit: what the memory log kept (headline, rows, the query). */
+function RestoredTurn({ turn, onAskAgain, canAsk }: { turn: Turn; onAskAgain: () => void; canAsk: boolean }) {
+  const config = useConfig();
+  const stored = turn.restored;
+  const blocks = useMemo(() => blocksFor(turn), [turn]);
+  if (!stored) return null;
+  return (
+    <div className="space-y-3 rounded-lg border border-border bg-surface p-4 shadow-xs">
+      <p className="text-xs text-subtle">Earlier · {ago(stored.asked_at, config.ui.defaultLocale)}</p>
+      {stored.status === "answered" ? (
+        <>
+          {stored.headline && <p className="text-base font-semibold leading-snug text-fg">{stored.headline}</p>}
+          {stored.rows !== null && (
+            <p className="text-xs text-muted">
+              {formatCount(stored.rows, config.ui.defaultLocale)} {stored.rows === 1 ? "row" : "rows"}
+            </p>
+          )}
+        </>
+      ) : (
+        <p className="text-sm text-muted">
+          {stored.status === "open" ? "This question was interrupted before it was answered." : "This question wasn't answered."}
+        </p>
+      )}
+      <AnswerBlocks blocks={blocks} />
+      <Button size="sm" onClick={onAskAgain} disabled={!canAsk}>
+        <RotateCcw aria-hidden className="size-3.5" /> Ask again
+      </Button>
+    </div>
+  );
+}
+
+function FollowUps({ items, onAsk, disabled }: { items: readonly string[]; onAsk: (q: string) => void; disabled: boolean }) {
+  if (!items.length) return null;
+  return (
+    <div role="group" aria-label="Suggested follow-ups" className="flex flex-wrap items-center gap-2">
+      <Sparkles aria-hidden className="size-3.5 text-subtle" />
+      {items.map((item) => (
+        <button
+          key={item}
+          type="button"
+          disabled={disabled}
+          onClick={() => onAsk(item)}
+          className="rounded-full border border-border-strong bg-surface px-3 py-1 text-xs text-fg hover:bg-surface-muted disabled:opacity-50"
+        >
+          {item}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function AssistantTurn({ turn, onRetry, canRetry }: { turn: Turn; onRetry: () => void; canRetry: boolean }) {
   const blocks = useMemo(() => blocksFor(turn), [turn]);
   const outcome = turn.done?.outcome;
@@ -112,17 +171,20 @@ function AssistantTurn({ turn, onRetry, canRetry }: { turn: Turn; onRetry: () =>
 
 function Composer({
   streaming,
+  disabled = false,
   onAsk,
   onStop,
 }: {
   streaming: boolean;
+  /** No question can be sent (a conversation is loading). */
+  disabled?: boolean;
   onAsk: (question: string) => void;
   onStop: () => void;
 }) {
   const [text, setText] = useState("");
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    if (streaming || !text.trim()) return;
+    if (streaming || disabled || !text.trim()) return;
     onAsk(text);
     setText("");
   };
@@ -154,7 +216,7 @@ function Composer({
           <Square aria-hidden className="size-3.5" /> Stop
         </Button>
       ) : (
-        <Button type="submit" variant="primary" disabled={!text.trim()}>
+        <Button type="submit" variant="primary" disabled={disabled || !text.trim()}>
           <ArrowUp aria-hidden className="size-4" /> Send
         </Button>
       )}
@@ -165,47 +227,120 @@ function Composer({
 export function ChatPage() {
   const chat = useChat();
   const registries = useMemo(() => defaultBlocks(), []);
+  const queries = useQueryClient();
+  const { pathname } = useLocation();
+  const [params, setParams] = useSearchParams();
+  const wanted = params.get(SESSION_PARAM);
   const end = useRef<HTMLDivElement>(null);
-  const { turns } = chat.state;
+  const { turns, sessionId, opening } = chat.state;
   const last = turns.at(-1);
   const scrollKey = last ? `${last.id}:${last.steps.length}:${last.phase}:${last.answer ? 1 : 0}` : "";
+  const loading = opening.status === "loading";
+  const { open } = chat;
+
+  // the URL names the conversation to show: open it when the URL changes to one that isn't
+  // open (a history link, a reload, a pasted link), never just because the open one was
+  // dropped (New conversation clears the state a moment before it clears the URL)
+  const acted = useRef<string | null>(null);
+  useEffect(() => {
+    if (wanted === acted.current) return;
+    acted.current = wanted;
+    if (wanted && wanted !== sessionId) open(wanted);
+  }, [wanted, sessionId, open]);
+
+  // a new conversation got its id from the first answer: put it in the URL
+  useEffect(() => {
+    if (sessionId && opening.status === "idle") {
+      setParams(
+        (current) => {
+          if (current.get(SESSION_PARAM) === sessionId) return current;
+          const next = new URLSearchParams(current);
+          next.set(SESSION_PARAM, sessionId);
+          return next;
+        },
+        { replace: true },
+      );
+    }
+  }, [sessionId, opening.status, setParams]);
+
+  // a finished turn changes the history (a new conversation, a new last question)
+  const finished = last && !last.restored && last.phase !== "streaming" ? last.id + last.phase : "";
+  useEffect(() => {
+    if (finished) void queries.invalidateQueries({ queryKey: HISTORY_KEY });
+  }, [finished, queries]);
 
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: "end", behavior: "smooth" });
   }, [scrollKey]);
 
+  const startOver = () => {
+    chat.newConversation();
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete(SESSION_PARAM);
+      return next;
+    });
+  };
+  const busy = chat.streaming || loading;
+  const suggestions = last && !last.restored && last.phase === "done" ? (last.answer?.follow_ups ?? []) : [];
+  const history = <History current={sessionId} path={pathname} />;
+
   return (
     <BlocksProvider value={registries}>
-    <section className="mx-auto flex min-h-[calc(100vh-8rem)] w-full max-w-4xl flex-col gap-4">
-      <PageHeader
-        title="Chat"
-        description="Ask questions about your data in your own words; follow-ups build on the last answer."
-        actions={
-          <Button onClick={chat.newConversation} disabled={!turns.length}>
-            <MessageSquarePlus aria-hidden className="size-4" /> New conversation
-          </Button>
-        }
-      />
-      <div role="log" aria-label="Conversation" aria-live="polite" className="flex-1 space-y-5">
-        {turns.length === 0 && (
-          <EmptyState icon={MessageSquare} title="Ask your first question">
-            Try “How many orders did we get last month?” or “Shipments by delivery status”.
-          </EmptyState>
-        )}
-        {turns.map((turn) => (
-          <div key={turn.id} className="space-y-2">
-            <div className="flex justify-end">
-              <p className="max-w-[80%] whitespace-pre-wrap rounded-lg bg-accent-soft px-3 py-2 text-sm text-fg">
-                {turn.question}
-              </p>
-            </div>
-            <AssistantTurn turn={turn} onRetry={() => chat.retry(turn.id)} canRetry={!chat.streaming} />
+      <div className="mx-auto grid w-full max-w-6xl gap-6 lg:grid-cols-[minmax(0,1fr)_15rem]">
+        <section className="flex min-h-[calc(100vh-8rem)] min-w-0 flex-col gap-4">
+          <PageHeader
+            title="Chat"
+            description="Ask questions about your data in your own words; follow-ups build on the last answer."
+            actions={
+              <Button onClick={startOver} disabled={!turns.length && !wanted}>
+                <MessageSquarePlus aria-hidden className="size-4" /> New conversation
+              </Button>
+            }
+          />
+          <details className="rounded-md border border-border p-2 lg:hidden">
+            <summary className="cursor-pointer text-sm text-muted">Past conversations</summary>
+            <div className="mt-2">{history}</div>
+          </details>
+          <div role="log" aria-label="Conversation" aria-live="polite" aria-busy={loading} className="flex-1 space-y-5">
+            {loading && <Loading>Opening the conversation…</Loading>}
+            {opening.status === "failed" && (
+              <Alert>
+                {opening.message}{" "}
+                <button type="button" onClick={startOver} className="font-medium underline">
+                  Start a new conversation
+                </button>
+              </Alert>
+            )}
+            {turns.length === 0 && opening.status === "idle" && (
+              <EmptyState icon={MessageSquare} title="Ask your first question">
+                Try “How many orders did we get last month?” or “Shipments by delivery status”.
+              </EmptyState>
+            )}
+            {!loading &&
+              turns.map((turn) => (
+                <div key={turn.id} className="space-y-2">
+                  <div className="flex justify-end">
+                    <p className="max-w-[80%] whitespace-pre-wrap rounded-lg bg-accent-soft px-3 py-2 text-sm text-fg">
+                      {turn.question}
+                    </p>
+                  </div>
+                  {turn.restored ? (
+                    <RestoredTurn turn={turn} onAskAgain={() => chat.ask(turn.question)} canAsk={!busy} />
+                  ) : (
+                    <AssistantTurn turn={turn} onRetry={() => chat.retry(turn.id)} canRetry={!busy} />
+                  )}
+                </div>
+              ))}
+            {!loading && <FollowUps items={suggestions} onAsk={chat.ask} disabled={busy} />}
+            <div ref={end} />
           </div>
-        ))}
-        <div ref={end} />
+          <Composer streaming={chat.streaming} disabled={loading} onAsk={chat.ask} onStop={chat.stop} />
+        </section>
+        <aside className="hidden lg:block">
+          <div className="sticky top-4">{history}</div>
+        </aside>
       </div>
-      <Composer streaming={chat.streaming} onAsk={chat.ask} onStop={chat.stop} />
-    </section>
     </BlocksProvider>
   );
 }

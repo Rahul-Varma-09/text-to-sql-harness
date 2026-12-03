@@ -11,7 +11,7 @@ projection with live notifications comes in P6.9.
 Other modules import only `harness.memory` (names re-exported from `__init__.py`), never its
 submodules.
 
-- `SessionMemory(events, clock)`: `start(principal)`, `load(session_id, principal,
+- `SessionMemory(events, clock)`: `start(principal)`, `history(principal, limit)`, `load(session_id, principal,
   upto_seq=)`, and a turn's steps `ask`, `decide`, `resolve`, `answer`, `fail`, each taking
   the current `WorkingSet` and returning the next.
 - `WorkingSet`: `turns`, `open_turn`, `base` (what a follow-up changes), `last_seq`;
@@ -47,6 +47,15 @@ latest *answered* turn with a query; a failed turn never becomes the base.
 - *Concurrency:* every append names the sequence number it builds on, so a writer holding a
   stale working set (two browser tabs) gets `ConcurrencyConflictError` instead of interleaving
   two turns.
+
+## History (P4.3)
+
+Each owner has a second stream, `history:<owner>`, with one `conversation.listed` event per
+conversation (its id and first question), written when that first question is asked, so a
+conversation nobody asked in never shows. `history(principal, limit)` reads it newest first
+(at most `MAX_HISTORY`) and summarises each conversation from its own log
+(`ConversationSummary`: title, started and last-asked times, turns, last question and
+headline). An agent's history is the history of the user it acts for.
 
 ## Follow-ups as deltas (P3.9)
 

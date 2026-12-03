@@ -178,3 +178,40 @@ export interface AskRequest {
   readonly session_id?: string;
   readonly max_age_s?: number;
 }
+
+/** One conversation in the history list (GET ROUTE_SESSIONS, harness/memory `ConversationSummary`). */
+export interface ConversationSummary {
+  readonly session_id: string;
+  /** The conversation's first question. */
+  readonly title: string;
+  readonly started_at: string;
+  readonly last_asked_at: string;
+  readonly turns: number;
+  readonly last_question: string;
+  readonly last_headline: string;
+}
+
+/** A turn as the memory log keeps it (harness/memory `Turn`): no rows or full answer. */
+export interface StoredTurn {
+  readonly number: number;
+  readonly question: string;
+  readonly asked_at: string;
+  readonly status: "open" | "answered" | "failed";
+  readonly route: string | null;
+  readonly route_reason: string;
+  readonly ir: QueryIR | null;
+  readonly via: "generated" | "merged" | null;
+  readonly changes: readonly string[];
+  readonly headline: string;
+  readonly rows: number | null;
+  /** ``stage: reason`` for a failed turn. */
+  readonly failure: string;
+}
+
+/** A conversation to resume (GET ROUTE_SESSIONS/{id}, harness/memory `WorkingSet`). */
+export interface Conversation {
+  readonly session_id: string;
+  readonly owner: string | null;
+  readonly started_at: string | null;
+  readonly turns: readonly StoredTurn[];
+}

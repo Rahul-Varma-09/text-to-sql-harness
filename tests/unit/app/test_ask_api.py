@@ -365,8 +365,8 @@ def test_memory_records_every_turn(client: TestClient, lab: Lab) -> None:
     lab.explain.rows = 10**12
     _ask(client, lab, "revenue by city", session_id=session_id)
     prefix = lab.container.settings.api
-    ask = lab.container.settings.routes.ask
-    url = f"{prefix.base_path}/{prefix.version}{ask}/sessions/{session_id}"
+    sessions = lab.container.settings.routes.sessions
+    url = f"{prefix.base_path}/{prefix.version}{sessions}/{session_id}"
     turns = client.get(url, headers=lab.headers()).json()["turns"]
     assert [(t["question"], t["route"], t["status"]) for t in turns] == [
         ("shipments by channel", "L1", "answered"),
@@ -439,3 +439,40 @@ def test_value_lists_go_only_to_roles_that_see_every_row(
         )
     assert response.status_code == 200, response.text
     assert spy.list_values == [listed]
+
+
+# ------------------------------------------------------------------ history (P4.3)
+
+
+def _sessions_url(lab: Lab, tail: str = "") -> str:
+    api = lab.container.settings.api
+    return f"{api.base_path}/{api.version}{lab.container.settings.routes.sessions}{tail}"
+
+
+def test_history_lists_a_users_conversations(client: TestClient, lab: Lab) -> None:
+    first = _ask(client, lab, "shipments by channel")[0]["session_id"]
+    _ask(client, lab, "now by vehicle type", session_id=first)
+    second = _ask(client, lab, "revenue by city")[0]["session_id"]
+
+    mine = client.get(_sessions_url(lab), headers=lab.headers())
+    assert mine.status_code == 200, mine.text
+    assert [(c["session_id"], c["title"], c["turns"]) for c in mine.json()] == [
+        (second, "revenue by city", 1),
+        (first, "shipments by channel", 2),
+    ]
+    one = client.get(_sessions_url(lab), params={"limit": 1}, headers=lab.headers())
+    assert [c["session_id"] for c in one.json()] == [second]
+    assert client.get(_sessions_url(lab), headers=lab.headers(RAVI)).json() == []
+    too_many = client.get(_sessions_url(lab), params={"limit": 0}, headers=lab.headers())
+    assert too_many.status_code == 422
+
+
+def test_a_conversation_opens_for_its_owner_only(client: TestClient, lab: Lab) -> None:
+    session_id = _ask(client, lab, "shipments by channel")[0]["session_id"]
+    own = client.get(_sessions_url(lab, f"/{session_id}"), headers=lab.headers())
+    assert own.json()["turns"][0]["headline"] == "The app channel carries the most shipments."
+    other = client.get(_sessions_url(lab, f"/{session_id}"), headers=lab.headers(RAVI))
+    assert other.status_code == 403
+    missing = client.get(_sessions_url(lab, "/no-such-session"), headers=lab.headers())
+    assert missing.status_code == 404
+    assert client.get(_sessions_url(lab)).status_code == 401  # signed in only

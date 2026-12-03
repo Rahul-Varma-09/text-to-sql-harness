@@ -6,12 +6,15 @@
  *   closes the abandoned turn when the next question comes).
  * - **retry** asks a stopped or failed turn's question again, in its place.
  * - **new conversation** forgets the session; the next question starts a new one.
+ * - **open** loads a past conversation (P4.3): its turns come back as summaries from the
+ *   memory log (headline, rows, query; not the full answer), and the next question
+ *   continues it, so follow-ups build on its last answer.
  */
 import { useCallback, useEffect, useReducer, useRef } from "react";
 
 import { ApiError, useApi } from "../../api";
 import { useConfig } from "../../config";
-import { errorText } from "../../ui";
+import { errorText, subPath } from "../../ui";
 import { transportFor } from "./stream";
 import type {
   Answer,
@@ -19,9 +22,11 @@ import type {
   CacheEvent,
   DoneEvent,
   LaneEvent,
+  Conversation,
   QueryEvent,
   ResultEvent,
   Stage,
+  StoredTurn,
 } from "./types";
 
 export type TurnPhase = "streaming" | "done" | "stopped" | "failed";
@@ -53,11 +58,20 @@ export interface Turn {
   readonly answer: Answer | null;
   readonly error: TurnError | null;
   readonly done: DoneEvent | null;
+  /** Set for a turn from an earlier visit: what the memory log kept of it. */
+  readonly restored: StoredTurn | null;
 }
+
+/** Opening a past conversation: none in progress, loading one, or it failed. */
+export type Opening =
+  | { readonly status: "idle" }
+  | { readonly status: "loading"; readonly sessionId: string }
+  | { readonly status: "failed"; readonly sessionId: string; readonly message: string };
 
 export interface ChatState {
   readonly sessionId: string | null;
   readonly turns: readonly Turn[];
+  readonly opening: Opening;
 }
 
 type Action =
@@ -65,7 +79,10 @@ type Action =
   | { type: "event"; id: string; event: AskEvent }
   | { type: "stop"; id: string }
   | { type: "fail"; id: string; message: string }
-  | { type: "reset" };
+  | { type: "reset" }
+  | { type: "opening"; sessionId: string }
+  | { type: "opened"; conversation: Conversation }
+  | { type: "open_failed"; sessionId: string; message: string };
 
 const finishSteps = (steps: readonly StageStep[]) => steps.map((s) => ({ ...s, finished: true }));
 
@@ -83,6 +100,19 @@ function blankTurn(id: string, question: string): Turn {
     answer: null,
     error: null,
     done: null,
+    restored: null,
+  };
+}
+
+/** A stored turn as a turn of this page: finished, with what the log kept. */
+export function restoredTurn(sessionId: string, stored: StoredTurn): Turn {
+  const turn = blankTurn(`${sessionId}#${stored.number}`, stored.question);
+  return {
+    ...turn,
+    number: stored.number,
+    phase: stored.status === "answered" ? "done" : "failed",
+    query: stored.ir ? { type: "query", ir: stored.ir, via: stored.via ?? "generated", changes: stored.changes } : null,
+    restored: stored,
   };
 }
 
@@ -143,11 +173,23 @@ export function chatReducer(state: ChatState, action: Action): ChatState {
           : t,
       );
     case "reset":
-      return { sessionId: null, turns: [] };
+      return EMPTY;
+    case "opening":
+      return { ...state, opening: { status: "loading", sessionId: action.sessionId } };
+    case "opened": {
+      const { session_id: id, turns } = action.conversation;
+      return { sessionId: id, turns: turns.map((t) => restoredTurn(id, t)), opening: IDLE };
+    }
+    case "open_failed":
+      // only the latest request counts: an older one finishing late changes nothing
+      return state.opening.status === "loading" && state.opening.sessionId === action.sessionId
+        ? { ...state, opening: { status: "failed", sessionId: action.sessionId, message: action.message } }
+        : state;
   }
 }
 
-const EMPTY: ChatState = { sessionId: null, turns: [] };
+const IDLE: Opening = { status: "idle" };
+const EMPTY: ChatState = { sessionId: null, turns: [], opening: IDLE };
 
 let counter = 0;
 const newId = () => `turn-${Date.now().toString(36)}-${(counter += 1)}`;
@@ -159,6 +201,8 @@ export interface Chat {
   stop(): void;
   retry(turnId: string): void;
   newConversation(): void;
+  /** Load a past conversation and continue it. */
+  open(sessionId: string): void;
 }
 
 export function useChat(): Chat {
@@ -219,12 +263,36 @@ export function useChat(): Chat {
     dispatch({ type: "reset" });
   }, []);
 
+  const latestOpen = useRef<string | null>(null);
+  const open = useCallback(
+    (sessionId: string) => {
+      running.current?.controller.abort();
+      running.current = null;
+      latestOpen.current = sessionId;
+      dispatch({ type: "opening", sessionId });
+      void api.getJson<Conversation>("sessions", subPath(sessionId)).then(
+        (conversation) => {
+          if (latestOpen.current === sessionId) dispatch({ type: "opened", conversation });
+        },
+        (error: unknown) =>
+          dispatch({ type: "open_failed", sessionId, message: openMessage(error) }),
+      );
+    },
+    [api],
+  );
+
   const streaming = state.turns.some((t) => t.phase === "streaming");
-  return { state, streaming, ask, stop, retry, newConversation };
+  return { state, streaming, ask, stop, retry, newConversation, open };
 }
 
 /** FastAPI's answer when no route matches, unlike a 404 the ask route itself gives (an unknown session). */
 const NO_ROUTE = "Not Found";
+
+function openMessage(error: unknown): string {
+  if (error instanceof ApiError && error.status === 404) return "That conversation doesn't exist.";
+  if (error instanceof ApiError && error.status === 403) return "That conversation belongs to someone else.";
+  return errorText(error) ?? "The conversation couldn't be loaded.";
+}
 
 function messageOf(error: unknown): string {
   if (error instanceof Error && error.name === "StreamError") return error.message;
