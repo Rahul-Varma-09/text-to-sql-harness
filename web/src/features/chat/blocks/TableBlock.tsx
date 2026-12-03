@@ -2,7 +2,7 @@ import { Table2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { useConfig } from "../../../config";
-import { Badge, Pagination, SortHeader, cx, formatCount, sortBy, table, type SortState } from "../../../ui";
+import { Badge, cx, formatCount, Pagination, ScrollRegion, sortBy, SortHeader, table, type SortState } from "../../../ui";
 import type { ResultField, Scalar } from "../types";
 import { cellText, toNumber } from "./format";
 import type { BlockProps } from "./registry";
@@ -54,7 +54,7 @@ export function TableBlock({ data }: BlockProps<TableData>) {
         <span>{count}</span>
         {truncated && <Badge tone="warning">more rows than shown</Badge>}
       </summary>
-      <div className={cx(table.wrap, "border-t border-border")}>
+      <ScrollRegion label="Result rows" className="border-t border-border">
         <table className={table.table} aria-label={`Result, ${count}`}>
           <thead className={table.head}>
             <tr>
@@ -89,7 +89,7 @@ export function TableBlock({ data }: BlockProps<TableData>) {
             ))}
           </tbody>
         </table>
-      </div>
+      </ScrollRegion>
       {pages > 1 && (
         <div className="border-t border-border py-2">
           <Pagination page={current} pages={pages} onPage={setPage} summary={count} />

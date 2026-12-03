@@ -5,31 +5,7 @@ import { useSearchParams } from "react-router";
 
 import { useApi } from "../../api";
 import { useConfig } from "../../config";
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  controlClass,
-  EmptyState,
-  errorText,
-  formatCount,
-  formatPercent,
-  formatTime,
-  KeyValues,
-  Loading,
-  LoadingRows,
-  Meter,
-  PageHeader,
-  Pagination,
-  Select,
-  StatTile,
-  StatusBadge,
-  subPath,
-  table,
-  Toolbar,
-  type Tone,
-} from "../../ui";
+import { Alert, Badge, Button, Card, controlClass, EmptyState, errorText, formatCount, formatPercent, formatTime, KeyValues, Loading, LoadingRows, Meter, PageHeader, Pagination, ScrollRegion, Select, StatTile, StatusBadge, subPath, table, Toolbar, type Tone } from "../../ui";
 import { SOURCES_KEY, type SourceView } from "../sources/api";
 import {
   KIND_LABEL,
@@ -189,7 +165,7 @@ function QueueTable({
   const allOn = items.length > 0 && items.every((i) => selected.has(i.artifact_id));
   const someOn = !allOn && items.some((i) => selected.has(i.artifact_id));
   return (
-    <div className={table.wrap}>
+    <ScrollRegion label="Review queue table">
       <table aria-label="Review queue" aria-busy={loading} className={table.table}>
         <thead className={table.head}>
           <tr>
@@ -266,7 +242,7 @@ function QueueTable({
           {loading && items.length === 0 && <LoadingRows columns={6} />}
         </tbody>
       </table>
-    </div>
+    </ScrollRegion>
   );
 }
 

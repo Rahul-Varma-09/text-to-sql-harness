@@ -50,6 +50,24 @@ Start the API first: at start-up the dev server reads the API's runtime config (
 | Status page | `src/app/pages.tsx` | API health and the runtime config: the P0 proof that the shell boots from `.env`. |
 | Design tokens | `src/styles/index.css` | Colours exist only as `--t2s-*` variables per theme (`UI_THEME` sets `<html data-theme>`), mapped to Tailwind utilities (`bg-surface`, `text-fg`, `text-muted`, `border-border`, `bg-accent`, `text-danger`). |
 
+## Accessibility and screen sizes (P4.6)
+
+- **axe in component tests.** `src/test/axe.ts` `expectAccessible(element?)` runs axe-core
+  and fails with each violation's rule and elements. `src/app/a11y.test.tsx` checks every
+  page whole (shell, navigation, content); `states.test.tsx` checks the chat in every state.
+  jsdom computes no colours, so contrast is checked in a real browser; the theme tokens
+  (`--t2s-subtle` included) clear 4.5:1 on every surface in light and dark.
+- **Narrow screens** (`useWideScreen()`, below `lg`): the sidebar becomes a Menu button and
+  a modal drawer (the page behind is `inert`; Escape, the backdrop or a link close it and
+  focus returns to the button); side panels such as the chat history render once, above
+  the content instead of beside it. Things are placed by the hook, not hidden copies, so
+  assistive tech never meets two of anything.
+- Wide tables sit in `ScrollRegion`: focusable and named, so a keyboard can scroll them.
+- **Formats** come from `UI_DEFAULT_LOCALE` and `UI_CURRENCY` (`formatCount`,
+  `formatPercent`, `formatTime`, the chat's `format.ts`). Answers are written by the
+  backend from `QUERY_NUMBER_GROUPING` and `QUERY_CURRENCY_SYMBOL`; the API warns at start-up
+  when the two disagree (`harness.config.format_mismatches`).
+
 ## Rules
 
 - **No hardcoded config.** The local ESLint rule `t2s/no-hardcoded-config` fails on URL,

@@ -5,29 +5,7 @@ import { Link, useSearchParams } from "react-router";
 
 import { useApi } from "../../api";
 import { useConfig } from "../../config";
-import {
-  Alert,
-  Badge,
-  Card,
-  EmptyState,
-  errorText,
-  formatCount,
-  formatPercent,
-  formatTime,
-  KeyValues,
-  Loading,
-  Meter,
-  PageHeader,
-  SearchInput,
-  Select,
-  StatTile,
-  StatusBadge,
-  subPath,
-  table,
-  Tabs,
-  Toolbar,
-  type Tone,
-} from "../../ui";
+import { Alert, Badge, Card, EmptyState, errorText, formatCount, formatPercent, formatTime, KeyValues, Loading, Meter, PageHeader, ScrollRegion, SearchInput, Select, StatTile, StatusBadge, subPath, table, Tabs, Toolbar, type Tone } from "../../ui";
 import { SOURCES_KEY, type SourceView } from "../sources/api";
 import {
   qualified,
@@ -143,7 +121,7 @@ function ObjectList({
       <div className="max-h-[calc(100vh-22rem)] min-h-64 space-y-3 overflow-y-auto p-2">
         {groups.map((group) => (
           <div key={group} className="space-y-0.5">
-            <h3 className="px-2 pt-1 text-[0.6875rem] font-semibold tracking-wider text-subtle uppercase">{group}</h3>
+            <h2 className="px-2 pt-1 text-[0.6875rem] font-semibold tracking-wider text-subtle uppercase">{group}</h2>
             <ul className="space-y-0.5">
               {shown
                 .filter((o) => o.namespace === group)
@@ -231,7 +209,7 @@ function ColumnRow({ column }: { column: ColumnView }) {
       <td className={`${table.td} text-xs text-muted`}>
         {profile?.top_values
           .slice(0, TOP_VALUES_SHOWN)
-          .map(([value, count]) => `${String(value)} (${count})`)
+          .map(([value, count]) => `${String(value)} (${formatCount(count, ui.defaultLocale)})`)
           .join(", ")}
       </td>
     </tr>
@@ -268,7 +246,7 @@ function ColumnsTable({ columns }: { columns: ColumnView[] }) {
           {shown.length} of {columns.length} columns
         </span>
       </div>
-      <div className={`${table.wrap} rounded-md border border-border`}>
+      <ScrollRegion label="Columns table" className="rounded-md border border-border">
         <table aria-label="Columns" className={table.table}>
           <thead className={table.head}>
             <tr>
@@ -288,7 +266,7 @@ function ColumnsTable({ columns }: { columns: ColumnView[] }) {
           </tbody>
         </table>
         {shown.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted">No column matches.</p>}
-      </div>
+      </ScrollRegion>
     </div>
   );
 }
@@ -313,7 +291,7 @@ function Joins({
       {joins.length === 0 ? (
         <p className="rounded-md border border-dashed border-border px-3 py-4 text-sm text-muted">None inferred.</p>
       ) : (
-        <div className={`${table.wrap} rounded-md border border-border`}>
+        <ScrollRegion label="Joins table" className="rounded-md border border-border">
           <table className={table.table}>
             <thead className={table.head}>
               <tr>
@@ -355,7 +333,7 @@ function Joins({
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollRegion>
       )}
     </section>
   );

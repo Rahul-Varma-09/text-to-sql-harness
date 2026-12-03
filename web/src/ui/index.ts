@@ -3,6 +3,7 @@ import { ApiError } from "../api";
 import { buttonClass, controlClass } from "./components";
 
 export * from "./components";
+export * from "./media";
 
 /** Shared control styles (design tokens only); new code uses the components above. */
 export const input = controlClass;

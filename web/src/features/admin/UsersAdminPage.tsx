@@ -5,29 +5,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useApi } from "../../api";
 import { ROLES, useAuth, type Role, type UserView } from "../../auth";
 import { useConfig } from "../../config";
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  controlClass,
-  EmptyState,
-  errorText,
-  Field,
-  formatCount,
-  formatTime,
-  Loading,
-  LoadingRows,
-  PageHeader,
-  SearchInput,
-  Segmented,
-  Select,
-  StatTile,
-  table,
-  Tabs,
-  Toolbar,
-  type Tone,
-} from "../../ui";
+import { Alert, Badge, Button, Card, controlClass, EmptyState, errorText, Field, formatCount, formatTime, Loading, LoadingRows, PageHeader, ScrollRegion, SearchInput, Segmented, Select, StatTile, table, Tabs, Toolbar, type Tone } from "../../ui";
 
 interface RoleMappings {
   default_db_role: string;
@@ -327,7 +305,7 @@ function UsersPanel({ users, loading, me }: { users: UserView[]; loading: boolea
         />
       </Toolbar>
       <Card title="Users" description={`${shown.length} of ${users.length} shown`} flush>
-        <div className={table.wrap}>
+        <ScrollRegion label="Users table">
           <table className={table.table}>
             <thead className={table.head}>
               <tr>
@@ -350,7 +328,7 @@ function UsersPanel({ users, loading, me }: { users: UserView[]; loading: boolea
               Clear the search or choose another filter.
             </EmptyState>
           )}
-        </div>
+        </ScrollRegion>
       </Card>
     </div>
   );

@@ -1,9 +1,10 @@
-import { Activity, ChevronRight, LogOut, Monitor, Moon, Sun } from "lucide-react";
+import { Activity, ChevronRight, LogOut, Menu, Monitor, Moon, Sun, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 
 import { useAuth } from "../auth";
 import { useConfig } from "../config";
-import { Badge, type Tone } from "../ui";
+import { Badge, cx, useWideScreen, type Tone } from "../ui";
 import { useAppearance, type Appearance } from "./appearance";
 import { NAV_GROUPS, useVisibleFeatures, type FeatureModule } from "./features";
 
@@ -24,10 +25,16 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
-function Sidebar({ features }: { features: FeatureModule[] }) {
+/** The app's navigation: a fixed column on wide screens, a drawer from the menu on narrow ones. */
+function Sidebar({ features, drawer = false }: { features: FeatureModule[]; drawer?: boolean }) {
   const config = useConfig();
   return (
-    <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col border-r border-border bg-surface">
+    <div
+      className={cx(
+        "flex h-screen w-60 shrink-0 flex-col border-r border-border bg-surface",
+        drawer ? "shadow-lg" : "sticky top-0",
+      )}
+    >
       <div className="flex h-14 items-center gap-2.5 border-b border-border px-4">
         <span aria-hidden className="flex size-7 items-center justify-center rounded-md bg-accent text-xs font-bold text-accent-fg">
           {initials(config.ui.appTitle)}
@@ -61,7 +68,39 @@ function Sidebar({ features }: { features: FeatureModule[] }) {
       <p className="border-t border-border px-4 py-3 text-xs text-subtle">
         {config.app.name} · {config.app.env}
       </p>
-    </aside>
+    </div>
+  );
+}
+
+const MENU_ID = "app-menu";
+
+/** The navigation drawer on narrow screens: modal while open, closed by a link, Escape or
+ * the backdrop, and focus goes back to the menu button. */
+function MenuDrawer({ features, onClose }: { features: FeatureModule[]; onClose: () => void }) {
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    panel.current?.querySelector<HTMLElement>("a, button")?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-40 flex">
+      <div id={MENU_ID} ref={panel} role="dialog" aria-modal="true" aria-label="Menu" className="relative z-10">
+        <Sidebar features={features} drawer />
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close menu"
+          className="absolute top-3.5 right-3 flex size-7 items-center justify-center rounded-md text-muted hover:bg-surface-muted hover:text-fg"
+        >
+          <X aria-hidden className="size-4" />
+        </button>
+      </div>
+      <button type="button" tabIndex={-1} aria-hidden onClick={onClose} className="flex-1 bg-fg/30" />
+    </div>
   );
 }
 
@@ -107,36 +146,62 @@ function AppearanceSwitch() {
   );
 }
 
-function TopBar({ features }: { features: FeatureModule[] }) {
+function TopBar({
+  features,
+  menu,
+  menuButton,
+}: {
+  features: FeatureModule[];
+  /** On narrow screens: the drawer's state and its toggle. */
+  menu: { open: boolean; toggle: () => void } | null;
+  menuButton: RefObject<HTMLButtonElement | null>;
+}) {
   const config = useConfig();
   const auth = useAuth();
   const current = useCurrent(features);
   const name = auth.me?.display_name ?? "Account";
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border bg-surface/95 px-6 backdrop-blur">
-      <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-surface/95 px-3 backdrop-blur sm:gap-4 sm:px-6">
+      {menu && (
+        <button
+          ref={menuButton}
+          type="button"
+          onClick={menu.toggle}
+          aria-label="Menu"
+          aria-expanded={menu.open}
+          aria-controls={MENU_ID}
+          className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface-muted hover:text-fg"
+        >
+          <Menu aria-hidden className="size-4" />
+        </button>
+      )}
+      <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
         {current && (
           <>
-            <span className="text-muted">{current.group}</span>
-            <ChevronRight aria-hidden className="size-3.5 text-subtle" />
+            <span className="hidden text-muted sm:inline">{current.group}</span>
+            <ChevronRight aria-hidden className="hidden size-3.5 text-subtle sm:inline" />
             <span aria-current="page" className="truncate font-medium text-fg">
               {current.label}
             </span>
           </>
         )}
       </nav>
-      <div className="flex items-center gap-3">
-        <Badge tone={ENV_TONE[config.app.env] ?? "neutral"}>{config.app.env}</Badge>
+      <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <span className="hidden sm:inline-flex">
+          <Badge tone={ENV_TONE[config.app.env] ?? "neutral"}>{config.app.env}</Badge>
+        </span>
         <AppearanceSwitch />
         <NavLink
           to={config.uiRoutes.account}
           className="flex items-center gap-2 rounded-md py-1 pr-2 pl-1 hover:bg-surface-muted"
           title="Account"
         >
+          {/* the name below includes the visible text (voice control says what it sees) */}
+          <span className="sr-only">Account</span>
           <span aria-hidden className="flex size-7 items-center justify-center rounded-full bg-surface-muted text-xs font-semibold text-fg ring-1 ring-border">
             {initials(name)}
           </span>
-          <span className="flex flex-col leading-tight">
+          <span className="hidden flex-col leading-tight md:flex">
             <span className="text-sm font-medium text-fg">{name}</span>
             <span className="text-xs text-muted">{auth.me?.roles.join(", ").replaceAll("_", " ")}</span>
           </span>
@@ -157,12 +222,41 @@ function TopBar({ features }: { features: FeatureModule[] }) {
 
 export function Layout() {
   const features = useVisibleFeatures();
+  const wide = useWideScreen();
+  const { pathname, search } = useLocation();
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  // following a link closes the drawer; so does growing to a wide screen
+  const [where, setWhere] = useState(`${pathname}${search}`);
+  if (where !== `${pathname}${search}`) {
+    setWhere(`${pathname}${search}`);
+    setOpen(false);
+  }
+  const showDrawer = open && !wide;
+  // focus goes back to the menu button once the drawer has closed: only then is the page
+  // behind it no longer inert (focusing it earlier is ignored by the browser)
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !showDrawer && !wide) button.current?.focus();
+    wasOpen.current = showDrawer;
+  }, [showDrawer, wide]);
   return (
     <div className="flex min-h-screen bg-canvas text-fg">
-      <Sidebar features={features} />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar features={features} />
-        <main className="mx-auto w-full max-w-[100rem] flex-1 px-6 py-6">
+      {wide && (
+        <aside aria-label="Sidebar">
+          <Sidebar features={features} />
+        </aside>
+      )}
+      {showDrawer && <MenuDrawer features={features} onClose={close} />}
+      {/* while the menu is open the page behind it can't be reached (a real modal) */}
+      <div className="flex min-w-0 flex-1 flex-col" inert={showDrawer}>
+        <TopBar
+          features={features}
+          menu={wide ? null : { open: showDrawer, toggle: () => setOpen((o) => !o) }}
+          menuButton={button}
+        />
+        <main className="mx-auto w-full max-w-[100rem] flex-1 px-4 py-4 sm:px-6 sm:py-6">
           <Outlet />
         </main>
       </div>

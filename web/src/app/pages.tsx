@@ -15,9 +15,11 @@ interface Health {
 
 function Json({ value, label }: { value: unknown; label: string }) {
   return (
+    // a scrolling block must take focus so a keyboard can scroll it (WCAG 2.1.1)
     <pre
       aria-label={label}
-      className="max-h-[32rem] overflow-auto rounded-md bg-surface-muted p-4 font-mono text-xs leading-relaxed text-fg"
+      tabIndex={0}
+      className="max-h-[32rem] overflow-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-md bg-surface-muted p-4 font-mono text-xs leading-relaxed text-fg"
     >
       {JSON.stringify(value, null, 2)}
     </pre>

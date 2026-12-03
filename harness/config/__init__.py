@@ -1,5 +1,6 @@
 """Typed settings loaded from .env; the only module that reads the environment."""
 
+from harness.config.consistency import format_mismatches
 from harness.config.loader import (
     SettingsError,
     get_settings,
@@ -46,6 +47,7 @@ __all__ = [
     "StoreSettings",
     "UiRouteSettings",
     "UiSettings",
+    "format_mismatches",
     "get_settings",
     "load_settings",
     "read_env_file",

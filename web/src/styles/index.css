@@ -52,7 +52,7 @@
   --t2s-surface-muted: oklch(0.965 0.004 260);
   --t2s-fg: oklch(0.21 0.02 262);
   --t2s-muted: oklch(0.5 0.018 262);
-  --t2s-subtle: oklch(0.64 0.014 262);
+  --t2s-subtle: oklch(0.52 0.014 262); /* >= 4.5:1 on surface, canvas and accent-soft */
   --t2s-border: oklch(0.915 0.006 262);
   --t2s-border-strong: oklch(0.85 0.008 262);
   --t2s-accent: oklch(0.52 0.17 262);
@@ -88,7 +88,7 @@
   --t2s-surface-muted: oklch(0.245 0.012 262);
   --t2s-fg: oklch(0.95 0.005 262);
   --t2s-muted: oklch(0.73 0.014 262);
-  --t2s-subtle: oklch(0.6 0.014 262);
+  --t2s-subtle: oklch(0.66 0.014 262); /* >= 4.5:1 on surface, canvas and accent-soft */
   --t2s-border: oklch(0.3 0.012 262);
   --t2s-border-strong: oklch(0.38 0.014 262);
   --t2s-accent: oklch(0.7 0.14 262);
@@ -118,7 +118,7 @@
     --t2s-surface-muted: oklch(0.245 0.012 262);
     --t2s-fg: oklch(0.95 0.005 262);
     --t2s-muted: oklch(0.73 0.014 262);
-    --t2s-subtle: oklch(0.6 0.014 262);
+    --t2s-subtle: oklch(0.66 0.014 262); /* >= 4.5:1 on surface, canvas and accent-soft */
     --t2s-border: oklch(0.3 0.012 262);
     --t2s-border-strong: oklch(0.38 0.014 262);
     --t2s-accent: oklch(0.7 0.14 262);

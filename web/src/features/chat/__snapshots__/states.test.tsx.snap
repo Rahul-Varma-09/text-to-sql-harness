@@ -161,10 +161,10 @@ li: Reading the question
 li: Working out the query
 li: Writing the answer
 p: Pune leads revenue.
-h3: Key findings
+h2: Key findings
 li: Pune leads with ₹6,00,000.
 li: Mumbai follows.
-h3: How this was calculated
+h2: How this was calculated
 li: Revenue (orders.revenue): sum of total_amount.
 status: No rows matched
 p: No rows matched
@@ -188,14 +188,15 @@ li: Working out the query
 li: Writing the answer
 p: A plain summary of the numbers: the written answer couldn't be produced this time.
 p: Pune leads revenue.
-h3: Key findings
+h2: Key findings
 li: Pune leads with ₹6,00,000.
 li: Mumbai follows.
-h3: How this was calculated
+h2: How this was calculated
 li: Revenue (orders.revenue): sum of total_amount.
 figcaption: Revenue by Customer city
 img: Bar chart of Revenue by Customer city: 2 points.
 summary: Data2 rows
+region: Result rows
 button: Customer city
 button: Revenue
 td: Pune
@@ -225,6 +226,7 @@ p: You stopped it; the rows below arrived first. Retry to get the full answer.
 figcaption: Revenue by Customer city
 img: Bar chart of Revenue by Customer city: 2 points.
 summary: Data2 rows
+region: Result rows
 button: Customer city
 button: Revenue
 td: Pune

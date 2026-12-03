@@ -10,10 +10,11 @@ import { describe, expect, it } from "vitest";
 import { answer, answered, conversation, type FakeAskBackend, type Script } from "../../test/askBackend";
 import { testConfig } from "../../test/config";
 import { installAskBackend, installAuthBackend, renderApp } from "../../test/render";
+import { expectAccessible } from "../../test/axe";
 import { errorKind } from "./states";
 import type { AskEvent, Outcome, Route, Stage } from "./types";
 
-const OUTLINED = "[role], button, a, h3, p, li, th, td, figcaption, canvas, summary";
+const OUTLINED = "[role], button, a, h1, h2, h3, h4, p, li, th, td, figcaption, canvas, summary";
 
 /** What a user perceives of an element: one line per landmark, control or piece of text. */
 export function outline(root: Element): string {
@@ -54,6 +55,7 @@ async function turnAfter(script: Script, ready: string | RegExp): Promise<string
   await user.type(screen.getByRole("textbox", { name: "Ask a question" }), "the question");
   await user.click(screen.getByRole("button", { name: "Send" }));
   await within(log()).findAllByText(ready);
+  await expectAccessible(log()); // every state passes axe too (P4.6)
   return outline(log());
 }
 
@@ -87,7 +89,8 @@ function failed(stage: Stage, code: string, message: string): Script {
   };
 }
 
-describe("state snapshots", () => {
+// each runs axe over the conversation: slower than the unit tier's 1 s per test
+describe("state snapshots", { timeout: 10_000 }, () => {
   it("empty: a first question invited", async () => {
     await chat();
     expect(outline(log())).toMatchSnapshot();

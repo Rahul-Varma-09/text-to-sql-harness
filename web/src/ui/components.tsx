@@ -430,6 +430,17 @@ export const table = {
   num: "px-3 py-2 text-right align-top tabular-nums",
 } as const;
 
+/** A region that scrolls sideways (a wide table): focusable and named, so a keyboard user
+ * can reach it and scroll it with the arrow keys (WCAG 2.1.1). */
+export function ScrollRegion({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+  return (
+    // a scroll container must take focus
+    <div role="region" aria-label={label} tabIndex={0} className={cx(table.wrap, "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent", className)}>
+      {children}
+    </div>
+  );
+}
+
 export type SortDirection = "asc" | "desc";
 export interface SortState<K extends string> {
   key: K;

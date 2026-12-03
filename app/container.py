@@ -13,7 +13,7 @@ from app.sources import source_adapter_factory
 from app.stores import build_stores
 from app.vectors import build_vectors
 from harness.auth import AccessTokens, AuthService
-from harness.config import Settings
+from harness.config import Settings, format_mismatches
 from harness.core import (
     CacheStore,
     Clock,
@@ -242,6 +242,8 @@ def build_container(
     """Stores are built here but opened in the app's lifespan (they may need the event loop).
     ``llm_fake_responses`` scripts the model by purpose with LLM_MODE=fake, metered like any
     other model (the eval oracle)."""
+    for problem in format_mismatches(settings):
+        log.warning("%s", problem)
     clock = clock or SystemClock()
     telemetry = telemetry or configure_tracing(
         settings.observability, settings.app, set_global=set_global_tracing

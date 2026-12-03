@@ -24,7 +24,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import { useLocation, useSearchParams } from "react-router";
 
 import { useConfig } from "../../config";
-import { Alert, Badge, Button, EmptyState, Loading, PageHeader, formatCount } from "../../ui";
+import { Alert, Badge, Button, EmptyState, Loading, PageHeader, formatCount, useWideScreen } from "../../ui";
 import { AnswerBlocks, BlocksProvider, blocksFor, defaultBlocks } from "./blocks";
 import { Feedback } from "./Feedback";
 import { HISTORY_KEY, History, SESSION_PARAM, ago } from "./History";
@@ -230,7 +230,7 @@ function Composer({
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={onKeyDown}
-        placeholder="Ask about your data, e.g. revenue by city last month"
+        placeholder="Ask about your data"
         className="max-h-40 min-h-8 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm text-fg placeholder:text-subtle focus:outline-none"
       />
       {streaming ? (
@@ -306,6 +306,7 @@ export function ChatPage() {
   const busy = chat.streaming || loading;
   const suggestions = last && !last.restored && last.phase === "done" ? (last.answer?.follow_ups ?? []) : [];
   const history = <History current={sessionId} path={pathname} />;
+  const wide = useWideScreen(); // the history panel sits beside the chat, or above it
 
   return (
     <BlocksProvider value={registries}>
@@ -320,10 +321,12 @@ export function ChatPage() {
               </Button>
             }
           />
-          <details className="rounded-md border border-border p-2 lg:hidden">
-            <summary className="cursor-pointer text-sm text-muted">Past conversations</summary>
-            <div className="mt-2">{history}</div>
-          </details>
+          {!wide && (
+            <details className="rounded-md border border-border p-2">
+              <summary className="cursor-pointer text-sm text-muted">Past conversations</summary>
+              <div className="mt-2">{history}</div>
+            </details>
+          )}
           <div role="log" aria-label="Conversation" aria-live="polite" aria-busy={loading} className="flex-1 space-y-5">
             {loading && <Loading>Opening the conversation…</Loading>}
             {opening.status === "failed" && (
@@ -365,9 +368,7 @@ export function ChatPage() {
           </div>
           <Composer streaming={chat.streaming} disabled={loading} onAsk={chat.ask} onStop={chat.stop} />
         </section>
-        <aside className="hidden lg:block">
-          <div className="sticky top-4">{history}</div>
-        </aside>
+        {wide && <div className="sticky top-20 self-start">{history}</div>}
       </div>
     </BlocksProvider>
   );
