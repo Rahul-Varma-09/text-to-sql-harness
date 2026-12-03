@@ -52,12 +52,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"L1\",\"reason\":\"Asks for billed and booked value measures broken down by customer type, a standard aggregate with a breakdown.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"L1\",\"reason\":\"Asks for business measures (billed and booked value) broken down by customer type, a standard aggregate with a breakdown.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 902,
-      "output_tokens": 60
+      "output_tokens": 63
     }
   }
 }

@@ -42,7 +42,14 @@ from harness.query.guard import clean as clean_question
 from harness.query.joins import JoinPlan, directed_path, join_plan, reach
 from harness.query.numbers import Allowed, NumberToken, extract, format_value, supported
 from harness.query.plan import PlanError, Planner, period_start, resolve_period
-from harness.query.retrieval import Retrieval, Retriever, Stage, ValueHint, mentioned
+from harness.query.retrieval import (
+    Retrieval,
+    Retriever,
+    Stage,
+    ValueHint,
+    mentioned,
+    previous_members,
+)
 from harness.query.router import PreviousTurn, Route, RouteDecision, Router
 from harness.query.sqlcheck import (
     SqlIssue,
@@ -136,6 +143,7 @@ __all__ = [
     "parse_ir",
     "period_start",
     "pick_chart",
+    "previous_members",
     "reach",
     "resolve_period",
     "safe_message",

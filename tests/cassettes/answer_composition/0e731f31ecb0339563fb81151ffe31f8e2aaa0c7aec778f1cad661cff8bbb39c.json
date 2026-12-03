@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"The three customer cities with the most shipments were Hyderabad with 31, Bengaluru with 30, and Jaipur with 29, together making up all 90 shipments across all dates.\",\"key_findings\":[\"The total shipment count across all dates is 90, and the top three cities account for all of it since the result has only 3 rows.\",\"**Hyderabad** received the most shipments at 31, which is 34.4% of the total.\",\"**Bengaluru** follows with 30 shipments, 33.3% of the total.\",\"**Jaipur** is third with 29 shipments, 32.2% of the total.\",\"The spread is narrow: the range runs from 29 to 31 shipments, with a mean of 30 per city, so the three cities are close to evenly matched.\",\"Shipment count is not yet certified, so these figures should be treated as provisional.\"],\"breakdown\":\"The three cities are very close together. Hyderabad leads with 31 shipments (34.4%), Bengaluru is just behind with 30 (33.3%), and Jaipur is third with 29 (32.2%). The gap between first and last is only 2 shipments, so no single city dominates the shipment volume.\",\"trend\":\"\",\"follow_ups\":[\"How do shipment counts compare across all customer cities, not just the top three?\",\"How have shipments to Hyderabad, Bengaluru and Jaipur changed month by month?\",\"Which shipment statuses or carriers account for the shipments in these cities?\"]}",
+    "text": "{\"headline\": \"The three customer cities with the most shipments were Hyderabad with 31, Bengaluru with 30 and Jaipur with 29, together 90 shipments across all dates.\", \"key_findings\": [\"Total shipments across all dates came to 90 across the 3 customer cities in the result.\", \"**Hyderabad** received the most shipments at 31, 34.4% of the total.\", \"**Bengaluru** follows with 30 shipments, 33.3% of the total.\", \"**Jaipur** is third with 29 shipments, 32.2% of the total.\", \"The spread is very narrow, from 29 to 31 shipments, with a mean of 30 per city, so the three cities receive a similar volume.\", \"The shipment count is not yet certified, so these figures should be treated as provisional.\"], \"breakdown\": \"The three cities are close together. Hyderabad leads with 31 shipments (34.4%), Bengaluru has 30 (33.3%) and Jaipur has 29 (32.2%). No single city dominates, and the gap between first and last is only 2 shipments. The shares are almost evenly split, each close to one third of the total.\", \"trend\": \"\", \"follow_ups\": [\"How do these shipment counts break down by month?\", \"How do shipments for these three cities compare with the other customer cities?\", \"Which of these cities has the most shipments in the last 30 days?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 3018,
-      "output_tokens": 470
+      "output_tokens": 448
     }
   }
 }

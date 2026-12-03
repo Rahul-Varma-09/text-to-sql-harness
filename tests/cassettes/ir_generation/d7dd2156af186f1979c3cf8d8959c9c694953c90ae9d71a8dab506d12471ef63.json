@@ -284,14 +284,14 @@
     "tier": "small"
   },
   "response": {
-    "model": "hand-written",
+    "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"status\": \"ok\", \"reason\": \"Cancelled orders over last week.\", \"query\": {\"version\": 1, \"metrics\": [\"orders.cancelled_orders\"], \"dimensions\": [], \"filters\": [], \"time\": {\"dimension\": \"orders.order_date\", \"period\": {\"kind\": \"relative\", \"unit\": \"week\", \"count\": 1, \"include_current\": false}, \"granularity\": null}, \"order_by\": [], \"limit\": null}}",
+    "text": "{\"status\": \"ok\", \"reason\": \"Count of cancelled orders for last week, using the order date.\", \"query\": {\"version\": 1, \"metrics\": [\"orders.cancelled_orders\"], \"dimensions\": [], \"filters\": [], \"time\": {\"dimension\": \"orders.order_date\", \"period\": {\"kind\": \"relative\", \"unit\": \"week\", \"count\": 1, \"include_current\": false}, \"granularity\": null}, \"order_by\": [], \"limit\": null}}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
-      "input_tokens": 2500,
-      "output_tokens": 120
+      "input_tokens": 4354,
+      "output_tokens": 379
     }
   }
 }

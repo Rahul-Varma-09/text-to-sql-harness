@@ -24,6 +24,7 @@ from harness.core import (
     Entity,
     Metric,
     Principal,
+    QueryIR,
     SemanticModel,
 )
 from harness.knowledge import ValueIndex
@@ -154,9 +155,13 @@ class Retriever:
         question: str,
         model: SemanticModel,
         *,
+        previous: QueryIR | None = None,
         principal: Principal | None = None,
         session_id: str | None = None,
     ) -> Retrieval:
+        """``previous`` is the query a follow-up builds on: its members count as named
+        outright, since "only the cancelled ones" or "what about Jaipur?" says nothing about
+        what it changes, and the follow-up can only be read against them."""
         s = self._settings
 
         # ---- domains
@@ -199,7 +204,8 @@ class Retriever:
                         _fuse(entity_scores, owner, rank)
             span.set_attribute("t2s.retrieval.hits", len(entity_scores) + len(member_scores))
 
-        for ref in mentioned(model, question):  # named outright: as good as a top hit
+        carried = [r for r in previous_members(previous) if model.resolve(r) is not None]
+        for ref in [*mentioned(model, question), *carried]:  # named outright: a top hit
             if "." in ref:
                 _fuse(member_scores, ref, 0)
             _fuse(entity_scores, ref.split(".", 1)[0], 0)
@@ -395,12 +401,18 @@ class Retriever:
 _WORD = re.compile(r"[a-z0-9]+")
 
 
+def _singular(word: str) -> str:
+    """A plural made singular: "cities" -> "city", "customers" -> "customer"."""
+    if len(word) > 4 and word.endswith("ies"):
+        return word[:-3] + "y"
+    if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
+        return word[:-1]
+    return word
+
+
 def _words(text: str) -> tuple[str, ...]:
-    """Lower-case words with a plural ``s`` dropped, so "customers" matches "customer"."""
-    return tuple(
-        w[:-1] if len(w) > 3 and w.endswith("s") else w
-        for w in _WORD.findall(text.lower().replace("_", " "))
-    )
+    """Lower-case words made singular, so "customers" matches "customer", "cities" "city"."""
+    return tuple(_singular(w) for w in _WORD.findall(text.lower().replace("_", " ")))
 
 
 def _contains(haystack: tuple[str, ...], needle: tuple[str, ...]) -> bool:
@@ -424,6 +436,20 @@ def mentioned(model: SemanticModel, question: str) -> list[str]:
             if any(_contains(words, _words(n)) for n in (name, *member.synonyms)):
                 found.append(f"{entity.name}.{name}")
     return list(dict.fromkeys(found))
+
+
+def previous_members(ir: QueryIR | None) -> list[str]:
+    """Every member a query uses: metrics, dimensions, filters, its time dimension, order."""
+    if ir is None:
+        return []
+    refs = [
+        *ir.metrics,
+        *ir.dimensions,
+        *(f.member for f in ir.filters),
+        *([ir.time.dimension] if ir.time else []),
+        *(o.member for o in ir.order_by),
+    ]
+    return list(dict.fromkeys(refs))
 
 
 RRF_K: Final = 60

@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"Revenue from orders with status order_status_1 across all dates totals 1,366,832.24.\",\"key_findings\":[\"Total revenue for orders in status order_status_1 over all dates is 1,366,832.24.\",\"The result is a single figure with no breakdown by group, so there is no leader or laggard to compare.\",\"The revenue figure is the sum of the total amount charged for these orders and has not yet been certified.\"],\"breakdown\":\"\",\"trend\":\"\",\"follow_ups\":[\"How does this revenue split by customer city?\",\"How does revenue for order_status_1 compare with other order statuses?\",\"What is the revenue for order_status_1 over the last 3 months?\"]}",
+    "text": "{\"headline\":\"Revenue from orders with status order_status_1 across all dates was 1,366,832.24.\",\"key_findings\":[\"Total revenue for orders with status order_status_1 over all dates is 1,366,832.24, based on the total amount charged for those orders.\",\"The result is a single figure, so there is no breakdown by group to compare and no leader or laggard to identify.\",\"The revenue measure is not yet certified, so the figure should be treated as provisional.\",\"The result covers every date in the data, so it is not limited to a recent window.\"],\"breakdown\":\"\",\"trend\":\"\",\"follow_ups\":[\"How does revenue for order_status_1 compare with the other order statuses?\",\"What is revenue for order_status_1 by month?\",\"How many orders make up this revenue total?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2912,
-      "output_tokens": 217
+      "output_tokens": 246
     }
   }
 }

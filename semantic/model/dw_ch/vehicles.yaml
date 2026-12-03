@@ -4,6 +4,7 @@ table: silver.sz_vehicle
 domain: operations
 primary_key: vehicle_id
 description: One row per delivery vehicle.
+synonyms: [fleet, fleets]
 dimensions:
   - {name: vehicle_type, column: vehicle_type, type: string}
   - {name: status, column: status, type: string}

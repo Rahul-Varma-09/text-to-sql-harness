@@ -52,7 +52,7 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"L1\",\"reason\":\"Asks for a top-3 ranking of cities by shipment count, which is a measure with a breakdown.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"L1\",\"reason\":\"Asks for a top-3 ranking of cities by shipment count, a standard measure with a breakdown.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,

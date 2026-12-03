@@ -52,12 +52,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"L0\",\"reason\":\"The message narrows the previous answer with a top-N filter on the same shipment count by city.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"L0\",\"reason\":\"The message narrows the previous shipments-by-city answer with a top-N filter, so it only makes sense with the prior turn.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 960,
-      "output_tokens": 53
+      "output_tokens": 65
     }
   }
 }

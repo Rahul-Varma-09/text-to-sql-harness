@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"28 shipments went to customers in Pune across all dates.\", \"key_findings\": [\"The total shipment count for customers in Pune is 28, covering all dates in the data.\", \"The shipment count is not certified yet, so treat this figure as provisional.\", \"The result is a single total for Pune, so there is no breakdown by time period or other groups to compare.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How do shipments to Pune compare with shipments to other customer cities?\", \"How many of these Pune shipments were made in the most recent month?\", \"How many shipments went to Pune in each month over the full period?\"]}",
+    "text": "{\"headline\": \"28 shipments went to customers in Pune across all dates.\", \"key_findings\": [\"The total shipment count for customers in Pune is 28, covering all dates in the data.\", \"The shipment count is not certified yet, so treat this figure as provisional.\", \"The result is a single figure with no breakdown by time or other dimension, so there is no spread or ranking to compare.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How do Pune shipments compare with shipments to other customer cities?\", \"How many of these Pune shipments were delivered in the last 30 days?\", \"Can you break down the Pune shipment count by month?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2898,
-      "output_tokens": 208
+      "output_tokens": 213
     }
   }
 }

@@ -442,8 +442,13 @@ class _Run:
 
         model = await p._model()
         yield StatusEvent(stage=Stage.RETRIEVE, message=STATUS[Stage.RETRIEVE])
+        follows_up = decision.route is Route.L0 and base is not None and base.ir is not None
         retrieval = await p._retriever.retrieve(
-            decision.question, model, principal=me, session_id=sid
+            decision.question,
+            model,
+            previous=base.ir if follows_up and base is not None else None,
+            principal=me,
+            session_id=sid,
         )
 
         yield StatusEvent(stage=Stage.QUERY, message=STATUS[Stage.QUERY])

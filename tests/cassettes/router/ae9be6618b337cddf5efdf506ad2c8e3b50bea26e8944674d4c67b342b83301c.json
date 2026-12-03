@@ -50,14 +50,14 @@
     "tier": "small"
   },
   "response": {
-    "model": "hand-written",
+    "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\": \"out_of_scope\", \"reason\": \"A writing request, not a question about the data.\", \"clarification\": \"\", \"injection\": false}",
+    "text": "{\"route\":\"out_of_scope\",\"reason\":\"Asks for a poem, which is creative writing rather than a question about the company's data.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
-      "input_tokens": 700,
-      "output_tokens": 40
+      "input_tokens": 902,
+      "output_tokens": 55
     }
   }
 }

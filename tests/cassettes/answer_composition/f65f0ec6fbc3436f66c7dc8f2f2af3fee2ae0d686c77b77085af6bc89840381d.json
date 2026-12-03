@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"There are 10 vehicles in Jaipur across all dates.\", \"key_findings\": [\"The vehicle count for Jaipur is 10 vehicles, covering all dates in the data.\", \"The result is a single total for the Vehicle city filter set to Jaipur, so there is no split by other dimension.\", \"The vehicle count metric is not certified yet, so treat this figure as provisional.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How do vehicle counts in Jaipur compare with other cities?\", \"What is the breakdown of Jaipur's vehicles by vehicle type?\"]}",
+    "text": "{\"headline\": \"There are 10 vehicles in Jaipur across all dates.\", \"key_findings\": [\"The vehicle count for Jaipur is 10 vehicles, counted over all dates with the filter Vehicle city is Jaipur.\", \"The result is a single row, so there is no breakdown by other dimensions and no spread to compare.\", \"The vehicle count is not certified yet, so treat this figure as provisional until it has been checked.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many of these 10 vehicles are in each vehicle type?\", \"How has the number of vehicles in Jaipur changed over time?\", \"How does the Jaipur vehicle count compare with other cities?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2911,
-      "output_tokens": 207
+      "output_tokens": 235
     }
   }
 }

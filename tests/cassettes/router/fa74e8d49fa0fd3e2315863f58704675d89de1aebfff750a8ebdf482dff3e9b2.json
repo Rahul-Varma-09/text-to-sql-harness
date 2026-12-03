@@ -52,7 +52,7 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"L1\",\"reason\":\"New question asking for a count of orders aggregated over time (quarterly), a business measure trend.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"L1\",\"reason\":\"New question asking for a count of orders broken down by quarter over the current year, a business measure over time.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,

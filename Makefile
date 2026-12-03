@@ -119,7 +119,7 @@ eval-replay: ## The golden set on the recorded answers (after eval-record), free
 
 record: ## Refresh LLM replay recordings: calls the live API, costs money, needs LLM_API_KEY
 	@test -n "$$LLM_API_KEY" || { echo "LLM_API_KEY is not set: put it in .env or export it"; exit 1; }
-	LLM_MODE=record $(PYTEST) -m "unit or contract or phase"
+	LLM_MODE=record $(PYTEST) --no-tier-timeouts -m "unit or contract or phase"
 
 dev-api: ## Run the API from .env (ENV_FILE selects another file)
 	$(RUN) python -m app

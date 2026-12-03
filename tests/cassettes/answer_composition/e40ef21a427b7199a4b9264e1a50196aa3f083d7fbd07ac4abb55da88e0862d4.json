@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"We carried a total of 4,252,599 crates across all dates.\", \"key_findings\": [\"The total number of crates carried on trips, across all dates, is 4,252,599.\", \"The figure is not certified yet, so it should be treated as provisional.\", \"The result is a single total with no breakdown by group, so there are no leaders or laggards to compare.\", \"The result covers all dates in the data, so no specific period is shown.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many crates did we carry each month?\", \"Which routes or trips carried the most crates?\", \"How does the crate total compare for the most recent 3 months?\"]}",
+    "text": "{\"headline\": \"In total, 4,252,599 crates were carried on trips across all dates.\", \"key_findings\": [\"The total number of crates carried on trips is 4,252,599, covering all dates in the data.\", \"The Crates figure is summed from the group crates count on trips and has not been certified yet.\", \"The result is a single total with no breakdown by group, so there is no split to compare.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many crates were carried each month?\", \"Which routes or trip types carried the most crates?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2888,
-      "output_tokens": 213
+      "output_tokens": 177
     }
   }
 }

@@ -131,6 +131,9 @@ async def run_eval(
     await container.stores.open()
     try:
         await container.regenerate_cube_model()
+        # retrieval searches these indexes; scoring with them empty or stale would measure
+        # a pipeline no user gets, so a failure here stops the run
+        await container.cards.refresh_all()
         await container.warm_compiler()
         run = await _run(container, golden, mode)
     finally:

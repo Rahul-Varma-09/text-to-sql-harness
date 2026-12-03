@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"Total discounts given across all dates amount to 4,818,831.53.\", \"key_findings\": [\"Total discounts given across all dates came to 4,818,831.53, summed from the discount amount on orders.\", \"This figure is a single total for the whole period, with no split by city, product or time period in the result.\", \"The discounts measure is not yet certified, so the figure should be treated as provisional until it is checked.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How have discounts changed month by month?\", \"Which customer cities received the largest discounts?\", \"What share of order revenue do these discounts represent?\"]}",
+    "text": "{\"headline\": \"Total discounts given across all dates amount to 4,818,831.53.\", \"key_findings\": [\"Total discounts given across all dates are 4,818,831.53, summed from the discount amount recorded on orders.\", \"The figure is a single total with no breakdown by group or time period in this result.\", \"This discount measure has not been certified yet, so it should be treated as provisional.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How have discounts changed month by month?\", \"Which customer cities or product categories received the largest discounts?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2886,
-      "output_tokens": 205
+      "output_tokens": 182
     }
   }
 }

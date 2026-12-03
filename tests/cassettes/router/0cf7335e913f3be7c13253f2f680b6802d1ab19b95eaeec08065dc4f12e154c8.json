@@ -52,7 +52,7 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"out_of_scope\",\"reason\":\"The message asks for a creative poem, which is not a question about the company's data.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"out_of_scope\",\"reason\":\"Asking for a poem is creative writing, not a question about the company's data.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,

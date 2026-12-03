@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"Revenue over the last 3 months (1 Sep 2026 to 30 Nov 2026) was 1,373,373.04.\", \"key_findings\": [\"Total revenue for the period from 1 Sep 2026 to 30 Nov 2026 was 1,373,373.04, summing the total amount charged for orders.\", \"The result is a single overall figure with no breakdown by group, so there is no leader, laggard or spread to compare.\", \"The revenue figure is not yet certified, so it should be treated as provisional.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How did revenue change month by month over this period?\", \"How does revenue break down by customer city or payment method?\", \"How does this compare with revenue in the three months before 1 Sep 2026?\"]}",
+    "text": "{\"headline\": \"Revenue over the last 3 months (1 Sep 2026 to 30 Nov 2026) was 1,373,373.04.\", \"key_findings\": [\"Total revenue for the period was 1,373,373.04, summing the total amount charged for orders with an order date from 1 Sep 2026 to 30 Nov 2026.\", \"The result is a single total with no breakdown by group, so no leaders or laggards can be identified from it.\", \"The revenue figure is not yet certified, so it should be treated as provisional.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How did revenue change month by month over this period?\", \"Can revenue be broken down by customer city or product category?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2926,
-      "output_tokens": 258
+      "output_tokens": 232
     }
   }
 }

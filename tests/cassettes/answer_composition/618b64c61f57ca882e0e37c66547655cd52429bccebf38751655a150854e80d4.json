@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"Gross order value across all dates is 5,132,247.26, the total order value before discounts.\", \"key_findings\": [\"Total gross order value for all dates is 5,132,247.26, measured as the sum of order value before discounts.\", \"The result is a single total with no breakdown by group, so there is no leader or laggard to compare.\", \"This figure has not been certified yet, so it should be treated as provisional.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How does gross order value break down by month?\", \"What is gross order value by customer city or payment method?\", \"How much of gross order value is lost to discounts, compared with net revenue?\"]}",
+    "text": "{\"headline\": \"Total gross order value across all dates is 5,132,247.26, measured before discounts.\", \"key_findings\": [\"Gross order value (GMV) for all dates totals 5,132,247.26, the sum of order values before discounts.\", \"The result is a single total with no breakdown by group, so no leaders or laggards can be identified.\", \"This figure has not been certified yet, so it should be treated as provisional.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How does gross order value break down by month?\", \"What is gross order value by customer city?\", \"What is the gross order value for the last 30 days?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2894,
-      "output_tokens": 214
+      "output_tokens": 203
     }
   }
 }

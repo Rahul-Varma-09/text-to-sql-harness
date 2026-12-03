@@ -52,12 +52,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"L1\",\"reason\":\"Asks for a count of shipments filtered by a missing delivery status, a business measure question answerable with a simple aggregate.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"L1\",\"reason\":\"Asks for a count of shipments filtered by a missing delivery status, a business measure over the warehouse data.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 903,
-      "output_tokens": 65
+      "output_tokens": 60
     }
   }
 }

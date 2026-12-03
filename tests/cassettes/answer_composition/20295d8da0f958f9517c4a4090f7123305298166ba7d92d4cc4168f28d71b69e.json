@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"98 orders were cancelled across all dates.\", \"key_findings\": [\"The total number of cancelled orders is 98, covering all dates in the data.\", \"This figure is a count of orders where the cancellation flag is set, and it has not yet been certified.\", \"The result is a single total with no breakdown by group or time period, so it does not show where or when the cancellations happened.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many orders were cancelled in each month?\", \"Which customer cities had the most cancelled orders?\"]}",
+    "text": "{\"headline\": \"98 orders were cancelled across all dates in the data.\", \"key_findings\": [\"The total number of cancelled orders is 98, counted over all dates in the data.\", \"The figure is a count of order records where the cancellation flag is set, so it reflects orders rather than revenue.\", \"This metric has not been certified yet, so treat the figure as provisional.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many orders were cancelled in each month?\", \"What share of all orders do the 98 cancellations represent?\", \"Which customer cities have the most cancelled orders?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2902,
-      "output_tokens": 180
+      "output_tokens": 196
     }
   }
 }

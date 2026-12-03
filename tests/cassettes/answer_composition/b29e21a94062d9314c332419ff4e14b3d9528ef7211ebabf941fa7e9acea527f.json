@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"13 customers registered in October 2026 (1 Oct 2026 to 31 Oct 2026).\", \"key_findings\": [\"The total customer count for registrations from 1 Oct 2026 to 31 Oct 2026 is 13.\", \"The result is a single total with no breakdown by other dimensions, so no group leads or trails.\", \"The customer count metric has not been certified yet, so treat this figure as provisional.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How did customer registrations compare with September 2026?\", \"How do the 13 October registrations break down by customer city?\", \"How many customers registered each week in October 2026?\"]}",
+    "text": "{\"headline\": \"13 customers registered in October 2026 (1 Oct 2026 to 31 Oct 2026).\", \"key_findings\": [\"The total customer count for registrations between 1 Oct 2026 and 31 Oct 2026 is 13.\", \"The result is a single figure with no breakdown by any other dimension, so it does not show where these customers are located or how they were distributed across the month.\", \"The customer count metric is not yet certified, so treat this figure as provisional.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many customers registered each week in October 2026?\", \"How does the October 2026 registration count compare with September 2026?\", \"How many of these October registrations came from each customer city?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2898,
-      "output_tokens": 219
+      "output_tokens": 234
     }
   }
 }

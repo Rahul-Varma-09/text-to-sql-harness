@@ -39,6 +39,11 @@ def test_a_slow_unit_test_fails_the_build(project: pytest.Pytester) -> None:
     result.stdout.fnmatch_lines(["*Timeout*"])
 
 
+def test_tier_timeouts_can_be_switched_off_for_recording(project: pytest.Pytester) -> None:
+    project.makepyfile(**{"tests/unit/test_slow": SLOW.format(seconds=0.6)})
+    _run(project, "--no-tier-timeouts").assert_outcomes(passed=1)
+
+
 def test_the_same_test_passes_in_a_slower_tier(project: pytest.Pytester) -> None:
     project.makepyfile(**{"tests/integration/test_slow": SLOW.format(seconds=0.6)})
     _run(project).assert_outcomes(passed=1)

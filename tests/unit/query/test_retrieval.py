@@ -15,7 +15,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from pydantic import ValidationError
 
 from harness.config import RetrievalSettings, load_settings
-from harness.core import InMemoryVectorStore, ObjectKind, SemanticModel
+from harness.core import InMemoryVectorStore, ObjectKind, QueryIR, SemanticModel
 from harness.knowledge import ObjectSummary, ValueIndex
 from harness.observability import Tracer
 from harness.query import (
@@ -25,6 +25,7 @@ from harness.query import (
     directed_path,
     join_plan,
     mentioned,
+    previous_members,
 )
 from harness.semantic import CardIndex, YamlSemanticStore, build_cards, dimension_columns
 from testkit.catalogs import ingested_catalog
@@ -96,6 +97,7 @@ RECALL: list[tuple[str, set[str]]] = [
     ("lifetime revenue per customer", {"customers.lifetime_revenue"}),
     ("revenue by vehicle type", {"orders.revenue", "vehicles.vehicle_type"}),
     ("trips per FC", {"trips.trip_count", "fulfilment_centres.fc_code"}),
+    ("which two cities have the largest fleets", {"vehicles.vehicle_count", "vehicles.city"}),
 ]
 
 
@@ -117,6 +119,45 @@ def test_names_and_terms_are_found_in_any_naming_style() -> None:
     ]
     assert "customers" in mentioned(MODEL, "new Customer count")  # singular of an entity
     assert mentioned(MODEL, "gmvx agmv") == []  # whole words only
+
+
+def test_plurals_match_their_singular() -> None:
+    assert "vehicles" in mentioned(MODEL, "the largest fleets")  # an entity synonym, plural
+    assert "vehicles.city" in mentioned(MODEL, "vehicles across cities")  # -ies plural
+
+
+async def test_a_follow_up_keeps_what_the_previous_query_used() -> None:
+    previous = QueryIR.model_validate(
+        {"metrics": ["vehicles.vehicle_count"], "dimensions": ["vehicles.vehicle_type"]}
+    )
+    alone = await _retrieve("only the active ones")
+    found = await _retriever().retrieve("only the active ones", MODEL, previous=previous)
+    assert "vehicles" not in alone.entities  # the follow-up names nothing by itself
+    assert found.entities[0] == "vehicles"
+    assert {"vehicles.vehicle_count", "vehicles.vehicle_type", "vehicles.status"} <= set(
+        found.members
+    )
+
+
+def test_previous_members_lists_every_member_a_query_uses() -> None:
+    ir = QueryIR.model_validate(
+        {
+            "metrics": ["orders.revenue"],
+            "dimensions": ["orders.order_status"],
+            "filters": [{"member": "customers.city", "op": "equals", "values": ["Pune"]}],
+            "time": {
+                "dimension": "orders.order_date",
+                "period": {"kind": "relative", "unit": "month", "count": 1},
+            },
+        }
+    )
+    assert previous_members(ir) == [
+        "orders.revenue",
+        "orders.order_status",
+        "customers.city",
+        "orders.order_date",
+    ]
+    assert previous_members(None) == []
 
 
 async def test_a_bridge_is_added_when_nothing_reaches_the_rest() -> None:

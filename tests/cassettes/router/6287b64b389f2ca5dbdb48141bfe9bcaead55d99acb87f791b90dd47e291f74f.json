@@ -52,12 +52,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"L1\",\"reason\":\"Asks for a count of orders per day over a specific date range, a standard measure broken down over time.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"L1\",\"reason\":\"New question asking for a count of orders broken down by day over a specific date range, which is a standard measure over time.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 905,
-      "output_tokens": 55
+      "output_tokens": 58
     }
   }
 }

@@ -148,6 +148,18 @@ class Container:
     def users(self) -> UserStore:
         return self.stores.users
 
+    async def refresh_indexes(self) -> None:
+        """Bring the cards and value index up to date with the semantic store and catalog,
+        which may have changed while the app was down (a fresh vector store starts empty,
+        and retrieval would then see only names the question spells out). Cards are
+        re-embedded, values only when new; a failure is logged and leaves the old index."""
+        try:
+            result = await self.cards.refresh_all()
+        except Exception:
+            log.exception("refreshing the cards and value index failed")
+            return
+        log.info("retrieval indexes: %s", result)
+
     async def semantic_changed(self) -> None:
         """Bring what is derived from the semantic store up to date after a change: the
         cards and value index, and the Cube model. Runs in the background after a save; a

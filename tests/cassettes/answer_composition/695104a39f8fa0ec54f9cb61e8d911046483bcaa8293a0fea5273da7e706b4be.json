@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"Total delivery charges collected across all dates were 103,882.63.\", \"key_findings\": [\"Delivery charges totalled 103,882.63 across all dates in the shipments data.\", \"The result is a single total with no breakdown by group, so there is no leader or laggard to compare.\", \"The figure is not yet certified, so it may change once it has been checked.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How do delivery charges break down by month?\", \"Which shipment carrier or region collected the most in delivery charges?\"]}",
+    "text": "{\"headline\": \"Total delivery charges collected across all dates were 103,882.63.\", \"key_findings\": [\"Total delivery charges collected across all dates came to 103,882.63.\", \"The figure is a single total with no breakdown by group, so there is no leader or laggard to compare.\", \"The metric has not been certified yet, so the figure should be treated as provisional.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How do delivery charges break down by month?\", \"Which shipment type or region contributes the most delivery charges?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2896,
-      "output_tokens": 181
+      "output_tokens": 178
     }
   }
 }

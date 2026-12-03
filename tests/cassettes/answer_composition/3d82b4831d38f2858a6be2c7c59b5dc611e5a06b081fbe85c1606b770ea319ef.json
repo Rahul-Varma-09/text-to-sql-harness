@@ -54,7 +54,7 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"A total of 90 trips have been run across all dates in the data.\", \"key_findings\": [\"The total trip count is 90, covering all dates in the data with no date filter applied.\", \"The result is a single overall figure, so there is no breakdown by group or time period.\", \"The trip count metric is not yet certified, so the figure should be treated as provisional.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many trips were run in each month?\", \"How does the trip count break down by route or vehicle?\", \"What is the trip count for the last 30 days?\"]}",
+    "text": "{\"headline\": \"The total number of trips run across all dates is 90.\", \"key_findings\": [\"Total trip count across all dates is 90, based on the trips data.\", \"The result is a single total with no breakdown by group, so no leaders, laggards or shares can be shown.\", \"The trip count metric is not yet certified, so the figure should be treated as provisional.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many trips were run each month?\", \"How many trips were run in the last 30 days?\", \"Can the trip count be broken down by route or vehicle?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,

@@ -42,4 +42,5 @@ async def follow_up_retrieval(
     model = await YamlSemanticStore(REPO / "semantic" / "model").load()
     cards = CardIndex(InMemoryVectorStore())
     await cards.rebuild(build_cards(model))
-    return model, await Retriever(cards, None, settings).retrieve(question, model)
+    # as the ask pipeline does for a follow-up: the previous query's members come along
+    return model, await Retriever(cards, None, settings).retrieve(question, model, previous=BASE)

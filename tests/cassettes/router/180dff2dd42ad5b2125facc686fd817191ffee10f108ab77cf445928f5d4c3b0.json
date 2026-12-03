@@ -50,14 +50,14 @@
     "tier": "small"
   },
   "response": {
-    "model": "hand-written",
+    "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\": \"L0\", \"reason\": \"Changes the breakdown of the previous answer.\", \"clarification\": \"\", \"injection\": false}",
+    "text": "{\"route\":\"L0\",\"reason\":\"The message asks to break down the previous revenue answer by a new dimension, so it only makes sense with the prior turn.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
-      "input_tokens": 700,
-      "output_tokens": 40
+      "input_tokens": 959,
+      "output_tokens": 62
     }
   }
 }

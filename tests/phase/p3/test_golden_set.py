@@ -69,7 +69,10 @@ async def test_a_recorded_golden_set_replays_to_the_same_accuracy(tmp_path: Path
     if not marker_path.is_file():
         pytest.skip("golden set not recorded yet: run `make eval-record` (live, costs money)")
     marker = json.loads(marker_path.read_text(encoding="utf-8"))
-    settings = _settings()
+    # exactly as `make eval-replay` runs: the stack's catalog and Qdrant indexes, which the
+    # recording's prompts were built from (a different index gives different prompts, and
+    # replayed answers are looked up by prompt)
+    settings = load_settings(REPO_ROOT / ".env.integration", environ={})
     if marker["small_model"] != settings.llm.small_model:
         pytest.skip(
             f"recorded with {marker['small_model']}; settings name {settings.llm.small_model}"
@@ -77,12 +80,5 @@ async def test_a_recorded_golden_set_replays_to_the_same_accuracy(tmp_path: Path
     golden = load_golden_set(GOLDEN)
     recorded = set(marker["case_ids"])
     golden = golden.model_copy(update={"cases": tuple(c for c in golden.cases if c.id in recorded)})
-    outcome = await run_eval(
-        settings,
-        golden,
-        "replay",
-        report_dir=tmp_path,
-        stores=await _stores(settings),
-        vectors=InMemoryVectorStore(),
-    )
+    outcome = await run_eval(settings, golden, "replay", report_dir=tmp_path)
     assert outcome.summary.accuracy.correct == marker["correct"]

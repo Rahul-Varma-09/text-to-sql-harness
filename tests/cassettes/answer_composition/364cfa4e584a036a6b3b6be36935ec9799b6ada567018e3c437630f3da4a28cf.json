@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"Revenue from orders that were not cancelled, across all dates, was 2,353,945.71.\",\"key_findings\":[\"Total revenue from orders that were not cancelled, across all dates, was 2,353,945.71.\",\"The result is a single total with no grouping, so no city, category or other breakdown is shown.\",\"The Revenue figure is based on the total amount charged for these orders and has not yet been certified.\",\"Only the not-cancelled filter was applied; no date limit was set, so the total covers the full history of orders.\"],\"breakdown\":\"\",\"trend\":\"\",\"follow_ups\":[\"How does this revenue split by month across all dates?\",\"What is revenue by customer city for orders that were not cancelled?\",\"How much revenue was lost to cancelled orders over the same period?\"]}",
+    "text": "{\"headline\":\"Revenue from orders that were not cancelled, across all dates, was 2,353,945.71.\",\"key_findings\":[\"Total revenue from non-cancelled orders over all dates is 2,353,945.71, counting the total amount charged for each order.\",\"The result is a single overall figure with no breakdown by group, so no leaders or laggards can be identified.\",\"This revenue figure has not yet been certified, so it should be treated as provisional.\"],\"breakdown\":\"\",\"trend\":\"\",\"follow_ups\":[\"How does this revenue split by month or by quarter?\",\"What is revenue by customer city or by payment method for non-cancelled orders?\",\"How much revenue was lost to cancelled orders over the same period?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2913,
-      "output_tokens": 249
+      "output_tokens": 229
     }
   }
 }

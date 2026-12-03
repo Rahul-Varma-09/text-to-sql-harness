@@ -144,6 +144,16 @@ def test_rows_compare_as_sets_or_in_order() -> None:
     assert "got ['Pune', 6.0]" in off[1]
 
 
+def test_columns_may_come_in_any_order() -> None:
+    want = [(None, 8138.51, 10213.82), ("B2B", 5.0, 7.0)]
+    swapped = [(None, 10213.82, 8138.51), ("B2B", 7.0, 5.0)]  # booked, billed for billed, booked
+    assert compare_rows(swapped, want, ordered=True) == (True, "")
+    assert compare_rows(swapped, want, ordered=False) == (True, "")
+    wrong = [(None, 10213.82, 8138.51), ("B2B", 5.0, 7.0)]  # no one column order fits both rows
+    assert compare_rows(wrong, want, ordered=False)[0] is False
+    assert compare_rows([(1, 2)], [(1, 2, 3)], ordered=False)[0] is False  # widths differ
+
+
 # ------------------------------------------------------------------ the oracle
 
 

@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"Across all dates, the top 3 cities by customer lifetime revenue total 1,531,174.98, led by Jaipur at 527,581.83 (34.5% of the total).\",\"key_findings\":[\"Combined lifetime revenue for the top 3 cities is 1,531,174.98, measured across all dates.\",\"**Jaipur** leads with 527,581.83, which is 34.5% of the total.\",\"**Hyderabad** follows with 504,727.00 (33.0% of the total).\",\"**Kolkata** is third with 498,866.15, or 32.6% of the total.\",\"The three cities are closely matched: values range from 498,866.15 to 527,581.83, with a mean of 510,391.66 per city.\",\"No single city dominates, since each of the three accounts for roughly a third of the total.\"],\"breakdown\":\"The three cities are very close together. Jaipur leads at 34.5% of the total, Hyderabad holds 33.0%, and Kolkata trails at 32.6%. The gap between the highest and lowest is 28,715.68 in absolute terms, so the spread is narrow relative to the overall total. Because only three cities are shown, this result doesn't indicate how these cities compare with the rest of the customer base.\",\"trend\":\"\",\"follow_ups\":[\"How do these top 3 cities compare with the next cities down the list?\",\"How has lifetime revenue for these cities changed over time?\",\"What is the average revenue per customer in each of these cities?\"]}",
+    "text": "{\"headline\": \"Jaipur led the top 3 cities by customer lifetime revenue with 527,581.83, 34.5% of the 1,531,174.98 total across these three cities.\", \"key_findings\": [\"Lifetime revenue across the top 3 cities totals 1,531,174.98, summed over all dates.\", \"**Jaipur** is the largest at 527,581.83, 34.5% of the total.\", \"**Hyderabad** follows with 504,727.00, 33.0% of the total.\", \"**Kolkata** is the lowest of the three at 498,866.15, 32.6% of the total.\", \"The three cities are closely matched: the range runs from 498,866.15 to 527,581.83, and the mean is 510,391.66 per city.\", \"The three shares are nearly equal, so no single city dominates the top 3.\"], \"breakdown\": \"The top 3 cities are very close in lifetime revenue. Jaipur leads at 527,581.83 (34.5%), Hyderabad is next at 504,727.00 (33.0%), and Kolkata is third at 498,866.15 (32.6%). The gap between the highest and lowest is small relative to the totals, so the ranking is tight. The mean of 510,391.66 per city sits between Hyderabad and Jaipur.\", \"trend\": \"\", \"follow_ups\": [\"How do these three cities compare with the rest of the customer base by lifetime revenue?\", \"What is the average lifetime revenue per customer in each of these cities?\", \"Why is Kolkata slightly behind Jaipur and Hyderabad?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 3064,
-      "output_tokens": 864
+      "output_tokens": 920
     }
   }
 }

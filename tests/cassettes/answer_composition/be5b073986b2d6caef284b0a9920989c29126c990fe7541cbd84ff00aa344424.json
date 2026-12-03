@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"Across order_status_1 and order_status_2 there are 100 orders in total, with order_status_2 leading at 51 (51.0%) over order_status_1 at 49 (49.0%).\",\"key_findings\":[\"The total is 100 orders across the two statuses, with no date restriction applied.\",\"**order_status_2** has the most orders at 51, which is 51.0% of the total.\",\"**order_status_1** has 49 orders, which is 49.0% of the total.\",\"The two statuses are almost evenly split, with a range of only 2 orders between them and a mean of 50 orders per status.\",\"Order count is not certified yet, so treat these figures as provisional.\"],\"breakdown\":\"The two statuses are nearly equal. order_status_2 holds 51 orders (51.0%) and order_status_1 holds 49 (49.0%), a gap of just 2 orders. Neither status dominates, and the filter covers only these two statuses, so no other order statuses appear in the result.\",\"trend\":\"\",\"follow_ups\":[\"How do these order counts compare with other order statuses?\",\"How have orders in these two statuses changed over time?\",\"Which customer cities or payment methods account for orders in each status?\"]}",
+    "text": "{\"headline\":\"Across order_status_1 and order_status_2 there are 100 orders in total, and order_status_2 leads narrowly with 51 orders, 51.0% of the total.\",\"key_findings\":[\"The total order count for the two statuses is 100 orders, covering all dates in the data.\",\"**order_status_2** is the larger group with 51 orders, 51.0% of the total.\",\"**order_status_1** has 49 orders, 49.0% of the total.\",\"The two statuses are almost evenly split, with a gap of only 2 orders between them.\",\"The mean is 50 orders per status, so neither group dominates the result.\",\"The order count is not yet certified, so treat these figures as provisional.\"],\"breakdown\":\"The two order statuses are almost level. order_status_2 has 51 orders (51.0%) and order_status_1 has 49 orders (49.0%). The spread between the highest and lowest is 49 to 51 orders, a difference too small to suggest one status is materially more common than the other.\",\"trend\":\"\",\"follow_ups\":[\"How does the order count split by status over time?\",\"Which customer cities have the most orders in each of these statuses?\",\"What do the other order statuses look like for comparison?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 3000,
-      "output_tokens": 384
+      "output_tokens": 382
     }
   }
 }

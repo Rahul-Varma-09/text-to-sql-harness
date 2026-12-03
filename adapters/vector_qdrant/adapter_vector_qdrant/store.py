@@ -13,7 +13,7 @@ document id maps to a stable UUID5, and the original id travels in the payload.
 import asyncio
 from collections.abc import Mapping, Sequence
 from functools import cached_property
-from typing import Any
+from typing import Any, Final
 from uuid import NAMESPACE_URL, uuid5
 
 from fastembed import SparseTextEmbedding, TextEmbedding
@@ -192,37 +192,74 @@ class QdrantVectorStore:
             else None
         )
         dense = (await asyncio.to_thread(self._embedder.embed_dense, [query]))[0]
-        if self._hybrid:
-            sparse = await asyncio.to_thread(self._embedder.embed_sparse_query, query)
-            depth = max(top_k * 4, 20)
-            prefetch = [models.Prefetch(query=dense, using=DENSE, filter=condition, limit=depth)]
-            if sparse is not None and sparse.indices:
-                prefetch.append(
-                    models.Prefetch(query=sparse, using=SPARSE, filter=condition, limit=depth)
-                )
-            result = await self._client.query_points(
-                name,
-                prefetch=prefetch,
-                query=models.FusionQuery(fusion=models.Fusion.RRF),
-                limit=top_k,
-                with_payload=True,
-            )
-        else:
+        if not self._hybrid:
             result = await self._client.query_points(
                 name,
                 query=dense,
                 using=DENSE,
                 query_filter=condition,
-                limit=top_k,
+                limit=top_k + TIE_SLACK,
                 with_payload=True,
             )
-        return tuple(
-            SearchHit(
-                id=str(payload.get("id")),
-                score=float(point.score),
-                text=str(payload.get("text", "")),
-                metadata=dict(payload.get("metadata") or {}),
+            return _best([(_hit(p), float(p.score)) for p in result.points if p.payload], top_k)
+        # Hybrid: dense and keyword lists fused here rather than by Qdrant, so that equal
+        # scores (common for keyword matches) rank by id and the same query always gets the
+        # same hits; replayed LLM recordings are keyed on the prompt these hits build.
+        sparse = await asyncio.to_thread(self._embedder.embed_sparse_query, query)
+        depth = max(top_k * 4, 20)
+        lists = [
+            await self._client.query_points(
+                name,
+                query=dense,
+                using=DENSE,
+                query_filter=condition,
+                limit=depth,
+                with_payload=True,
             )
-            for point in result.points
-            if (payload := point.payload or {})
+        ]
+        if sparse is not None and sparse.indices:
+            lists.append(
+                await self._client.query_points(
+                    name,
+                    query=sparse,
+                    using=SPARSE,
+                    query_filter=condition,
+                    limit=depth,
+                    with_payload=True,
+                )
+            )
+        fused: dict[str, float] = {}
+        hits: dict[str, SearchHit] = {}
+        for result in lists:
+            ranked = sorted(
+                ((_hit(p), float(p.score)) for p in result.points if p.payload),
+                key=lambda pair: (-pair[1], pair[0].id),
+            )
+            for rank, (hit, _) in enumerate(ranked):
+                hits[hit.id] = hit
+                fused[hit.id] = fused.get(hit.id, 0.0) + 1 / (rank + RRF_OFFSET)
+        return _best(
+            [(hits[i].model_copy(update={"score": f}), f) for i, f in fused.items()], top_k
         )
+
+
+TIE_SLACK: Final = 10
+"""Extra hits fetched so that equal scores at the cut-off can be ranked by id."""
+RRF_OFFSET: Final = 2
+"""Reciprocal rank fusion as Qdrant computes it: 1 / (rank + 2), rank from 0."""
+
+
+def _hit(point: Any) -> SearchHit:
+    payload = point.payload or {}
+    return SearchHit(
+        id=str(payload.get("id")),
+        score=float(point.score),
+        text=str(payload.get("text", "")),
+        metadata=dict(payload.get("metadata") or {}),
+    )
+
+
+def _best(scored: list[tuple[SearchHit, float]], top_k: int) -> tuple[SearchHit, ...]:
+    """The ``top_k`` best by score, equal scores by id: the same every time."""
+    ordered = sorted(scored, key=lambda pair: (-pair[1], pair[0].id))
+    return tuple(hit for hit, _ in ordered[:top_k])

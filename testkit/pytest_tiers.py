@@ -39,6 +39,12 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
     parser.addoption("--phase", type=int, default=None, help="Run only phase(N) exit tests")
     parser.addoption(
+        "--no-tier-timeouts",
+        action="store_true",
+        default=False,
+        help="Skip the per-tier timeouts (make record: live model calls take seconds)",
+    )
+    parser.addoption(
         "--update-snapshots",
         action="store_true",
         default=False,
@@ -116,6 +122,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     tests_root = config.rootpath / TESTS_DIR
     timeouts = _seconds(config.getini("tier_timeouts"), "tier_timeouts")
     wanted_phase = config.getoption("--phase")
+    no_timeouts = bool(config.getoption("--no-tier-timeouts"))
     selected, deselected = [], []
     for item in items:
         if not item.path.is_relative_to(tests_root):
@@ -125,7 +132,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         item.user_properties.append((_TIER_PROPERTY, tier))
         marker = pytest.mark.phase(phase) if phase is not None else getattr(pytest.mark, tier)
         item.add_marker(marker)
-        if tier in timeouts and item.get_closest_marker("timeout") is None:
+        if not no_timeouts and tier in timeouts and item.get_closest_marker("timeout") is None:
             item.add_marker(pytest.mark.timeout(timeouts[tier]))
         if wanted_phase is not None and phase != wanted_phase:
             deselected.append(item)

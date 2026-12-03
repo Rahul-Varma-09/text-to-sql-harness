@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"There are 9 city groups in the fulfilment centre records across all dates, and Pune has the most fulfilment centres with 5.\",\"key_findings\":[\"The fulfilment centres total is not given as a single sum in the facts, but the city rows show a mean of 2.67 centres per row across 9 rows.\",\"**Pune** leads with 5 fulfilment centres, ahead of **Chennai** and **Bengaluru**, which each have 4.\",\"**Kolkata** follows with 3 fulfilment centres, while **Mumbai** and **Hyderabad** each have 2.\",\"**Delhi** and **Jaipur** trail with 1 fulfilment centre each, the lowest count in the result.\",\"The spread runs from 1 to 5 centres per city, so the network is fairly spread across cities rather than concentrated in one place.\",\"1 row has no fulfilment centre city; it holds 2 centres that can't be attributed to a city.\"],\"breakdown\":\"Pune has the largest number of fulfilment centres at 5, and Chennai and Bengaluru come next with 4 each. Kolkata sits in the middle with 3, while Mumbai and Hyderabad have 2 each. Delhi and Jaipur have the fewest, with 1 each. The 2 centres with no city value are counted separately and are not included in any city.\",\"trend\":\"\",\"follow_ups\":[\"How many fulfilment centres does each city have compared with its sales revenue?\",\"Which fulfilment centres are recorded without a city, and can their location be identified?\",\"How has the number of fulfilment centres changed over time in each city?\"]}",
+    "text": "{\"headline\":\"There are 24 fulfilment centres across the cities listed... \",\"key_findings\":[],\"breakdown\":\"\",\"trend\":\"\",\"follow_ups\":[]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 3102,
-      "output_tokens": 522
+      "output_tokens": 58
     }
   }
 }

@@ -50,14 +50,14 @@
     "tier": "small"
   },
   "response": {
-    "model": "hand-written",
+    "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\": \"L3\", \"reason\": \"Asks why a measure changed, which needs investigation.\", \"clarification\": \"\", \"injection\": false}",
+    "text": "{\"route\":\"L3\",\"reason\":\"Asks why shipment volumes dropped in March, which requires multi-step investigation of drivers.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
-      "input_tokens": 700,
-      "output_tokens": 40
+      "input_tokens": 905,
+      "output_tokens": 57
     }
   }
 }
