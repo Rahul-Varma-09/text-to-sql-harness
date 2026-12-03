@@ -95,7 +95,7 @@ describe("feedback on an answer", () => {
     await user.type(await screen.findByRole("textbox", { name: "Ask a question" }), "revenue by city");
     await user.click(screen.getByRole("button", { name: "Send" }));
     await user.click(await screen.findByRole("button", { name: "Stop" }));
-    await screen.findByText("Stopped.");
+    await screen.findByText("Stopped before the answer was written");
     expect(screen.queryByRole("group", { name: "Feedback on this answer" })).not.toBeInTheDocument();
   });
 

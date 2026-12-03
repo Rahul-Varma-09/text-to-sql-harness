@@ -9,6 +9,7 @@ import { QueryBlock, type QueryData } from "./QueryBlock";
 import { TableBlock, type TableData } from "./TableBlock";
 import { chartJsRenderer } from "./charts/chartjs";
 import { ChartRendererRegistry } from "./charts/registry";
+import { NoRows } from "../states";
 import { fieldsFor } from "./format";
 import { BlockRegistry, type AnswerBlock, type Blocks } from "./registry";
 
@@ -23,7 +24,8 @@ export function defaultBlocks(): Blocks {
       .register<NarrativeData>("narrative", NarrativeBlock)
       .register<ChartData>("chart", ChartBlock)
       .register<TableData>("table", TableBlock)
-      .register<QueryData>("query", QueryBlock),
+      .register<QueryData>("query", QueryBlock)
+      .register<Record<string, never>>("no_rows", NoRows),
     charts: new ChartRendererRegistry().register(chartJsRenderer),
   };
 }
@@ -40,8 +42,10 @@ export function blocksFor(turn: Turn): AnswerBlock[] {
     const fields = fieldsFor(result.columns, result.fields ?? [], result.chart.y);
     const drawn = DRAWN.has(result.chart.type) && result.rows.length > 0;
     if (drawn) add<ChartData>("chart", { spec: result.chart, fields, rows: result.rows });
-    // A single KPI row says it all; a plotted chart keeps its table one click away.
-    if (result.chart.type !== "kpi" || result.rows.length !== 1) {
+    // No rows: say so, instead of an empty table. A single KPI row says it all; a plotted
+    // chart keeps its table one click away.
+    if (!result.rows.length) add("no_rows", {});
+    else if (result.chart.type !== "kpi" || result.rows.length !== 1) {
       add<TableData>("table", { fields, rows: result.rows, truncated: result.truncated, collapsed: drawn });
     }
   }

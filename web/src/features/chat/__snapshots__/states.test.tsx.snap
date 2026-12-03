@@ -1,0 +1,241 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`state snapshots > abstain, cannot_answer: what happened and what to do next 1`] = `
+"p: the question
+summary: Finished in 0.4 s · 1 step
+li: Reading the question
+status: The data can't answer this yet
+p: The data can't answer this yet
+p: No metric for support tickets in the semantic layer.
+p: See what you can ask about in the , or ask a data steward to add what's missing.
+a: semantic catalog
+group: Feedback on this answer
+button: Good answer
+button: Bad answer"
+`;
+
+exports[`state snapshots > abstain, clarify: what happened and what to do next 1`] = `
+"p: the question
+summary: Finished in 0.4 s · 1 step
+li: Reading the question
+status: I need a little more detail
+p: I need a little more detail
+p: Which measure do you mean: orders or revenue?
+p: Reply below with the detail and I'll answer.
+group: Feedback on this answer
+button: Good answer
+button: Bad answer"
+`;
+
+exports[`state snapshots > abstain, not_available: what happened and what to do next 1`] = `
+"p: the question
+summary: Finished in 0.4 s · 1 step
+li: Reading the question
+status: Not available yet
+p: Not available yet
+p: This needs individual records; that kind of question is answered from a later release.
+p: Questions about totals, counts and trends, broken down or filtered, work now.
+group: Feedback on this answer
+button: Good answer
+button: Bad answer"
+`;
+
+exports[`state snapshots > abstain, out_of_scope: what happened and what to do next 1`] = `
+"p: the question
+summary: Finished in 0.4 s · 1 step
+li: Reading the question
+status: That's outside what I can answer
+p: That's outside what I can answer
+p: I can only answer questions about your company's data.
+p: Ask about your business data, e.g. “Orders by status last month”.
+group: Feedback on this answer
+button: Good answer
+button: Bad answer"
+`;
+
+exports[`state snapshots > abstain, refused: what happened and what to do next 1`] = `
+"p: the question
+summary: Finished in 0.4 s · 1 step
+li: Reading the question
+status: I can't help with that
+p: I can't help with that
+p: That request tries to get around access rules.
+group: Feedback on this answer
+button: Good answer
+button: Bad answer"
+`;
+
+exports[`state snapshots > empty: a first question invited 1`] = `"p: Ask your first question"`;
+
+exports[`state snapshots > error, a dropped connection: in the user's terms, with the one useful action 1`] = `
+"p: the question
+summary: 1 step
+li: Reading the question
+alert: The answer couldn't be completed
+p: The answer couldn't be completed
+p: The connection closed before the answer was complete.
+button: Retry"
+`;
+
+exports[`state snapshots > error, access_denied: in the user's terms, with the one useful action 1`] = `
+"p: the question
+summary: Finished in 0.4 s · 2 steps
+li: Reading the question
+li: Working
+alert: You don't have access to this data
+p: You don't have access to this data
+p: You don't have access to the data this question needs.
+p: Ask an administrator for access if you need it.
+group: Feedback on this answer
+button: Good answer
+button: Bad answer"
+`;
+
+exports[`state snapshots > error, conflict: in the user's terms, with the one useful action 1`] = `
+"p: the question
+summary: Finished in 0.4 s · 2 steps
+li: Reading the question
+li: Working
+alert: This conversation changed elsewhere
+p: This conversation changed elsewhere
+p: This conversation changed elsewhere (another tab?). Reload it and ask again.
+button: Reload conversation
+group: Feedback on this answer
+button: Good answer
+button: Bad answer"
+`;
+
+exports[`state snapshots > error, refused:too_costly: in the user's terms, with the one useful action 1`] = `
+"p: the question
+summary: Finished in 0.4 s · 2 steps
+li: Reading the question
+li: Working
+alert: The query wasn't run
+p: The query wasn't run
+p: This query would read more data than allowed.
+p: It didn't pass the safety checks. Try rephrasing, or a narrower question.
+button: Retry
+group: Feedback on this answer
+button: Good answer
+button: Bad answer"
+`;
+
+exports[`state snapshots > error, too_slow: in the user's terms, with the one useful action 1`] = `
+"p: the question
+summary: Finished in 0.4 s · 2 steps
+li: Reading the question
+li: Working
+alert: The query took too long
+p: The query took too long
+p: The query took too long. Try a shorter period or fewer groups.
+button: Retry
+group: Feedback on this answer
+button: Good answer
+button: Bad answer"
+`;
+
+exports[`state snapshots > error, unavailable: in the user's terms, with the one useful action 1`] = `
+"p: the question
+summary: Finished in 0.4 s · 2 steps
+li: Reading the question
+li: Working
+alert: The data source isn't reachable
+p: The data source isn't reachable
+p: The data source isn't reachable right now. Try again shortly.
+button: Retry
+group: Feedback on this answer
+button: Good answer
+button: Bad answer"
+`;
+
+exports[`state snapshots > loading: the steps so far, live 1`] = `
+"p: the question
+li: Reading the question
+li: Working out the query"
+`;
+
+exports[`state snapshots > no rows: said plainly, no empty table or chart 1`] = `
+"p: the question
+summary: Answered in 1.2 s · 3 steps
+li: Reading the question
+li: Working out the query
+li: Writing the answer
+p: Pune leads revenue.
+h3: Key findings
+li: Pune leads with ₹6,00,000.
+li: Mumbai follows.
+h3: How this was calculated
+li: Revenue (orders.revenue): sum of total_amount.
+status: No rows matched
+p: No rows matched
+p: Nothing in the data fits this question. Check the period and the filters.
+summary: Show query
+tablist: Query views
+tab: SQL
+tab: Semantic query
+tabpanel: SQL
+button: Copy the SQL
+group: Feedback on this answer
+button: Good answer
+button: Bad answer"
+`;
+
+exports[`state snapshots > partial, a template answer: marked as a plain summary 1`] = `
+"p: the question
+summary: Answered in 1.2 s · 3 steps
+li: Reading the question
+li: Working out the query
+li: Writing the answer
+p: A plain summary of the numbers: the written answer couldn't be produced this time.
+p: Pune leads revenue.
+h3: Key findings
+li: Pune leads with ₹6,00,000.
+li: Mumbai follows.
+h3: How this was calculated
+li: Revenue (orders.revenue): sum of total_amount.
+figcaption: Revenue by Customer city
+img: Bar chart of Revenue by Customer city: 2 points.
+summary: Data2 rows
+button: Customer city
+button: Revenue
+td: Pune
+td: ₹6,00,000.00
+td: Mumbai
+td: ₹3,00,000.00
+summary: Show query
+tablist: Query views
+tab: SQL
+tab: Semantic query
+tabpanel: SQL
+button: Copy the SQL
+group: Feedback on this answer
+button: Good answer
+button: Bad answer"
+`;
+
+exports[`state snapshots > partial, stopped after the rows arrived: says what's missing 1`] = `
+"p: the question
+summary: 3 steps
+li: Reading the question
+li: Working out the query
+li: Writing the answer
+status: Stopped before the answer was written
+p: Stopped before the answer was written
+p: You stopped it; the rows below arrived first. Retry to get the full answer.
+figcaption: Revenue by Customer city
+img: Bar chart of Revenue by Customer city: 2 points.
+summary: Data2 rows
+button: Customer city
+button: Revenue
+td: Pune
+td: ₹6,00,000.00
+td: Mumbai
+td: ₹3,00,000.00
+summary: Show query
+tablist: Query views
+tab: SQL
+tab: Semantic query
+tabpanel: SQL
+button: Copy the SQL
+button: Retry"
+`;

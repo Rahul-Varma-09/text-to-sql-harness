@@ -79,12 +79,12 @@ describe("chat", () => {
     await within(log()).findByText("Working out the query");
     expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Stop" }));
-    expect(await within(log()).findByText("Stopped.")).toBeInTheDocument();
+    expect(await within(log()).findByText("Stopped before the answer was written")).toBeInTheDocument();
     await waitFor(() => expect(backend.aborted).toBe(1));
     await user.click(within(log()).getByRole("button", { name: "Retry" }));
     await within(log()).findByText("Pune leads revenue.");
     expect(within(log()).getAllByText("revenue by city")).toHaveLength(1); // the same turn
-    expect(within(log()).queryByText("Stopped.")).not.toBeInTheDocument();
+    expect(within(log()).queryByText("Stopped before the answer was written")).not.toBeInTheDocument();
     expect(backend.requests[1]).toEqual({ question: "revenue by city", session_id: "s-1" });
   });
 

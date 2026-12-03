@@ -28,10 +28,11 @@ import { Alert, Badge, Button, EmptyState, Loading, PageHeader, formatCount } fr
 import { AnswerBlocks, BlocksProvider, blocksFor, defaultBlocks } from "./blocks";
 import { Feedback } from "./Feedback";
 import { HISTORY_KEY, History, SESSION_PARAM, ago } from "./History";
+import { AbstainState, ErrorState, PartialNotice } from "./states";
 import type { Turn } from "./useChat";
 import { useChat } from "./useChat";
 
-const NO_ROWS_TONE = { clarify: "accent", out_of_scope: "accent", refused: "danger", not_available: "accent", cannot_answer: "accent" } as const;
+const stepCount = (n: number) => `${n} ${n === 1 ? "step" : "steps"}`;
 
 function seconds(ms: number, locale: string): string {
   return new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(ms / 1000);
@@ -69,8 +70,8 @@ function Steps({ turn }: { turn: Turn }) {
   }
   if (!turn.steps.length) return null;
   const summary = turn.done
-    ? `${turn.done.outcome === "answered" ? "Answered" : "Finished"} in ${seconds(turn.done.elapsed_ms, config.ui.defaultLocale)} s · ${turn.steps.length} steps`
-    : `${turn.steps.length} steps`;
+    ? `${turn.done.outcome === "answered" ? "Answered" : "Finished"} in ${seconds(turn.done.elapsed_ms, config.ui.defaultLocale)} s · ${stepCount(turn.steps.length)}`
+    : stepCount(turn.steps.length);
   return (
     <details className="text-xs text-subtle">
       <summary className="cursor-pointer select-none hover:text-muted">{summary}</summary>
@@ -149,15 +150,17 @@ function AssistantTurn({
   turn,
   sessionId,
   onRetry,
+  onReload,
   canRetry,
 }: {
   turn: Turn;
   sessionId: string | null;
   onRetry: () => void;
+  /** Reload the conversation (after it changed elsewhere). */
+  onReload: () => void;
   canRetry: boolean;
 }) {
   const blocks = useMemo(() => blocksFor(turn), [turn]);
-  const outcome = turn.done?.outcome;
   const followUp = turn.lane?.route === "L0" && turn.query?.via === "merged";
   return (
     <div className="space-y-3 rounded-lg border border-border bg-surface p-4 shadow-xs">
@@ -168,25 +171,16 @@ function AssistantTurn({
           Building on your previous question{turn.query?.changes.length ? `: ${turn.query.changes.join("; ")}` : ""}
         </p>
       )}
-      {outcome === "clarify" && turn.lane?.clarification && (
-        <p className="text-sm font-medium text-fg">{turn.lane.clarification}</p>
-      )}
-      {outcome && outcome !== "answered" && outcome !== "clarify" && outcome !== "failed" && turn.done?.message && (
-        <Alert tone={NO_ROWS_TONE[outcome]} role="status">
-          {turn.done.message}
-        </Alert>
-      )}
+      <AbstainState turn={turn} />
+      <PartialNotice turn={turn} />
       <AnswerBlocks blocks={blocks} />
       {turn.cache && (
         <p className="text-xs text-muted">
           <Badge>from cache, {age(turn.cache.age_s)}</Badge>
         </p>
       )}
-      {turn.phase === "failed" && (
-        <Alert>{turn.error?.message ?? turn.done?.message ?? "The answer couldn't be completed."}</Alert>
-      )}
-      {turn.phase === "stopped" && <p className="text-xs text-muted">Stopped.</p>}
-      {(turn.phase === "failed" || turn.phase === "stopped") && (
+      {turn.phase === "failed" && <ErrorState turn={turn} canAct={canRetry} onRetry={onRetry} onReload={onReload} />}
+      {turn.phase === "stopped" && (
         <Button size="sm" onClick={onRetry} disabled={!canRetry}>
           <RotateCcw aria-hidden className="size-3.5" /> Retry
         </Button>
@@ -356,7 +350,13 @@ export function ChatPage() {
                   {turn.restored ? (
                     <RestoredTurn turn={turn} sessionId={sessionId} onAskAgain={() => chat.ask(turn.question)} canAsk={!busy} />
                   ) : (
-                    <AssistantTurn turn={turn} sessionId={sessionId} onRetry={() => chat.retry(turn.id)} canRetry={!busy} />
+                    <AssistantTurn
+                      turn={turn}
+                      sessionId={sessionId}
+                      onRetry={() => chat.retry(turn.id)}
+                      onReload={() => sessionId && chat.open(sessionId)}
+                      canRetry={!busy}
+                    />
                   )}
                 </div>
               ))}
