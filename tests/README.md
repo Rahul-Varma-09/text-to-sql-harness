@@ -40,6 +40,23 @@ T0–T2 never touch the network, a database, a container or a live LLM. T3 needs
 `WORKERS=n` runs pytest-xdist with n workers. The default is serial: at today's size the
 suite is faster without workers, because each one re-imports the dependencies.
 
+## Browser smoke journeys (P4.7, T4)
+
+`tests/phase/p4/test_smoke_journeys.py` is the Phase 4 exit gate: Playwright drives the real
+built web app against the real API on the test stack's Cube and ClickHouse, with the model
+replayed. Journeys: sign in, ask and watch it stream, the chart, rows and SQL; a follow-up;
+feedback kept across a reload; a declined question; the narrow-screen menu; signing out.
+
+- `make e2e` (or `make test-phase P=4`) runs them; it needs `make infra-up`. They use
+  Playwright's own Chromium when installed (`uv run playwright install chromium`, as CI
+  does), else the installed Google Chrome.
+- `testkit/e2e.py` builds the web app into a temporary folder (never `web/dist`) and serves
+  it with the API on one event loop in a thread. Every input to a prompt is pinned so the
+  recordings stay valid: metadata, search indexes, conversations and caches in memory
+  (seeded from the stack, indexes built before the first question), and a fixed "today".
+- New or changed journey questions need recordings: `make record` records them with the
+  other phase tests (live model, costs money).
+
 ## Affected tests
 
 `scripts/affected_tests.py` compares the working tree (plus untracked files) with `BASE`

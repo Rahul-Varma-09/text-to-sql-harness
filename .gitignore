@@ -26,6 +26,7 @@ web/dist/
 web/coverage/
 web/playwright-report/
 web/test-results/
+test-results/
 
 # OS / editors
 .DS_Store

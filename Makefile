@@ -18,7 +18,7 @@ LLM_API_KEY_DOTENV = $(shell test -f .env && $(RUN) python -c "from harness.conf
 $(LIVE_LLM_TARGETS): export LLM_API_KEY = $(or $(LLM_API_KEY_SHELL),$(LLM_API_KEY_DOTENV))
 
 .DEFAULT_GOAL := help
-.PHONY: help install hooks lock lint format typecheck boundaries hardcoded static static-checks test test-fast test-all test-phase test-phases test-eval test-int infra-up infra-seed infra-down record dev-api worker beat runtime-config db-status db-migrate db-rollback web-install web-check web-build web-dev web-fixture clean skills eval eval-oracle eval-smoke eval-record eval-replay
+.PHONY: help e2e install hooks lock lint format typecheck boundaries hardcoded static static-checks test test-fast test-all test-phase test-phases test-eval test-int infra-up infra-seed infra-down record dev-api worker beat runtime-config db-status db-migrate db-rollback web-install web-check web-build web-dev web-fixture clean skills eval eval-oracle eval-smoke eval-record eval-replay
 
 help: ## List targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -75,6 +75,9 @@ test-all: static web-check ## T0-T2 on everything, backend and web
 test-phase: ## T4 phase exit tests for one phase: make test-phase P=3 (needs make infra-up)
 	@test -n "$(P)" || { echo "usage: make test-phase P=<phase number>"; exit 2; }
 	ENV_FILE=.env.integration $(RUN) pytest -m phase --phase $(P) || [ $$? -eq 5 ]
+
+e2e: ## T4 browser smoke journeys (P4.7): Playwright on the built app, model replayed (needs make infra-up)
+	ENV_FILE=.env.integration $(RUN) pytest -m phase --phase 4
 
 test-phases: ## T4 exit tests for every phase (nightly; needs make infra-up)
 	ENV_FILE=.env.integration $(RUN) pytest -m phase || [ $$? -eq 5 ]

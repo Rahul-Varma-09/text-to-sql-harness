@@ -154,6 +154,8 @@ dev = [
     "t2s-adapter-store-postgres",
     "t2s-adapter-vector-qdrant",
     "types-pyyaml>=6.0.12.20261122",
+    "playwright==1.65.2",
+    "pytest-playwright==0.10.0",
 ]
 
 [tool.pydantic-mypy]
