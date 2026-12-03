@@ -4,9 +4,11 @@ import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import cached_property
 from pathlib import Path
 
 from app.caches import build_cache
+from app.capabilities import build_capabilities
 from app.compilers import build_compiler
 from app.llm import build_llm
 from app.sources import source_adapter_factory
@@ -25,6 +27,7 @@ from harness.core import (
     UserStore,
     VectorStore,
 )
+from harness.governance import CapabilityRegistry
 from harness.jobs import CeleryJobs, InlineJobs, JobQueue, create_producer
 from harness.knowledge import (
     Calibrator,
@@ -198,6 +201,11 @@ class Container:
             await self.compiler.warm(roles)
         except Exception:
             log.exception("warming the query compiler failed")
+
+    @cached_property
+    def capabilities(self) -> CapabilityRegistry:
+        """Every agent-facing tool (P6.1), frozen; the gateway (P6.2) serves it."""
+        return build_capabilities(self)
 
     @property
     def ask(self) -> AskPipeline:

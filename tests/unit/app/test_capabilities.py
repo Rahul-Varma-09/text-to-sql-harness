@@ -1,0 +1,140 @@
+"""P6.1 the built-in tools over the real container (scripted model, fake compiler): each
+handler called through the registry with a contract input returns a contract output, and
+acts as the caller (their conversations only)."""
+
+import asyncio
+from typing import Any
+
+import pytest
+
+from app.container import build_container
+from harness.config import Settings
+from harness.core import AccessDeniedError, InMemoryCatalogStore, InMemoryStores, NotFoundError
+from harness.governance import ObjectOutput, ToolContext
+from harness.observability import Telemetry
+from testkit.asklab import ASHA, RAVI, Lab
+from testkit.catalogs import ingested_catalog
+from testkit.seed import fake_tables
+
+
+async def call(lab: Lab, name: str, args: dict[str, Any], *, principal: Any = ASHA) -> Any:
+    """As the gateway will: validate the input, run the handler, check the output."""
+    tool = lab.container.capabilities.get(name)
+    output = await tool.handler(
+        tool.spec.input_model.model_validate(args), ToolContext(principal=principal, call_id="c1")
+    )
+    assert isinstance(output, tool.spec.output_model)
+    return output
+
+
+@pytest.fixture
+def lab(settings: Settings, telemetry: Telemetry) -> Lab:
+    return Lab(settings, telemetry)
+
+
+def test_the_container_serves_a_frozen_registry_of_the_builtin_tools(lab: Lab) -> None:
+    registry = lab.container.capabilities
+    assert registry.frozen
+    assert registry is lab.container.capabilities  # built once per container
+    assert len(registry.names()) == 5
+
+
+async def test_ask_answers_with_rows_sql_and_the_query(lab: Lab) -> None:
+    out = await call(lab, "query.ask", {"question": "shipments by channel"})
+    assert (out.outcome, out.turn) == ("answered", 1)
+    assert out.headline == "The app channel carries the most shipments."
+    assert [c.name for c in out.columns] == ["shipments.channel", "shipments.shipment_count"]
+    assert out.rows == (("app", 120), ("web", 45))
+    assert out.sql
+    assert out.query is not None
+    assert out.query.dimensions == ("shipments.channel",)
+    assert out.sections
+
+
+async def test_ask_follows_up_in_the_same_conversation(lab: Lab) -> None:
+    first = await call(lab, "query.ask", {"question": "shipments by channel"})
+    then = await call(
+        lab, "query.ask", {"question": "now by vehicle type", "session_id": first.session_id}
+    )
+    assert (then.session_id, then.turn) == (first.session_id, 2)
+    assert then.query is not None
+    assert then.query.dimensions == ("vehicles.vehicle_type",)
+
+
+@pytest.mark.parametrize(
+    ("question", "outcome", "message"),
+    [
+        ("how are we doing", "clarify", "Which measure do you mean?"),
+        ("write me a poem", "out_of_scope", "company's data"),
+        ("why did shipments drop", "not_available", "several steps"),
+        ("average employee attendance", "cannot_answer", "Attendance isn't modelled."),
+    ],
+)
+async def test_ask_says_why_when_it_doesnt_answer(
+    lab: Lab, question: str, outcome: str, message: str
+) -> None:
+    out = await call(lab, "query.ask", {"question": question})
+    assert out.outcome == outcome
+    assert message in out.message
+    assert out.rows == ()
+
+
+async def test_a_conversation_is_read_by_its_owner_only(lab: Lab) -> None:
+    first = await call(lab, "query.ask", {"question": "shipments by channel"})
+    out = await call(lab, "query.conversation", {"session_id": first.session_id})
+    (turn,) = out.turns
+    assert (turn.number, turn.question, turn.status, turn.rows) == (
+        1,
+        "shipments by channel",
+        "answered",
+        2,
+    )
+    with pytest.raises(AccessDeniedError):
+        await call(lab, "query.conversation", {"session_id": first.session_id}, principal=RAVI)
+
+
+async def test_semantic_search_and_describe(lab: Lab) -> None:
+    await lab.container.cards.refresh()
+    hits = (await call(lab, "semantic.search", {"text": "revenue", "kind": "metric"})).hits
+    assert hits
+    assert all(h.kind == "metric" for h in hits)
+    assert "orders.revenue" in {h.ref for h in hits}
+    member = await call(lab, "semantic.describe", {"ref": "orders.revenue"})
+    assert (member.kind, member.entity, member.aggregation, member.format) == (
+        "metric",
+        "orders",
+        "sum",
+        "currency",
+    )
+    dimension = await call(lab, "semantic.describe", {"ref": "vehicles.city"})
+    assert (dimension.kind, dimension.type, dimension.aggregation) == ("dimension", "string", None)
+    with pytest.raises(NotFoundError):
+        await call(lab, "semantic.describe", {"ref": "orders.nothing"})
+
+
+# the seed's vehicle table ingested, once, outside the per-test timeout
+VEHICLES = asyncio.run(ingested_catalog(fake_tables(["silver.sz_vehicle"])))
+
+
+class _Stores(InMemoryStores):
+    def __init__(self, catalog: InMemoryCatalogStore) -> None:
+        super().__init__()
+        self._catalog = catalog
+
+
+async def test_catalog_describe_object(settings: Settings, telemetry: Telemetry) -> None:
+    container = build_container(settings, telemetry=telemetry, stores=_Stores(VEHICLES))
+    tool = container.capabilities.get("catalog.describe_object")
+    args = tool.spec.input_model.model_validate(
+        {"source_id": "dw_ch", "object": "silver.sz_vehicle"}
+    )
+    out = await tool.handler(args, ToolContext(principal=ASHA, call_id="c1"))
+    assert isinstance(out, ObjectOutput)
+    assert out.object == "silver.sz_vehicle"
+    by_name = {c.name: c for c in out.columns}
+    assert "city" in by_name
+    assert by_name["city"].distinct
+    assert by_name["city"].top_values  # data: the gateway masks it (P6.2)
+    missing = tool.spec.input_model.model_validate({"source_id": "dw_ch", "object": "silver.nope"})
+    with pytest.raises(NotFoundError):
+        await tool.handler(missing, ToolContext(principal=ASHA, call_id="c2"))
