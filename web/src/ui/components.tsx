@@ -622,7 +622,8 @@ export function Tabs<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="tablist" aria-label={label} className="flex gap-4 border-b border-border">
+    // labels never wrap; on a narrow screen the bar scrolls sideways instead
+    <div role="tablist" aria-label={label} className="flex gap-4 overflow-x-auto border-b border-border">
       {tabs.map((t) => (
         <button
           key={t.value}
@@ -631,7 +632,7 @@ export function Tabs<T extends string>({
           aria-selected={value === t.value}
           onClick={() => onChange(t.value)}
           className={cx(
-            "-mb-px inline-flex items-center gap-1.5 border-b-2 px-0.5 pb-2 text-sm font-medium",
+            "-mb-px inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-0.5 pb-2 text-sm font-medium",
             value === t.value ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg",
           )}
         >
