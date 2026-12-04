@@ -16,6 +16,7 @@ import type { ComponentType } from "react";
 import { useAuth, type Role } from "../auth";
 import { useConfig, type Feature, type RuntimeConfig } from "../config";
 import { UsersAdminPage } from "../features/admin/UsersAdminPage";
+import { ApprovalsPage } from "../features/approvals/ApprovalsPage";
 import { CatalogPage } from "../features/catalog/CatalogPage";
 import { ChatPage } from "../features/chat/ChatPage";
 import { ReviewPage } from "../features/review/ReviewPage";
@@ -95,7 +96,14 @@ export const FEATURE_MODULES: readonly FeatureModule[] = [
     group: "Governance",
     icon: ClipboardCheck,
   },
-  planned("approvals", "Approvals", ["approver", "admin"], "P6", "Governance", ShieldCheck),
+  {
+    key: "approvals",
+    label: "Approvals",
+    roles: ["approver", "admin"],
+    Page: ApprovalsPage,
+    group: "Governance",
+    icon: ShieldCheck,
+  },
   planned("evals", "Evals", ["analyst", "admin"], "P10", "Governance", FlaskConical),
   { key: "admin", label: "Admin", roles: ["admin"], Page: UsersAdminPage, group: "Administration", icon: Users },
 ];

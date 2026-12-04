@@ -12,7 +12,18 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.container import Container, build_container
 from app.errors import install_error_handlers
-from app.routers import ask, auth, config, health, review, semantic, sessions, sources
+from app.routers import (
+    admin,
+    approvals,
+    ask,
+    auth,
+    config,
+    health,
+    review,
+    semantic,
+    sessions,
+    sources,
+)
 from harness.config import Settings, get_settings
 from harness.knowledge import release
 
@@ -29,6 +40,8 @@ ROUTERS: Mapping[str, APIRouter] = {
     "semantic": semantic.router,
     "ask": ask.router,
     "sessions": sessions.router,
+    "approvals": approvals.router,
+    "admin": admin.router,
 }
 """Route key (a RouteSettings field) -> router. Feature routers register here as they land."""
 

@@ -328,6 +328,11 @@ class ToolGateway:
         return self._registry
 
     @property
+    def policy(self) -> ToolPolicy:
+        """The policy deciding calls (a ``FilePolicy`` in the app; shown on the admin page)."""
+        return self._policy
+
+    @property
     def policy_version(self) -> str:
         """The policy deciding calls (recorded with every decision)."""
         return str(getattr(self._policy, "version", "unknown"))

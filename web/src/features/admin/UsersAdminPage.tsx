@@ -5,6 +5,8 @@ import { useMemo, useState, type FormEvent } from "react";
 import { useApi } from "../../api";
 import { ROLES, useAuth, type Role, type UserView } from "../../auth";
 import { useConfig } from "../../config";
+import { AuditPanel, PolicyPanel, TokensPanel } from "./GovernancePanels";
+import { TaskMonitor } from "./TaskMonitor";
 import { Alert, Badge, Button, Card, controlClass, EmptyState, errorText, Field, formatCount, formatTime, Loading, LoadingRows, PageHeader, ScrollRegion, SearchInput, Segmented, Select, StatTile, table, Tabs, Toolbar, type Tone } from "../../ui";
 
 interface RoleMappings {
@@ -18,7 +20,7 @@ const ALL = "";
 
 type AccountState = "active" | "locked" | "inactive";
 type StateFilter = "all" | AccountState;
-type AdminTab = "users" | "roles";
+type AdminTab = "users" | "roles" | "tokens" | "policy" | "audit" | "tasks";
 
 const STATE_LABEL: Record<AccountState, string> = { active: "Active", locked: "Locked", inactive: "Inactive" };
 const STATE_TONE: Record<AccountState, Tone> = { active: "success", locked: "warning", inactive: "neutral" };
@@ -427,15 +429,30 @@ export function UsersAdminPage() {
   return (
     <section className="space-y-6">
       <PageHeader
-        title="Users and roles"
-        description="Who can sign in, what each app role may do, and which database role their queries run under."
+        title="Administration"
+        description="Who can sign in and as which database role; the tool policy, tool tokens and the kill switch; the audit trail; and the tasks agents run."
         actions={
-          <Button variant="primary" icon={UserPlus} onClick={() => setCreating(true)} disabled={creating}>
-            New user
-          </Button>
+          tab === "users" && (
+            <Button variant="primary" icon={UserPlus} onClick={() => setCreating(true)} disabled={creating}>
+              New user
+            </Button>
+          )
         }
       />
-      {users.isSuccess && (
+      <Tabs<AdminTab>
+        label="Administration"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { value: "users", label: "Users", count: data.length },
+          { value: "roles", label: "Database roles" },
+          { value: "tokens", label: "Tokens" },
+          { value: "policy", label: "Policy" },
+          { value: "audit", label: "Audit" },
+          { value: "tasks", label: "Tasks" },
+        ]}
+      />
+      {tab === "users" && users.isSuccess && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <StatTile label="Users" value={formatCount(data.length, ui.defaultLocale)} />
           <StatTile label="Active" value={formatCount(count("active"), ui.defaultLocale)} tone="success" />
@@ -447,18 +464,14 @@ export function UsersAdminPage() {
           />
         </div>
       )}
-      {creating && <CreateUserForm onClose={() => setCreating(false)} />}
-      <Tabs<AdminTab>
-        label="Administration"
-        value={tab}
-        onChange={setTab}
-        tabs={[
-          { value: "users", label: "Users", count: data.length },
-          { value: "roles", label: "Database roles" },
-        ]}
-      />
-      {users.isError && <Alert>{errorText(users.error)}</Alert>}
-      {tab === "users" ? <UsersPanel users={data} loading={users.isPending} me={auth.me?.user_id} /> : <RoleMappingsPanel />}
+      {tab === "users" && creating && <CreateUserForm onClose={() => setCreating(false)} />}
+      {tab === "users" && users.isError && <Alert>{errorText(users.error)}</Alert>}
+      {tab === "users" && <UsersPanel users={data} loading={users.isPending} me={auth.me?.user_id} />}
+      {tab === "roles" && <RoleMappingsPanel />}
+      {tab === "tokens" && <TokensPanel />}
+      {tab === "policy" && <PolicyPanel />}
+      {tab === "audit" && <AuditPanel />}
+      {tab === "tasks" && <TaskMonitor />}
     </section>
   );
 }
