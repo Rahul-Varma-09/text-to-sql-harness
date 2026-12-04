@@ -1,0 +1,523 @@
+"""The tool gateway (P6.2): the only way an agent, or anything outside the harness, calls a
+tool. Deny by default: a call runs only when every check passes, in this order.
+
+1. **Token**: the verifier knows it, it isn't revoked, it hasn't expired.
+2. **Allow-list**: the tool is in the registry, and in the token's scopes.
+3. **Delegation**: the chain is no deeper than GOV_DELEGATION_MAX_DEPTH, starts with the
+   user an agent acts for, and each link only narrows the one before (scopes and roles).
+4. **Role policy**: the caller's effective roles (theirs, narrowed by every delegator's)
+   include one the tool allows, and the policy (P6.3) agrees.
+5. **Arguments**: they match the tool's input contract.
+6. **Budget**: the token has the units the tool costs left (charged before the call, so a
+   failing call still counts: retries can't run up an unlimited bill).
+7. **Approval**: a tool that needs approval isn't run; the call is held for a person (P6.5).
+
+The handler then runs as the caller; its output must match the output contract, and
+sensitive fields are masked unless the policy clears the caller for them. Every call,
+whatever happens, is one audit entry (arguments as a digest, never their values) and one
+span.
+"""
+
+import hashlib
+import itertools
+import json
+import logging
+import time
+from collections.abc import Mapping
+from enum import StrEnum
+from typing import Any, Final, Protocol, runtime_checkable
+from uuid import uuid4
+
+from pydantic import AwareDatetime, JsonValue, ValidationError
+
+from harness.core import (
+    AuditEntry,
+    AuditLog,
+    CacheStore,
+    Clock,
+    CoreModel,
+    HarnessError,
+    Principal,
+    PrincipalKind,
+    Role,
+)
+from harness.governance.registry import CapabilityRegistry, ToolContext, ToolSpec, UnknownToolError
+from harness.governance.tokens import (
+    CapabilityToken,
+    TokenError,
+    TokenVerifier,
+    covers,
+    remaining_s,
+    within,
+)
+from harness.observability import Tracer
+
+log = logging.getLogger(__name__)
+
+AUDIT_ACTION: Final = "governance.tool"
+BUDGET_KEY: Final = "gov:budget:"
+MASKED: Final = "***"
+
+
+class Decision(StrEnum):
+    ALLOWED = "allowed"
+    DENIED = "denied"
+    HELD = "held"
+    """Waiting for a person's approval; nothing ran."""
+    FAILED = "failed"
+    """Allowed, but the tool failed or broke its output contract."""
+
+
+class Reason(StrEnum):
+    OK = "ok"
+    TOKEN_INVALID = "token_invalid"  # noqa: S105 - a reason code, not a secret
+    TOKEN_REVOKED = "token_revoked"  # noqa: S105 - a reason code, not a secret
+    TOKEN_EXPIRED = "token_expired"  # noqa: S105 - a reason code, not a secret
+    UNKNOWN_TOOL = "unknown_tool"
+    NOT_IN_SCOPE = "not_in_scope"
+    DELEGATION_TOO_DEEP = "delegation_too_deep"
+    BAD_DELEGATION = "bad_delegation"
+    OVER_SCOPED_DELEGATION = "over_scoped_delegation"
+    ROLE_DENIED = "role_denied"
+    POLICY_DENIED = "policy_denied"
+    INVALID_ARGUMENTS = "invalid_arguments"
+    BUDGET_EXHAUSTED = "budget_exhausted"
+    APPROVAL_REQUIRED = "approval_required"
+    TOOL_FAILED = "tool_failed"
+    BAD_OUTPUT = "bad_output"
+
+
+class GatewayResult(CoreModel):
+    call_id: str
+    tool: str
+    decision: Decision
+    reason: Reason
+    message: str = ""
+    """Why, in words, when the call didn't run or failed."""
+    output: dict[str, JsonValue] | None = None
+    """The tool's output, sensitive fields masked as the policy decided."""
+    masked: tuple[str, ...] = ()
+    """The output paths that were masked."""
+    approval_id: str | None = None
+    units: int = 0
+    """Charged for this call."""
+    remaining_units: int | None = None
+    errors: tuple[str, ...] = ()
+    """For invalid arguments: what was wrong, field by field."""
+
+
+# ------------------------------------------------------------------ policy (P6.3 plugs in)
+
+
+class PolicyDecision(CoreModel):
+    allowed: bool
+    reason: str = ""
+    version: str
+    """Which policy decided: recorded in the audit entry."""
+
+
+@runtime_checkable
+class ToolPolicy(Protocol):
+    def decide(
+        self,
+        principal: Principal,
+        roles: frozenset[Role],
+        spec: ToolSpec,
+        arguments: Mapping[str, Any],
+    ) -> PolicyDecision:
+        """Whether this call may go ahead. Runs after the spec's own role check; it can only
+        narrow what the spec allows."""
+        ...
+
+    def clears(
+        self, principal: Principal, roles: frozenset[Role], spec: ToolSpec, path: str
+    ) -> bool:
+        """Whether the caller may see the sensitive output field ``path`` unmasked."""
+        ...
+
+
+class SpecPolicy:
+    """The policy until the policy file (P6.3): the spec decides; people see sensitive
+    fields their roles reach, agents and delegated calls never do (their output goes to a
+    model)."""
+
+    version = "spec"
+
+    def decide(
+        self,
+        principal: Principal,
+        roles: frozenset[Role],
+        spec: ToolSpec,
+        arguments: Mapping[str, Any],
+    ) -> PolicyDecision:
+        return PolicyDecision(allowed=True, version=self.version)
+
+    def clears(
+        self, principal: Principal, roles: frozenset[Role], spec: ToolSpec, path: str
+    ) -> bool:
+        return principal.kind is PrincipalKind.USER
+
+
+# ------------------------------------------------------------------ approvals (P6.5 plugs in)
+
+
+class ApprovalRequest(CoreModel):
+    approval_id: str
+    call_id: str
+    tool: str
+    version: str
+    principal: Principal
+    token_id: str
+    arguments: dict[str, JsonValue]
+    """Validated against the input contract: what will run if approved."""
+    requested_at: AwareDatetime
+
+
+@runtime_checkable
+class ApprovalQueue(Protocol):
+    async def request(self, request: ApprovalRequest) -> None:
+        """Put a held call in front of the people who may approve it."""
+        ...
+
+
+class InMemoryApprovals:
+    """Held calls in this process: the fake, and the default until P6.5."""
+
+    def __init__(self) -> None:
+        self.requests: list[ApprovalRequest] = []
+
+    async def request(self, request: ApprovalRequest) -> None:
+        self.requests.append(request)
+
+
+# ------------------------------------------------------------------ budgets
+
+
+class BudgetLedger:
+    """Units spent per token, in the cache store, so every API process sees the same total
+    (Redis with MEMORY_CACHE_URL). An entry lives as long as its token."""
+
+    def __init__(self, cache: CacheStore, clock: Clock) -> None:
+        self._cache = cache
+        self._clock = clock
+
+    async def spend(self, claims: CapabilityToken, units: int) -> int | None:
+        """Charge ``units``; the units left, or None (nothing charged) if they don't fit."""
+        key = f"{BUDGET_KEY}{claims.token_id}"
+        ttl = remaining_s(claims, self._clock.now())
+        total = await self._cache.incr(key, units, ttl)
+        if total > claims.budget_units:
+            await self._cache.incr(key, -units, ttl)  # give it back: the call won't run
+            return None
+        return claims.budget_units - total
+
+    async def spent(self, claims: CapabilityToken) -> int:
+        value = await self._cache.get(f"{BUDGET_KEY}{claims.token_id}")
+        return int(value) if value else 0
+
+
+# ------------------------------------------------------------------ masking
+
+
+def mask(output: dict[str, JsonValue], path: str) -> bool:
+    """Blank the values at ``path`` (``a.b``, ``a[].b``) in place: strings become ``***``,
+    lists become empty. True when anything was masked."""
+    head, _, rest = path.partition(".")
+    many = head.endswith("[]")
+    name = head.removesuffix("[]")
+    if name not in output:
+        return False
+    value = output[name]
+    if many:
+        if not isinstance(value, list):
+            return False
+        hit = False
+        for item in value:
+            if isinstance(item, dict):
+                hit = mask(item, rest) or hit
+        return hit
+    if rest:
+        return isinstance(value, dict) and mask(value, rest)
+    if value in (None, [], ""):
+        return False
+    output[name] = [] if isinstance(value, list) else MASKED
+    return True
+
+
+def _digest(arguments: Mapping[str, Any]) -> str:
+    canonical = json.dumps(arguments, sort_keys=True, default=str).encode()
+    return hashlib.sha256(canonical).hexdigest()
+
+
+def _actor(principal: Principal) -> str:
+    return f"{principal.kind.value}:{principal.subject_id}"
+
+
+# ------------------------------------------------------------------ the gateway
+
+
+class _Refused(Exception):  # noqa: N818 - control flow inside call(), never escapes it
+    def __init__(self, reason: Reason, message: str, errors: tuple[str, ...] = ()) -> None:
+        super().__init__(message)
+        self.reason, self.message, self.errors = reason, message, errors
+
+
+class ToolGateway:
+    def __init__(
+        self,
+        registry: CapabilityRegistry,
+        tokens: TokenVerifier,
+        ledger: BudgetLedger,
+        approvals: ApprovalQueue,
+        audit: AuditLog,
+        clock: Clock,
+        *,
+        delegation_max_depth: int,
+        policy: ToolPolicy | None = None,
+        tracer: Tracer | None = None,
+    ) -> None:
+        self._registry = registry
+        self._tokens = tokens
+        self._ledger = ledger
+        self._approvals = approvals
+        self._audit = audit
+        self._clock = clock
+        self._max_depth = delegation_max_depth
+        self._policy = policy or SpecPolicy()
+        self._tracer = tracer or Tracer("governance")
+
+    @property
+    def registry(self) -> CapabilityRegistry:
+        return self._registry
+
+    async def call(self, token: str, tool: str, arguments: Mapping[str, Any]) -> GatewayResult:
+        call_id = f"call-{uuid4().hex}"
+        started = time.monotonic()
+        claims: CapabilityToken | None = None
+        audit: dict[str, JsonValue] = {"args_digest": _digest(arguments)}
+        with self._tracer.stage(
+            "call", attributes={"t2s.tool": tool, "t2s.call_id": call_id}
+        ) as span:
+            try:
+                claims = await self._token(token)
+                spec = self._allowed(claims, tool)
+                roles = self._delegation(claims)
+                policy = self._roles(claims, roles, spec, arguments)
+                audit["policy_version"] = policy.version
+                validated = self._arguments(spec, arguments)
+                remaining = await self._budget(claims, spec)
+                if spec.needs_approval:
+                    result = await self._hold(call_id, claims, spec, validated, remaining)
+                else:
+                    result = await self._run(call_id, claims, roles, spec, validated, remaining)
+            except _Refused as refused:
+                result = GatewayResult(
+                    call_id=call_id,
+                    tool=tool,
+                    decision=Decision.DENIED,
+                    reason=refused.reason,
+                    message=refused.message,
+                    errors=refused.errors,
+                )
+            span.set_attribute("t2s.decision", result.decision.value)
+            span.set_attribute("t2s.reason", result.reason.value)
+            if claims is not None:
+                span.set_attribute("t2s.principal", _actor(claims.principal))
+        audit["duration_ms"] = int((time.monotonic() - started) * 1000)
+        await self._record(result, claims, audit)
+        return result
+
+    # ---- the checks, in order; each raises _Refused
+
+    async def _token(self, token: str) -> CapabilityToken:
+        try:
+            claims = await self._tokens.verify(token)
+        except TokenError as exc:
+            raise _Refused(Reason(exc.code), "the token can't be used") from exc
+        if claims.expires_at <= self._clock.now():
+            raise _Refused(Reason.TOKEN_EXPIRED, "the token has expired")
+        return claims
+
+    def _allowed(self, claims: CapabilityToken, tool: str) -> ToolSpec:
+        try:
+            spec = self._registry.get(tool).spec
+        except UnknownToolError as exc:
+            raise _Refused(Reason.UNKNOWN_TOOL, f"there is no tool named {tool!r}") from exc
+        if not covers(claims.scopes, tool):
+            raise _Refused(Reason.NOT_IN_SCOPE, f"this token doesn't allow {tool!r}")
+        return spec
+
+    def _delegation(self, claims: CapabilityToken) -> frozenset[Role]:
+        """The caller's effective roles: theirs, narrowed by every delegator's."""
+        principal, chain = claims.principal, claims.chain
+        if claims.depth > self._max_depth:
+            raise _Refused(
+                Reason.DELEGATION_TOO_DEEP,
+                f"delegated {claims.depth} times; at most {self._max_depth} allowed",
+            )
+        if principal.kind is PrincipalKind.AGENT and (
+            not chain or chain[0].subject_id != principal.on_behalf_of
+        ):
+            raise _Refused(
+                Reason.BAD_DELEGATION, "an agent's token must be delegated by the user it acts for"
+            )
+        roles = principal.roles
+        scopes = [g.scopes for g in chain] + [claims.scopes]
+        for parent, child in itertools.pairwise(scopes):
+            if not within(child, parent):
+                raise _Refused(
+                    Reason.OVER_SCOPED_DELEGATION,
+                    "a delegated token allows tools its delegator didn't have",
+                )
+        for grant in chain:
+            roles = roles & grant.roles
+        return frozenset(roles)
+
+    def _roles(
+        self,
+        claims: CapabilityToken,
+        roles: frozenset[Role],
+        spec: ToolSpec,
+        arguments: Mapping[str, Any],
+    ) -> Any:
+        if not roles & spec.roles:
+            raise _Refused(Reason.ROLE_DENIED, f"your role doesn't allow {spec.name!r}")
+        decision = self._policy.decide(claims.principal, roles, spec, arguments)
+        if not decision.allowed:
+            raise _Refused(Reason.POLICY_DENIED, decision.reason or "the policy doesn't allow it")
+        return decision
+
+    def _arguments(self, spec: ToolSpec, arguments: Mapping[str, Any]) -> Any:
+        try:
+            return spec.input_model.model_validate(arguments)
+        except ValidationError as exc:
+            errors = tuple(
+                f"{'.'.join(str(p) for p in e['loc']) or '(input)'}: {e['msg']}"
+                for e in exc.errors()
+            )
+            raise _Refused(
+                Reason.INVALID_ARGUMENTS, f"the arguments don't match {spec.name!r}", errors
+            ) from exc
+
+    async def _budget(self, claims: CapabilityToken, spec: ToolSpec) -> int:
+        remaining = await self._ledger.spend(claims, spec.budget_units)
+        if remaining is None:
+            raise _Refused(
+                Reason.BUDGET_EXHAUSTED,
+                f"{spec.name!r} costs {spec.budget_units} units; the token's budget is spent",
+            )
+        return remaining
+
+    # ---- what happens to an allowed call
+
+    async def _hold(
+        self, call_id: str, claims: CapabilityToken, spec: ToolSpec, validated: Any, remaining: int
+    ) -> GatewayResult:
+        approval_id = f"approval-{uuid4().hex}"
+        await self._approvals.request(
+            ApprovalRequest(
+                approval_id=approval_id,
+                call_id=call_id,
+                tool=spec.name,
+                version=spec.version,
+                principal=claims.principal,
+                token_id=claims.token_id,
+                arguments=validated.model_dump(mode="json"),
+                requested_at=self._clock.now(),
+            )
+        )
+        return GatewayResult(
+            call_id=call_id,
+            tool=spec.name,
+            decision=Decision.HELD,
+            reason=Reason.APPROVAL_REQUIRED,
+            message="held for approval: it runs once a person approves it",
+            approval_id=approval_id,
+            units=spec.budget_units,
+            remaining_units=remaining,
+        )
+
+    async def _run(
+        self,
+        call_id: str,
+        claims: CapabilityToken,
+        roles: frozenset[Role],
+        spec: ToolSpec,
+        validated: Any,
+        remaining: int,
+    ) -> GatewayResult:
+        def result(
+            decision: Decision, reason: Reason, message: str = "", **more: Any
+        ) -> GatewayResult:
+            return GatewayResult(
+                call_id=call_id,
+                tool=spec.name,
+                units=spec.budget_units,
+                remaining_units=remaining,
+                decision=decision,
+                reason=reason,
+                message=message,
+                **more,
+            )
+
+        handler = self._registry.get(spec.name).handler
+        try:
+            output = await handler(
+                validated, ToolContext(principal=claims.principal, call_id=call_id)
+            )
+        except HarnessError as exc:  # the harness's own errors are safe to show
+            return result(Decision.FAILED, Reason.TOOL_FAILED, str(exc))
+        except Exception:
+            log.exception("tool %s failed (call %s)", spec.name, call_id)
+            return result(
+                Decision.FAILED,
+                Reason.TOOL_FAILED,
+                f"{spec.name!r} failed; the details are in the log",
+            )
+        if not isinstance(output, spec.output_model):
+            log.error("tool %s returned %s, not its contract", spec.name, type(output).__name__)
+            return result(
+                Decision.FAILED,
+                Reason.BAD_OUTPUT,
+                f"{spec.name!r} returned something other than its contract",
+            )
+        data: dict[str, JsonValue] = output.model_dump(mode="json")
+        masked = tuple(
+            path
+            for path in spec.sensitive_fields
+            if not self._policy.clears(claims.principal, roles, spec, path) and mask(data, path)
+        )
+        return result(Decision.ALLOWED, Reason.OK, output=data, masked=masked)
+
+    async def _record(
+        self, result: GatewayResult, claims: CapabilityToken | None, extra: dict[str, JsonValue]
+    ) -> None:
+        details: dict[str, JsonValue] = {
+            **extra,
+            "decision": result.decision.value,
+            "reason": result.reason.value,
+            "units": result.units,
+            "registry": self._registry.fingerprint(),
+        }
+        if result.tool in self._registry:
+            details["version"] = self._registry.get(result.tool).spec.version
+        if claims is not None:
+            details["token_id"] = claims.token_id
+            details["chain"] = [f"{g.kind.value}:{g.subject_id}" for g in claims.chain]
+            if claims.principal.on_behalf_of:
+                details["on_behalf_of"] = claims.principal.on_behalf_of
+        if result.approval_id:
+            details["approval_id"] = result.approval_id
+        if result.masked:
+            details["masked"] = list(result.masked)
+        await self._audit.record(
+            AuditEntry(
+                entry_id=result.call_id,
+                at=self._clock.now(),
+                actor=_actor(claims.principal) if claims else "unknown:token",
+                action=f"{AUDIT_ACTION}.{result.decision.value}",
+                subject=result.tool,
+                details=details,
+                note=result.message,
+            )
+        )

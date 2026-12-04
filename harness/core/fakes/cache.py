@@ -36,3 +36,14 @@ class InMemoryCacheStore:
         for key in doomed:
             del self._entries[key]
         return len(doomed)
+
+    async def incr(self, key: str, amount: int, ttl_s: int) -> int:
+        if ttl_s < 1:
+            raise ValueError("ttl_s must be positive")
+        current = await self.get(key)  # drops an expired entry
+        if current is None:
+            total, expires = amount, self._clock.now() + timedelta(seconds=ttl_s)
+        else:
+            total, expires = int(current) + amount, self._entries[key][1]
+        self._entries[key] = (str(total).encode(), expires)
+        return total

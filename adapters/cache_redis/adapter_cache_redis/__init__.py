@@ -47,6 +47,15 @@ class RedisCacheStore:
             removed += int(await self._client.unlink(*batch))
         return removed
 
+    async def incr(self, key: str, amount: int, ttl_s: int) -> int:
+        if ttl_s < 1:
+            raise ValueError("ttl_s must be positive")
+        async with self._client.pipeline(transaction=True) as pipe:
+            pipe.incrby(self._key(key), amount)
+            pipe.expire(self._key(key), ttl_s, nx=True)  # set once, when the key is new
+            total, _ = await pipe.execute()
+        return int(total)
+
     async def close(self) -> None:
         await self._client.aclose()
 

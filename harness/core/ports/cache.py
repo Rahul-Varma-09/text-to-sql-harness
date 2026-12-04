@@ -25,3 +25,10 @@ class CacheStore(Protocol):
     async def delete_prefix(self, prefix: str) -> int:
         """Remove every key starting with ``prefix``; returns how many."""
         ...
+
+    async def incr(self, key: str, amount: int, ttl_s: PositiveInt) -> int:
+        """Add ``amount`` (may be negative) to the integer under ``key`` atomically and return
+        the new total. A missing or expired key starts at 0 and expires ``ttl_s`` seconds
+        after it was created; later increments don't extend it. ``get`` reads the total as
+        ASCII digits. Budgets count with this across processes (P6.2)."""
+        ...

@@ -2,7 +2,7 @@
 
 Every agent-facing tool call goes through the gateway: token check, allow-list, role policy, argument validation, masking, budgets and audit. Deny by default.
 
-**Delivered in:** P6.1 (registry), P6.2–P6.5 (gateway, policy, tokens, approvals), P10.6
+**Delivered in:** P6.1 (registry), P6.2 (gateway), P6.3–P6.5 (policy, tokens, approvals), P10.6
 
 ## Public interface
 
@@ -24,6 +24,39 @@ Other modules import only `harness.governance` (names re-exported from `__init__
   `fingerprint()` (which catalogue a decision was made against).
 - `BUILTIN_SPECS` and their contracts: the tools that exist today, all read-only.
 
+## The gateway (P6.2)
+
+`ToolGateway.call(token, tool, arguments) -> GatewayResult` is the only way an agent or an
+outside caller (the MCP server, P6.6) reaches a tool. Deny by default; checks in order, each
+with its own `Reason`:
+
+1. **Token** (`TokenVerifier`): known, not revoked, not expired by the gateway's clock.
+2. **Allow-list**: the tool is registered (`unknown_tool`, e.g. a shell attempt) and in the
+   token's scopes (names or `module.*`).
+3. **Delegation**: the chain is at most `GOV_DELEGATION_MAX_DEPTH` long, an agent's starts
+   with the user it acts for, and each link only narrows the one before. The caller's
+   effective roles are theirs narrowed by every delegator's.
+4. **Role policy**: an effective role the spec allows, then `ToolPolicy.decide` (until the
+   policy file, P6.3: `SpecPolicy`, which allows what the spec allows).
+5. **Arguments**: the input contract (`invalid_arguments`, with each error).
+6. **Budget** (`BudgetLedger` on the cache store's atomic `incr`, so every process sees the
+   same total): charged before the call; a failing call still costs its units.
+7. **Approval**: a `needs_approval` tool is not run; the validated call goes to the
+   `ApprovalQueue` and the result is `held` (P6.5 approves and runs it).
+
+An allowed call runs as the caller (`ToolContext`); output outside the contract is
+`bad_output` and not passed on; sensitive fields are masked unless `ToolPolicy.clears` the
+caller (`SpecPolicy`: people yes, agents and delegated calls no). A harness error's message
+is shown; any other failure is logged and reported generically. Every call is one audit
+entry (`governance.tool.<decision>`: actor, tool, version, reason, token, chain, policy
+version, registry fingerprint, units, masked paths, an argument **digest**, never the
+values) and one `governance.call` span.
+
+`CapabilityToken` (principal, scopes, budget, issue and expiry times, delegation `chain` of
+`Grant`s) is the claims model; `InMemoryTokens` holds them until the token service (P6.4)
+signs and stores them; `InMemoryApprovals` until the approval service (P6.5).
+`Container.gateway` wires it all over `Container.capabilities`.
+
 ## The built-in tools (P6.1)
 
 | Tool | Who (default) | What |
@@ -43,5 +76,8 @@ same way when those features land.
 
 - `tests/unit/governance/test_capability_registry.py`: each registration check,
   introspection, descriptions and fingerprint, the built-in contract shapes.
+- `tests/unit/governance/test_gateway.py`: one test per check, masking, failures, audit
+  and span, and the Phase 6 gateway scenarios (`TestGatewayScenarios`; the eighth, Hermes
+  refusing `APP_ENV=prod`, belongs to P6.8 in Release 4).
 - `tests/unit/app/test_capabilities.py`: every built-in handler through the registry on
-  the scripted ask lab (`testkit/asklab.py`).
+  the scripted ask lab (`testkit/asklab.py`), and `query.ask` through `Container.gateway`.

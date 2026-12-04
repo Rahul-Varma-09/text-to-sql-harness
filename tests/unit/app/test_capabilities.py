@@ -3,6 +3,7 @@ handler called through the registry with a contract input returns a contract out
 acts as the caller (their conversations only)."""
 
 import asyncio
+from datetime import timedelta
 from typing import Any
 
 import pytest
@@ -10,7 +11,7 @@ import pytest
 from app.container import build_container
 from harness.config import Settings
 from harness.core import AccessDeniedError, InMemoryCatalogStore, InMemoryStores, NotFoundError
-from harness.governance import ObjectOutput, ToolContext
+from harness.governance import CapabilityToken, Decision, ObjectOutput, Reason, ToolContext
 from harness.observability import Telemetry
 from testkit.asklab import ASHA, RAVI, Lab
 from testkit.catalogs import ingested_catalog
@@ -138,3 +139,31 @@ async def test_catalog_describe_object(settings: Settings, telemetry: Telemetry)
     missing = tool.spec.input_model.model_validate({"source_id": "dw_ch", "object": "silver.nope"})
     with pytest.raises(NotFoundError):
         await tool.handler(missing, ToolContext(principal=ASHA, call_id="c2"))
+
+
+# ------------------------------------------------------------------ through the gateway (P6.2)
+
+
+async def test_the_container_gateway_serves_the_builtin_tools(lab: Lab) -> None:
+    now = lab.container.clock.now()
+    token = lab.container.tool_tokens.issue(
+        CapabilityToken(
+            token_id="t-lab",
+            principal=ASHA,
+            scopes=frozenset({"query.*"}),
+            budget_units=10,
+            issued_at=now,
+            expires_at=now + timedelta(minutes=5),
+        )
+    )
+    gateway = lab.container.gateway
+    assert gateway.registry is lab.container.capabilities
+    result = await gateway.call(token, "query.ask", {"question": "shipments by channel"})
+    assert (result.decision, result.units, result.remaining_units) == (Decision.ALLOWED, 5, 5)
+    assert result.output is not None
+    assert result.output["headline"] == "The app channel carries the most shipments."
+    viewer_only = await gateway.call(token, "semantic.search", {"text": "revenue"})
+    assert viewer_only.reason is Reason.NOT_IN_SCOPE
+    entries = await lab.container.stores.audit.entries(action_prefix="governance.tool")
+    assert [e.subject for e in entries] == ["semantic.search", "query.ask"]  # newest first
+    assert lab.container.settings.governance.delegation_max_depth == 2

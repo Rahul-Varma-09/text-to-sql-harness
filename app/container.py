@@ -27,7 +27,13 @@ from harness.core import (
     UserStore,
     VectorStore,
 )
-from harness.governance import CapabilityRegistry
+from harness.governance import (
+    BudgetLedger,
+    CapabilityRegistry,
+    InMemoryApprovals,
+    InMemoryTokens,
+    ToolGateway,
+)
 from harness.jobs import CeleryJobs, InlineJobs, JobQueue, create_producer
 from harness.knowledge import (
     Calibrator,
@@ -146,6 +152,10 @@ class Container:
     """Whole answers by resolved plan, model version and scope (P3.10)."""
     jobs: JobQueue
     """Background work: Celery when CELERY_BROKER_URL is set, else run in the request."""
+    tool_tokens: InMemoryTokens
+    """Capability tokens for the gateway, in this process until the token service (P6.4)."""
+    approvals: InMemoryApprovals
+    """Tool calls held for approval, in this process until the approval service (P6.5)."""
 
     @property
     def users(self) -> UserStore:
@@ -206,6 +216,20 @@ class Container:
     def capabilities(self) -> CapabilityRegistry:
         """Every agent-facing tool (P6.1), frozen; the gateway (P6.2) serves it."""
         return build_capabilities(self)
+
+    @cached_property
+    def gateway(self) -> ToolGateway:
+        """The only way agents and outside callers reach a tool (P6.2): deny by default."""
+        return ToolGateway(
+            self.capabilities,
+            self.tool_tokens,
+            BudgetLedger(self.cache, self.clock),
+            self.approvals,
+            self.stores.audit,
+            self.clock,
+            delegation_max_depth=self.settings.governance.delegation_max_depth,
+            tracer=Tracer("governance", self.telemetry.provider),
+        )
 
     @property
     def ask(self) -> AskPipeline:
@@ -426,6 +450,8 @@ def build_container(
             tracer=query_tracer,
         ),
         jobs=_jobs(settings, ingestion),
+        tool_tokens=InMemoryTokens(),
+        approvals=InMemoryApprovals(),
     )
 
 

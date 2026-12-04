@@ -516,6 +516,16 @@ class EvalSettings(BaseModel):
     """Cases in the quick sample (``--sample``), spread across the set."""
 
 
+class GovernanceSettings(BaseModel):
+    """The tool gateway (P6.2): every agent-facing tool call goes through it."""
+
+    model_config = section("GOV_")
+
+    delegation_max_depth: NonNegativeInt
+    """How many times a token may be delegated (user -> agent -> sub-agent is 2); 0 allows
+    no delegation at all."""
+
+
 class CacheSettings(BaseModel):
     """The semantic and result caches (P3.10), in the cache store (Redis with
     MEMORY_CACHE_URL, else in memory)."""
@@ -699,6 +709,7 @@ class Settings(BaseModel):
     retrieval: RetrievalSettings
     cache: CacheSettings
     evals: EvalSettings
+    governance: GovernanceSettings
     skills: SkillsSettings
     observability: ObservabilitySettings
     ui: UiSettings

@@ -26,9 +26,14 @@ def project(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> pytes
     return pytester
 
 
+# plugins these runs don't need, kept out because each subprocess pays for importing them
+UNUSED_PLUGINS = ("no:playwright", "no:base_url", "no:hypothesispytest", "no:anyio")
+
+
 def _run(project: pytest.Pytester, *args: str) -> pytest.RunResult:
+    unused = [arg for plugin in UNUSED_PLUGINS for arg in ("-p", plugin)]
     return project.runpytest_subprocess(
-        "-p", "testkit.pytest_tiers", "-p", "no:cacheprovider", *args
+        "-p", "testkit.pytest_tiers", "-p", "no:cacheprovider", *unused, *args
     )
 
 

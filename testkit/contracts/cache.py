@@ -62,3 +62,16 @@ class CacheStoreContract:
         await age(1.2)
         assert await cache.get(f"{ns}short") is None
         assert await cache.get(f"{ns}long") == b"y"
+
+    async def test_incr_counts_from_zero_and_adds(self, cache: CacheStore, ns: str) -> None:
+        assert await cache.incr(f"{ns}n", 5, 60) == 5
+        assert await cache.incr(f"{ns}n", 3, 60) == 8
+        assert await cache.incr(f"{ns}n", -2, 60) == 6
+        assert await cache.get(f"{ns}n") == b"6"
+
+    async def test_incr_keeps_the_first_expiry(self, cache: CacheStore, ns: str, age: Age) -> None:
+        await cache.incr(f"{ns}spent", 1, 1)
+        await cache.incr(f"{ns}spent", 1, 60)  # doesn't extend the first second
+        await age(1.2)
+        assert await cache.get(f"{ns}spent") is None
+        assert await cache.incr(f"{ns}spent", 4, 60) == 4  # starts again
