@@ -18,6 +18,7 @@ from pydantic import (
     ConfigDict,
     Field,
     NonNegativeInt,
+    PositiveFloat,
     PositiveInt,
     SecretStr,
     field_validator,
@@ -523,6 +524,17 @@ class EvalSettings(BaseModel):
     """Cases in the quick sample (``--sample``), spread across the set."""
 
 
+class InsightsSettings(BaseModel):
+    """Findings (P7): how the inbox ranks them, and the one currency their impact is in."""
+
+    model_config = section("INSIGHTS_")
+
+    currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
+    """ISO 4217 code every finding's impact is in (a finding in another is refused)."""
+    rank_half_life_h: PositiveFloat
+    """A finding's rank halves every this many hours since it was last found."""
+
+
 class OrchestrationSettings(BaseModel):
     """Where tasks run (P6.7): ``in_process``, or an installed adapter (``hermes`` in dev,
     P6.8; Scion in production, P10)."""
@@ -759,6 +771,7 @@ class Settings(BaseModel):
     evals: EvalSettings
     governance: GovernanceSettings
     orchestration: OrchestrationSettings
+    insights: InsightsSettings
     skills: SkillsSettings
     observability: ObservabilitySettings
     ui: UiSettings

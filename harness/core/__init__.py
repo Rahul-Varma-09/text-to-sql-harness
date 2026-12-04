@@ -30,6 +30,7 @@ from harness.core.fakes.catalog import InMemoryCatalogStore
 from harness.core.fakes.clock import FakeClock
 from harness.core.fakes.compiler import FakeQueryCompiler
 from harness.core.fakes.events import InMemoryEventStore
+from harness.core.fakes.findings import InMemoryFindingStore
 from harness.core.fakes.llm import FakeLlmClient, Responder
 from harness.core.fakes.semantic import InMemorySemanticStore
 from harness.core.fakes.source import FakeTable, InMemorySourceAdapter
@@ -38,6 +39,7 @@ from harness.core.fakes.usage import InMemoryUsageSink
 from harness.core.fakes.users import InMemoryUserStore
 from harness.core.fakes.vector import InMemoryVectorStore
 from harness.core.finding import (
+    Disposition,
     Evidence,
     Finding,
     FindingCategory,
@@ -46,6 +48,9 @@ from harness.core.finding import (
     Impact,
     Verdict,
     VerdictDecision,
+    freshness,
+    rank_key,
+    rank_score,
 )
 from harness.core.ports.audit import AuditEntry, AuditLog
 from harness.core.ports.cache import CACHES_ENTRY_POINT_GROUP, CacheStore
@@ -72,6 +77,7 @@ from harness.core.ports.compiler import (
     ResolvedWindow,
 )
 from harness.core.ports.events import NEW_STREAM, EventStore
+from harness.core.ports.findings import NO_VERDICT, FindingPage, FindingQuery, FindingStore
 from harness.core.ports.llm import (
     LLM_ENTRY_POINT_GROUP,
     LlmClient,
@@ -157,6 +163,7 @@ PORTS = (
     CatalogStore,
     Clock,
     EventStore,
+    FindingStore,
     LlmClient,
     QueryCompiler,
     SemanticStore,
@@ -172,6 +179,7 @@ __all__ = [
     "COMPILERS_ENTRY_POINT_GROUP",
     "LLM_ENTRY_POINT_GROUP",
     "NEW_STREAM",
+    "NO_VERDICT",
     "NUMERIC_AGGREGATIONS",
     "ORCHESTRATORS_ENTRY_POINT_GROUP",
     "PORTS",
@@ -208,6 +216,7 @@ __all__ = [
     "CurrencyCode",
     "Dimension",
     "DimensionType",
+    "Disposition",
     "DottedName",
     "Entity",
     "Event",
@@ -226,7 +235,10 @@ __all__ = [
     "Finding",
     "FindingCategory",
     "FindingKind",
+    "FindingPage",
+    "FindingQuery",
     "FindingStatus",
+    "FindingStore",
     "ForeignKey",
     "Granularity",
     "HarnessError",
@@ -236,6 +248,7 @@ __all__ = [
     "InMemoryCacheStore",
     "InMemoryCatalogStore",
     "InMemoryEventStore",
+    "InMemoryFindingStore",
     "InMemorySemanticStore",
     "InMemorySourceAdapter",
     "InMemoryStores",
@@ -313,4 +326,7 @@ __all__ = [
     "VerdictDecision",
     "Vocabulary",
     "artifact_content_hash",
+    "freshness",
+    "rank_key",
+    "rank_score",
 ]

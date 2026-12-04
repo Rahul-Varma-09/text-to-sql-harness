@@ -8,6 +8,7 @@ from typing import Protocol, runtime_checkable
 from harness.core.ports.audit import AuditLog
 from harness.core.ports.catalog import CatalogStore
 from harness.core.ports.events import EventStore
+from harness.core.ports.findings import FindingStore
 from harness.core.ports.notifications import EventNotifier
 from harness.core.ports.users import UserStore
 
@@ -28,6 +29,11 @@ class StoreBundle(Protocol):
     @property
     def events(self) -> EventStore:
         """The append-only event log behind conversation memory (P3.9)."""
+        ...
+
+    @property
+    def findings(self) -> FindingStore:
+        """The insights store (P7.1)."""
         ...
 
     @property

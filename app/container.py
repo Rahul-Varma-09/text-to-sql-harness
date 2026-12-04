@@ -37,6 +37,7 @@ from harness.governance import (
     derive_key,
     load_policy,
 )
+from harness.insights import InsightsService
 from harness.jobs import CeleryJobs, InlineJobs, JobQueue, create_producer
 from harness.knowledge import (
     Calibrator,
@@ -226,6 +227,17 @@ class Container:
         """Task kinds the in-process orchestrator runs; features add theirs (insights sweeps
         in P7, agents in P9) before the first task starts."""
         return {}
+
+    @cached_property
+    def insights(self) -> InsightsService:
+        """Findings recorded, ranked and decided (P7.1)."""
+        return InsightsService(
+            self.stores.findings,
+            self.stores.audit,
+            self.clock,
+            currency=self.settings.insights.currency,
+            half_life_h=self.settings.insights.rank_half_life_h,
+        )
 
     @cached_property
     def task_board(self) -> TaskBoard:

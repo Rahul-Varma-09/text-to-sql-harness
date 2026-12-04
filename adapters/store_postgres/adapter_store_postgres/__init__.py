@@ -11,6 +11,7 @@ from adapter_store_postgres.audit import PostgresAuditLog
 from adapter_store_postgres.catalog import PostgresCatalogStore
 from adapter_store_postgres.connection import conninfo
 from adapter_store_postgres.events import PostgresEventStore
+from adapter_store_postgres.findings import PostgresFindingStore
 from adapter_store_postgres.migrations import (
     MIGRATIONS_DIR,
     Applied,
@@ -23,7 +24,14 @@ from adapter_store_postgres.migrations import (
 from adapter_store_postgres.notifications import PostgresEventNotifier
 from adapter_store_postgres.users import PostgresUserStore
 from harness.config import Settings
-from harness.core import AuditLog, CatalogStore, EventNotifier, EventStore, UserStore
+from harness.core import (
+    AuditLog,
+    CatalogStore,
+    EventNotifier,
+    EventStore,
+    FindingStore,
+    UserStore,
+)
 
 
 class SchemaNotReadyError(RuntimeError):
@@ -45,6 +53,7 @@ class PostgresStores:
         self._audit = PostgresAuditLog(self._pool)
         self._events = PostgresEventStore(self._pool)
         self._notifier = PostgresEventNotifier(dsn)
+        self._findings = PostgresFindingStore(self._pool)
 
     @property
     def users(self) -> UserStore:
@@ -61,6 +70,10 @@ class PostgresStores:
     @property
     def events(self) -> EventStore:
         return self._events
+
+    @property
+    def findings(self) -> FindingStore:
+        return self._findings
 
     @property
     def notifier(self) -> EventNotifier:
@@ -93,6 +106,7 @@ __all__ = [
     "PostgresAuditLog",
     "PostgresCatalogStore",
     "PostgresEventNotifier",
+    "PostgresFindingStore",
     "PostgresStores",
     "PostgresUserStore",
     "SchemaNotReadyError",
