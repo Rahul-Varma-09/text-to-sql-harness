@@ -533,6 +533,10 @@ class InsightsSettings(BaseModel):
     """ISO 4217 code every finding's impact is in (a finding in another is refused)."""
     rank_half_life_h: PositiveFloat
     """A finding's rank halves every this many hours since it was last found."""
+    rules_dir: Annotated[str, Field(min_length=1)]
+    """Invariant rules (P7.2): every ``*.yaml`` here; checked when loaded."""
+    db_role: Annotated[str, Field(min_length=1)]
+    """The database role the sweep's queries run under."""
 
 
 class OrchestrationSettings(BaseModel):

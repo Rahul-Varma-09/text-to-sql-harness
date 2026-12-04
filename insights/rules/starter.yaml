@@ -1,0 +1,94 @@
+# Invariant rules (P7.2): business rules the data must keep. Each rule runs its query, and
+# every row that breaks the check becomes an "execution mistake" finding in the insights
+# inbox, with the evidence to recompute it.
+#
+# Types:
+#   limit:   check.metric stays within check.min / check.max
+#   compare: check.left <op> check.right x check.factor (op: < <= > >= ==), allowing
+#            check.tolerance of slack
+#
+# Every metric a rule names (check, sample, impact.metric) must be in query.metrics. A row
+# summarising fewer than min_sample records (default 1) is too small to judge and skipped.
+# Bump `version` when you change a rule: findings record the rule version that found them.
+#
+# THE THRESHOLDS BELOW ARE STARTING POINTS, NOT POLICY: the domain's Domain Head confirms
+# or changes them before the findings are trusted.
+version: 1
+
+rules:
+  - id: discounts-within-policy
+    title: Discounts above 20% of order value
+    domain: sales
+    type: compare
+    query:
+      metrics: [orders.discounts, orders.gross_order_value, orders.order_count]
+      time:
+        dimension: orders.order_date
+        period: {kind: relative, unit: day, count: 30}
+    check: {left: orders.discounts, op: "<=", right: orders.gross_order_value, factor: 0.2}
+    sample: orders.order_count
+    min_sample: 5
+    impact:
+      excess: true
+      basis: Discount given beyond 20% of gross order value in the last 30 days.
+    confidence: 0.9
+    summary: >-
+      {segment}: discounts of {observed} against an allowance of {expected} (20% of gross
+      order value) across {sample} orders in the last 30 days.
+
+  - id: cancellations-under-control
+    title: Cancellations above 10% of orders
+    domain: sales
+    type: compare
+    query:
+      metrics: [orders.cancelled_orders, orders.order_count]
+      time:
+        dimension: orders.order_date
+        period: {kind: relative, unit: day, count: 30}
+    check: {left: orders.cancelled_orders, op: "<=", right: orders.order_count, factor: 0.1}
+    sample: orders.order_count
+    min_sample: 5
+    confidence: 0.8
+    summary: >-
+      {segment}: {observed} cancelled orders where at most {expected} (10%) are expected,
+      out of {sample} orders in the last 30 days.
+
+  - id: billed-covers-booked
+    title: Billed value below booked value
+    domain: operations
+    type: compare
+    query:
+      metrics: [shipments.billed_value, shipments.booked_value, shipments.shipment_count]
+      dimensions: [shipments.customer_city]
+    check:
+      left: shipments.billed_value
+      op: ">="
+      right: shipments.booked_value
+      factor: 0.95
+    sample: shipments.shipment_count
+    min_sample: 5
+    impact:
+      excess: true
+      basis: Booked value not billed, beyond a 5% allowance.
+    confidence: 0.85
+    summary: >-
+      {segment}: billed {observed} against at least {expected} expected (95% of booked) over
+      {sample} shipments.
+
+  - id: order-value-floor
+    title: Average order value below the floor
+    domain: sales
+    type: limit
+    query:
+      metrics: [orders.avg_order_value, orders.order_count]
+      dimensions: [orders.payment_method]
+      time:
+        dimension: orders.order_date
+        period: {kind: relative, unit: day, count: 30}
+    check: {metric: orders.avg_order_value, min: 100}
+    sample: orders.order_count
+    min_sample: 5
+    confidence: 0.7
+    summary: >-
+      {segment}: average order value {observed}, below the floor of {expected}, over
+      {sample} orders in the last 30 days.

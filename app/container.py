@@ -10,6 +10,7 @@ from pathlib import Path
 from app.caches import build_cache
 from app.capabilities import build_capabilities
 from app.compilers import build_compiler
+from app.insights import SweepQueries
 from app.llm import build_llm
 from app.orchestrators import Lane, build_orchestrators
 from app.sources import source_adapter_factory
@@ -37,7 +38,7 @@ from harness.governance import (
     derive_key,
     load_policy,
 )
-from harness.insights import InsightsService
+from harness.insights import InsightsService, RuleEngine, load_rules
 from harness.jobs import CeleryJobs, InlineJobs, JobQueue, create_producer
 from harness.knowledge import (
     Calibrator,
@@ -237,6 +238,18 @@ class Container:
             self.clock,
             currency=self.settings.insights.currency,
             half_life_h=self.settings.insights.rank_half_life_h,
+        )
+
+    @cached_property
+    def rule_engine(self) -> RuleEngine:
+        """Invariant rules (P7.2) from INSIGHTS_RULES_DIR; a bad file fails here."""
+        return RuleEngine(
+            load_rules(Path(self.settings.insights.rules_dir)),
+            SweepQueries(self),
+            self.insights,
+            self.clock,
+            currency=self.settings.insights.currency,
+            max_rows=self.settings.query.max_rows,
         )
 
     @cached_property

@@ -2,7 +2,7 @@
 
 Finding store and ranking, invariant rules, anomaly detection, contribution analysis, growth detectors, evidence re-validation, Laya verdicts, narration and approved delivery.
 
-**Delivered in:** P7.1 (findings, store, ranking); P7.2–P7.11 to come
+**Delivered in:** P7.1 (findings, store, ranking), P7.2 (invariant rules); P7.3–P7.11 to come
 
 ## Public interface
 
@@ -11,6 +11,10 @@ Other modules import only `harness.insights` (names re-exported from `__init__.p
 - `InsightsService(store, audit, clock, currency=, half_life_h=)` (`Container.insights`):
   `record(finding)`, `inbox(query) -> FindingPage`, `get(id)`, `accept(id, by, note)`,
   `dismiss(id, by, note)`.
+- `RuleEngine(rules, runner, findings, clock, currency=, max_rows=)` (`Container.rule_engine`):
+  `run(model) -> [RuleOutcome]`. `load_rules(dir) -> RuleSet`, `parse_rules(bytes)`,
+  `Rule`, `LimitCheck`, `CompareCheck`, `RuleImpact`, `violations(rule, rows)`,
+  `to_finding(...)`, the `QueryRunner` port (`run(ir) -> RuleRows`), `RuleError`.
 
 The models and the store port live in `harness.core`: `Finding` (with `Evidence`, `Impact`,
 `Verdict`, `Disposition`), `FindingQuery`, `FindingPage`, `FindingStore`, and the ranking
@@ -57,6 +61,64 @@ now=, half_life_h=)` (filters: category, kind, domains, statuses, verdict or `no
 ranking runs in SQL with the same order, so a page is one query). Recording takes an
 advisory lock on the fingerprint, so two sweeps finding the same thing at once make one row.
 
+## Invariant rules (P7.2)
+
+Business rules the data must keep, as files: every `*.yaml` in `INSIGHTS_RULES_DIR`
+(shipped: `insights/rules/starter.yaml`, four rules on the seed schema whose thresholds are
+starting points for the Domain Heads to confirm; run against the seed warehouse through
+Cube they find discounts over policy and cancellations over 10% overall, and three cities
+billed below booked, and every finding's evidence query re-runs to the same value). A file has `version` and `rules`; a rule:
+
+```yaml
+- id: discounts-within-policy          # lowercase, dashes; unique across files
+  title: Discounts above 20% of order value
+  domain: sales
+  type: compare                        # limit | compare
+  query:                               # a QueryIR; one period, no time granularity
+    metrics: [orders.discounts, orders.gross_order_value, orders.order_count]
+    dimensions: [orders.payment_method]
+    time: {dimension: orders.order_date, period: {kind: relative, unit: day, count: 7}}
+  check: {left: orders.discounts, op: "<=", right: orders.gross_order_value, factor: 0.2}
+  sample: orders.order_count           # records behind each row (the evidence's sample size)
+  min_sample: 5                        # optional (default 1): smaller rows are skipped
+  impact: {excess: true, basis: ...}   # optional: excess past the check, or {metric: m, factor: f}
+  confidence: 0.9
+  summary: "{segment}: discounts of {observed} against {expected} over {sample} orders."
+```
+
+- **`limit`**: `check: {metric, min?, max?}`; a row breaks it outside the bounds.
+- **`compare`**: `check: {left, op, right, factor?, tolerance?}`; a row breaks it when
+  `left <op> right x factor` is false by more than `tolerance`.
+
+Every metric a rule names must be in its query. A row missing a value the check needs, or
+the sample, is skipped (no data isn't a violation), and so is one summarising fewer than
+`min_sample` records (too small to judge). A row with no value for a dimension is the
+segment "<dimension> not set", never "overall": its evidence query filters `is_not_set`, and
+its key carries it, so it is a finding of its own. Each rule's version is
+`v<file version>@<hash of that rule>`, so changing one rule changes only its version.
+
+**Loading** refuses bad YAML, unknown fields, a check that doesn't fit the type, a limit
+without bounds or with min above max, an impact that is both or neither, a granular period,
+and an id used twice (`RuleError`). **Running** first checks every query against the
+semantic layer (`validate_ir`): a rule that no longer fits is `skipped` with the reasons,
+never run half-right. A rule whose query fails (refused by the SQL validator, the source
+down) is `failed`; the others still run. The outcomes say, per rule: `ok`, `violated`
+(with the rows and violations), `skipped` or `failed`, and whether the result was cut at
+the row cap.
+
+**A violation becomes a finding**: kind `invariant_violation`, the rule's domain, metrics
+(the checked ones) and confidence; the row's segment; title and summary filled in;
+evidence with the observed and expected values, the sample, the time, a hash of the row,
+and the rule's query **narrowed to that segment** (so P7.6 can recompute it); the impact
+(`excess` = |observed - expected| x factor, or a money metric x factor) in
+`INSIGHTS_CURRENCY`; `detector` `invariant_rules`, `detector_version` `<rule id>@<rule
+version>`, and `key` the rule id: the same breach found tomorrow updates the same finding.
+
+**Queries** run through the `QueryRunner` port. In the app, `app/insights.py`
+(`SweepQueries`) plans, compiles, validates (EXPLAIN) and executes the IR like chat does,
+as the service principal `insights-sweep` under `INSIGHTS_DB_ROLE`, without a model. The
+nightly sweep that calls `RuleEngine.run` is P7.10.
+
 ## Audit
 
 `insights.finding.detected` / `seen_again` (actor `detector:<name>`, with kind, domain,
@@ -68,6 +130,11 @@ Laya's verdict beside it: the pairs the agreement eval reads).
 - `testkit/contracts/findings.py` (`FindingStoreContract`): in memory (T2) and on Postgres
   (T3): first and later sightings, exact amounts, identity, the ranking order (checked
   against `rank_key`), time, every filter, paging, dispositions, unknown ids.
+- `tests/unit/insights/test_rules.py` (T1): one fixture per rule type (compare with a
+  factor, limit with a max, limit with both bounds and an impact metric, compare with a
+  tolerance, equality without dimensions), skipped rows, every loader refusal, rule
+  versions, directories, the shipped rules against the seed model, and the engine:
+  findings with evidence, the same breach updating one finding, failed and unfit rules.
 - `tests/unit/insights/test_findings.py` (T1): fingerprints, status and disposition,
   freshness and score, money before no money, a property test that the order is total, input-
   order-free and unchanged by time, and the service (audit, currency, the clock, labels).
