@@ -15,6 +15,8 @@ class Budget(CoreModel):
     max_steps: PositiveInt
     max_input_tokens: PositiveInt
     max_output_tokens: PositiveInt | None = None
+    max_tool_units: PositiveInt | None = None
+    """What the task's tool calls may cost (its token's budget, P6.7); none: the default."""
     deadline: AwareDatetime | None = None
 
     def fits_within(self, other: Budget) -> bool:
@@ -27,6 +29,7 @@ class Budget(CoreModel):
             self.max_steps <= other.max_steps
             and self.max_input_tokens <= other.max_input_tokens
             and within(self.max_output_tokens, other.max_output_tokens)
+            and within(self.max_tool_units, other.max_tool_units)
             and within(self.deadline, other.deadline)
         )
 

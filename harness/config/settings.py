@@ -523,6 +523,22 @@ class EvalSettings(BaseModel):
     """Cases in the quick sample (``--sample``), spread across the set."""
 
 
+class OrchestrationSettings(BaseModel):
+    """Where tasks run (P6.7): ``in_process``, or an installed adapter (``hermes`` in dev,
+    P6.8; Scion in production, P10)."""
+
+    model_config = section("ORCH_")
+
+    interactive: Identifier
+    """Tasks someone waits on (L3 questions)."""
+    background: Identifier
+    """Scheduled and long-running tasks (sweeps, investigations)."""
+    max_concurrent: PositiveInt
+    """In-process tasks running at once; the rest wait queued."""
+    tool_units: PositiveInt
+    """A task's tool budget when its envelope sets none (capped at its submitter's)."""
+
+
 class GovernanceSettings(BaseModel):
     """The tool gateway (P6.2): every agent-facing tool call goes through it."""
 
@@ -740,6 +756,7 @@ class Settings(BaseModel):
     cache: CacheSettings
     evals: EvalSettings
     governance: GovernanceSettings
+    orchestration: OrchestrationSettings
     skills: SkillsSettings
     observability: ObservabilitySettings
     ui: UiSettings

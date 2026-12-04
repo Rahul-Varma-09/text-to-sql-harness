@@ -11,6 +11,7 @@ from app.caches import build_cache
 from app.capabilities import build_capabilities
 from app.compilers import build_compiler
 from app.llm import build_llm
+from app.orchestrators import Lane, build_orchestrators
 from app.sources import source_adapter_factory
 from app.stores import build_stores
 from app.vectors import build_vectors
@@ -63,6 +64,7 @@ from harness.observability import (
     configure_tracing,
     load_prices,
 )
+from harness.orchestration import GovernedOrchestrator, TaskHandler
 from harness.query import (
     AskPipeline,
     Composer,
@@ -218,6 +220,17 @@ class Container:
     def capabilities(self) -> CapabilityRegistry:
         """Every agent-facing tool (P6.1), frozen; the gateway (P6.2) serves it."""
         return build_capabilities(self)
+
+    @cached_property
+    def task_handlers(self) -> dict[str, TaskHandler]:
+        """Task kinds the in-process orchestrator runs; features add theirs (insights sweeps
+        in P7, agents in P9) before the first task starts."""
+        return {}
+
+    @cached_property
+    def orchestrators(self) -> dict[Lane, GovernedOrchestrator]:
+        """The governed way to start a task, per lane (P6.7)."""
+        return build_orchestrators(self)
 
     @cached_property
     def gateway(self) -> ToolGateway:

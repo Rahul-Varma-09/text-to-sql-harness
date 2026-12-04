@@ -126,33 +126,66 @@ class TokenService:
     ) -> IssuedToken:
         """A token for ``to`` (an agent acting for the parent's holder, or a sub-agent),
         carved out of ``parent``: no more tools, budget, time or depth than it has."""
-        held = await self.verify(parent)
-        now = self._clock.now()
-        if held.expires_at <= now:
-            raise TokenError("the parent token has expired")
+        held = await self._parent(parent, scopes, budget_units)
         if held.depth + 1 > self._max_depth:
             raise TokenError(f"a token may be delegated at most {self._max_depth} times")
-        if not within(scopes, held.scopes):
-            raise TokenError("a delegated token can't allow tools its parent doesn't")
-        if budget_units > held.budget_units:
-            raise TokenError("a delegated token can't have more budget than its parent")
-        expires = min(now + timedelta(seconds=self._ttl(ttl_s)), held.expires_at)
         grant = Grant(
             subject_id=held.principal.subject_id,
             kind=held.principal.kind,
             roles=held.principal.roles,
             scopes=held.scopes,
         )
+        return await self._carve(held, to, scopes, budget_units, ttl_s, (*held.chain, grant))
+
+    async def narrow(
+        self,
+        parent: str,
+        scopes: frozenset[str],
+        *,
+        budget_units: PositiveInt,
+        ttl_s: PositiveInt | None = None,
+    ) -> IssuedToken:
+        """A narrower token for the same holder (one task's share of what they hold): no
+        delegation, so the depth doesn't grow, but revoking ``parent`` revokes it too."""
+        held = await self._parent(parent, scopes, budget_units)
+        return await self._carve(held, held.principal, scopes, budget_units, ttl_s, held.chain)
+
+    async def _parent(
+        self, parent: str, scopes: frozenset[str], budget_units: int
+    ) -> CapabilityToken:
+        held = await self.verify(parent)
+        if held.expires_at <= self._clock.now():
+            raise TokenError("the parent token has expired")
+        if not within(scopes, held.scopes):
+            raise TokenError("a derived token can't allow tools its parent doesn't")
+        if budget_units > held.budget_units:
+            raise TokenError("a derived token can't have more budget than its parent")
+        return held
+
+    async def _carve(
+        self,
+        held: CapabilityToken,
+        to: Principal,
+        scopes: frozenset[str],
+        budget_units: int,
+        ttl_s: int | None,
+        chain: tuple[Grant, ...],
+    ) -> IssuedToken:
+        now = self._clock.now()
         claims = self._claims(
             to,
             scopes,
             budget_units,
             issued_at=now,
-            expires_at=expires,
-            chain=(*held.chain, grant),
+            expires_at=min(now + timedelta(seconds=self._ttl(ttl_s)), held.expires_at),
+            chain=chain,
             lineage=(*held.lineage, held.token_id),
         )
         return await self._sign(claims, held.principal)
+
+    @property
+    def max_ttl_s(self) -> int:
+        return self._max_ttl_s
 
     def _ttl(self, ttl_s: int | None) -> int:
         ttl = self._default_ttl_s if ttl_s is None else ttl_s

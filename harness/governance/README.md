@@ -73,6 +73,8 @@ held calls (`InMemoryApprovals` is the test fake).
   one it holds: scopes within, budget at most, expiry at most the parent's, depth at most
   `GOV_DELEGATION_MAX_DEPTH`; appends a `Grant` to the chain and the parent's id to
   `lineage`.
+- `narrow(parent, scopes, budget_units=, ttl_s=)`: the same checks for a narrower token
+  for the same holder (a task's share, P6.7): chain and depth unchanged, `lineage` extended.
 - `verify(token)`: signature, issuer, type, claims; then revocation of the token or any
   ancestor, then the kill switch (`TokenError` / `TokenRevokedError`). Expiry stays the
   gateway's check, against its clock.

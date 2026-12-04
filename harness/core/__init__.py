@@ -81,6 +81,15 @@ from harness.core.ports.llm import (
     LlmTier,
     LlmUsage,
 )
+from harness.core.ports.orchestrator import (
+    ORCHESTRATORS_ENTRY_POINT_GROUP,
+    TASK_FINAL,
+    Orchestrator,
+    TaskResult,
+    TaskRun,
+    TaskStatus,
+    TaskToken,
+)
 from harness.core.ports.semantic import SemanticStore
 from harness.core.ports.source import (
     SOURCES_ENTRY_POINT_GROUP,
@@ -161,9 +170,11 @@ __all__ = [
     "LLM_ENTRY_POINT_GROUP",
     "NEW_STREAM",
     "NUMERIC_AGGREGATIONS",
+    "ORCHESTRATORS_ENTRY_POINT_GROUP",
     "PORTS",
     "SOURCES_ENTRY_POINT_GROUP",
     "STORES_ENTRY_POINT_GROUP",
+    "TASK_FINAL",
     "VECTORS_ENTRY_POINT_GROUP",
     "AbsoluteRange",
     "AccessDeniedError",
@@ -244,6 +255,7 @@ __all__ = [
     "ObjectKind",
     "ObjectName",
     "ObjectRef",
+    "Orchestrator",
     "OrderBy",
     "Period",
     "PlannedMember",
@@ -276,6 +288,10 @@ __all__ = [
     "StoredProfile",
     "SystemClock",
     "TaskEnvelope",
+    "TaskResult",
+    "TaskRun",
+    "TaskStatus",
+    "TaskToken",
     "TimeWindow",
     "UsageRecord",
     "UsageSink",
