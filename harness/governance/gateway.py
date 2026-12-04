@@ -5,9 +5,10 @@ tool. Deny by default: a call runs only when every check passes, in this order.
 2. **Allow-list**: the tool is in the registry, and in the token's scopes.
 3. **Delegation**: the chain is no deeper than GOV_DELEGATION_MAX_DEPTH, starts with the
    user an agent acts for, and each link only narrows the one before (scopes and roles).
-4. **Role policy**: the caller's effective roles (theirs, narrowed by every delegator's)
+4. **Arguments**: they match the tool's input contract (before the policy, so it judges
+   typed values with defaults filled, never raw input).
+5. **Role policy**: the caller's effective roles (theirs, narrowed by every delegator's)
    include one the tool allows, and the policy (P6.3) agrees.
-5. **Arguments**: they match the tool's input contract.
 6. **Budget**: the token has the units the tool costs left (charged before the call, so a
    failing call still counts: retries can't run up an unlimited bill).
 7. **Approval**: a tool that needs approval isn't run; the call is held for a person (P6.5).
@@ -114,6 +115,8 @@ class PolicyDecision(CoreModel):
     reason: str = ""
     version: str
     """Which policy decided: recorded in the audit entry."""
+    rule: str | None = None
+    """The rule that decided; none when the default did."""
 
 
 @runtime_checkable
@@ -290,6 +293,11 @@ class ToolGateway:
     def registry(self) -> CapabilityRegistry:
         return self._registry
 
+    @property
+    def policy_version(self) -> str:
+        """The policy deciding calls (recorded with every decision)."""
+        return str(getattr(self._policy, "version", "unknown"))
+
     async def call(self, token: str, tool: str, arguments: Mapping[str, Any]) -> GatewayResult:
         call_id = f"call-{uuid4().hex}"
         started = time.monotonic()
@@ -302,9 +310,17 @@ class ToolGateway:
                 claims = await self._token(token)
                 spec = self._allowed(claims, tool)
                 roles = self._delegation(claims)
-                policy = self._roles(claims, roles, spec, arguments)
-                audit["policy_version"] = policy.version
                 validated = self._arguments(spec, arguments)
+                policy = self._roles(claims, roles, spec, validated.model_dump(mode="json"))
+                audit["policy_version"] = policy.version
+                if policy.rule:
+                    audit["policy_rule"] = (
+                        policy.rule
+                    )  # also when it refuses: that's when it matters
+                if not policy.allowed:
+                    raise _Refused(
+                        Reason.POLICY_DENIED, policy.reason or "the policy doesn't allow it"
+                    )
                 remaining = await self._budget(claims, spec)
                 if spec.needs_approval:
                     result = await self._hold(call_id, claims, spec, validated, remaining)
@@ -379,13 +395,11 @@ class ToolGateway:
         roles: frozenset[Role],
         spec: ToolSpec,
         arguments: Mapping[str, Any],
-    ) -> Any:
+    ) -> PolicyDecision:
+        """The policy's decision for a role the spec allows (the caller acts on a refusal)."""
         if not roles & spec.roles:
             raise _Refused(Reason.ROLE_DENIED, f"your role doesn't allow {spec.name!r}")
-        decision = self._policy.decide(claims.principal, roles, spec, arguments)
-        if not decision.allowed:
-            raise _Refused(Reason.POLICY_DENIED, decision.reason or "the policy doesn't allow it")
-        return decision
+        return self._policy.decide(claims.principal, roles, spec, arguments)
 
     def _arguments(self, spec: ToolSpec, arguments: Mapping[str, Any]) -> Any:
         try:

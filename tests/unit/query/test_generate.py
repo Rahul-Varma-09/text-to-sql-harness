@@ -294,7 +294,15 @@ def queries(draw: st.DrawFn) -> QueryIR:
     )
 
 
-@settings(max_examples=20, deadline=None, suppress_health_check=[HealthCheck.too_slow])
+# the same 20 examples every run, no replay from the local example database: replaying saved
+# examples made this intermittently fail with FlakyStrategyDefinition, unrelated to the code
+@settings(
+    max_examples=20,
+    deadline=None,
+    suppress_health_check=[HealthCheck.too_slow],
+    derandomize=True,
+    database=None,
+)
 @given(queries())
 def test_every_valid_query_fits_the_schema(ir: QueryIR) -> None:
     answer = {"status": "ok", "reason": "", "query": ir.model_dump(mode="json")}

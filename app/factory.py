@@ -2,6 +2,7 @@
 ``API_BASE_PATH/API_VERSION + ROUTE_<KEY>``; nothing here names a path literally."""
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from importlib.metadata import version
@@ -14,6 +15,8 @@ from app.errors import install_error_handlers
 from app.routers import ask, auth, config, health, review, semantic, sessions, sources
 from harness.config import Settings, get_settings
 from harness.knowledge import release
+
+log = logging.getLogger(__name__)
 
 DISTRIBUTION = "t2s-harness"
 
@@ -47,6 +50,8 @@ def create_app(settings: Settings | None = None, *, container: Container | None 
         await container.stores.open()
         try:
             await container.auth.ensure_bootstrap_admin()
+            # loading the gateway checks the tool policy: a bad one stops start-up
+            log.info("tool policy %s", container.gateway.policy_version)
             # the semantic store may have changed while the app was down (it is files)
             await container.regenerate_cube_model()
             warming = asyncio.create_task(container.warm_compiler())  # C6, in the background

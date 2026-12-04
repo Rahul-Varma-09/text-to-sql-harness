@@ -524,6 +524,11 @@ class GovernanceSettings(BaseModel):
     delegation_max_depth: NonNegativeInt
     """How many times a token may be delegated (user -> agent -> sub-agent is 2); 0 allows
     no delegation at all."""
+    policy_file: Annotated[str, Field(min_length=1)]
+    """The policy (P6.3): who may call which tool with which arguments, who sees which
+    sensitive field. Checked against the tools when the app starts."""
+    default: Literal["deny", "allow"]
+    """What happens when no policy rule matches a call. Production accepts only deny."""
 
 
 class CacheSettings(BaseModel):
@@ -733,6 +738,8 @@ class Settings(BaseModel):
     def _production_rules(self) -> Self:
         if self.app.env == "prod" and self.llm.mode != "live":
             raise ValueError("APP_ENV=prod requires LLM_MODE=live")
+        if self.app.env == "prod" and self.governance.default != "deny":
+            raise ValueError("APP_ENV=prod requires GOV_DEFAULT=deny")
         return self
 
 

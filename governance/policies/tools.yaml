@@ -1,0 +1,46 @@
+# Who may call which agent-facing tool, with which arguments, and who sees which sensitive
+# field (P6.3). Read by the tool gateway at start-up from GOV_POLICY_FILE and checked against
+# the registered tools: a rule naming a tool, argument or field that doesn't exist stops the
+# app instead of guessing.
+#
+# Deny by default: a call runs only when an allow rule matches and no deny rule does (deny
+# wins). With no matching rule, GOV_DEFAULT decides (deny; production accepts nothing else).
+# Rules only narrow what each tool's own spec allows: the spec's roles are checked first.
+#
+# A rule matches when the tool is one it names (exact, or module.*) and each condition it sets
+# holds: roles (the caller's effective roles include one), kinds (user, agent, service) and
+# arguments (max, min, in, not_in, pattern on a typed argument value).
+#
+# Sensitive output fields stay masked unless a clear rule matches.
+#
+# Bump `version` on every change: decisions record it with a hash of this file.
+
+version: 1
+
+rules:
+  - id: ask-questions
+    effect: allow
+    tools: [query.*]
+
+  - id: read-the-semantic-layer
+    effect: allow
+    tools: [semantic.*]
+
+  - id: read-the-catalog
+    effect: allow
+    tools: [catalog.describe_object]
+
+  - id: agents-search-narrowly
+    effect: deny
+    tools: [semantic.search]
+    kinds: [agent]
+    arguments:
+      top_k: {min: 21}
+    reason: An agent may fetch at most 20 search hits per call.
+
+clear:
+  - id: data-people-see-column-values
+    tools: [catalog.describe_object]
+    fields: ["columns[].top_values"]
+    kinds: [user]
+    roles: [data_engineer, data_steward, admin]

@@ -33,6 +33,7 @@ from harness.governance import (
     InMemoryApprovals,
     InMemoryTokens,
     ToolGateway,
+    load_policy,
 )
 from harness.jobs import CeleryJobs, InlineJobs, JobQueue, create_producer
 from harness.knowledge import (
@@ -228,6 +229,11 @@ class Container:
             self.stores.audit,
             self.clock,
             delegation_max_depth=self.settings.governance.delegation_max_depth,
+            policy=load_policy(
+                Path(self.settings.governance.policy_file),
+                self.capabilities,
+                default=self.settings.governance.default,
+            ),
             tracer=Tracer("governance", self.telemetry.provider),
         )
 
