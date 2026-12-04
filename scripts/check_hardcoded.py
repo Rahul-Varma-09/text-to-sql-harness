@@ -21,7 +21,7 @@ Usage: python scripts/check_hardcoded.py [REPO_ROOT]
 import ast
 import re
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -64,11 +64,11 @@ ROUTE_DECORATORS = frozenset(
 )
 
 
-def _route_paths(tree: ast.Module) -> set[int]:
+def _route_paths(nodes: Sequence[ast.AST]) -> set[int]:
     """ids of string constants that are the path of a route *decorator*:
     ``@<router>.<method>("/path")`` on a function. Calls elsewhere are not exempt."""
     found: set[int] = set()
-    for node in ast.walk(tree):
+    for node in nodes:
         if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             continue
         for decorator in node.decorator_list:
@@ -86,8 +86,8 @@ def _route_paths(tree: ast.Module) -> set[int]:
     return found
 
 
-def _docstring_nodes(tree: ast.Module) -> set[int]:
-    owners = [tree, *(n for n in ast.walk(tree) if isinstance(n, _DOC_OWNERS))]
+def _docstring_nodes(tree: ast.Module, nodes: Sequence[ast.AST]) -> set[int]:
+    owners = [tree, *(n for n in nodes if isinstance(n, _DOC_OWNERS))]
     found: set[int] = set()
     for owner in owners:
         body = getattr(owner, "body", [])
@@ -111,8 +111,8 @@ def _names_port(target: ast.expr | str | None) -> bool:
     return "port" in name.lower()
 
 
-def _port_literals(tree: ast.Module) -> Iterator[ast.Constant]:
-    for node in ast.walk(tree):
+def _port_literals(nodes: Sequence[ast.AST]) -> Iterator[ast.Constant]:
+    for node in nodes:
         value: ast.expr | None = None
         if (
             (isinstance(node, ast.Assign) and any(_names_port(t) for t in node.targets))
@@ -131,14 +131,15 @@ def _port_literals(tree: ast.Module) -> Iterator[ast.Constant]:
 def check_source(source: str, rel: Path) -> list[Finding]:
     tree = ast.parse(source, filename=str(rel))
     lines = source.splitlines()
-    docstrings = _docstring_nodes(tree)
-    route_paths = _route_paths(tree)
+    nodes = list(ast.walk(tree))  # walked once: the repository check runs in the unit tier
+    docstrings = _docstring_nodes(tree, nodes)
+    route_paths = _route_paths(nodes)
 
     def allowed(line: int) -> bool:
         return 0 < line <= len(lines) and bool(PRAGMA.search(lines[line - 1]))
 
     findings: list[Finding] = []
-    for node in ast.walk(tree):
+    for node in nodes:
         if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
             continue
         if id(node) in docstrings or allowed(node.lineno):
@@ -148,7 +149,7 @@ def check_source(source: str, rel: Path) -> list[Finding]:
                 if not (kind == "API path" and id(node) in route_paths):
                     findings.append(Finding(rel, node.lineno, kind, node.value))
                 break
-    for node in _port_literals(tree):
+    for node in _port_literals(nodes):
         if not allowed(node.lineno):
             findings.append(Finding(rel, node.lineno, "port", str(node.value)))
     return sorted(findings, key=lambda f: (f.line, f.kind))

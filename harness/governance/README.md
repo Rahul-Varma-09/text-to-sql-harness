@@ -2,7 +2,7 @@
 
 Every agent-facing tool call goes through the gateway: token check, allow-list, role policy, argument validation, masking, budgets and audit. Deny by default.
 
-**Delivered in:** P6.1 (registry), P6.2 (gateway), P6.3–P6.5 (policy, tokens, approvals), P10.6
+**Delivered in:** P6.1 (registry), P6.2 (gateway), P6.3 (policy), P6.4 (tokens), P6.5 (approvals); P10.6 to come
 
 ## Public interface
 
@@ -42,7 +42,8 @@ with its own `Reason`:
 6. **Budget** (`BudgetLedger` on the cache store's atomic `incr`, so every process sees the
    same total): charged before the call; a failing call still costs its units.
 7. **Approval**: a `needs_approval` tool is not run; the validated call goes to the
-   `ApprovalQueue` and the result is `held` (P6.5 approves and runs it).
+   `ApprovalQueue` and the result is `held`. `ToolGateway.approve(approval_id, approver)`
+   runs it once approved (below).
 
 An allowed call runs as the caller (`ToolContext`); output outside the contract is
 `bad_output` and not passed on; sensitive fields are masked unless `ToolPolicy.clears` the
@@ -54,8 +55,8 @@ values) and one `governance.call` span.
 
 `CapabilityToken` (principal, scopes, budget, issue and expiry times, delegation `chain` of
 `Grant`s, `lineage` of parent token ids) is the claims model; the token service (below)
-signs and verifies it (`InMemoryTokens` is the test fake); `InMemoryApprovals` holds held
-calls until the approval service (P6.5).
+signs and verifies it (`InMemoryTokens` is the test fake); the approval service holds
+held calls (`InMemoryApprovals` is the test fake).
 `Container.gateway` wires it all over `Container.capabilities`.
 
 ## The token service (P6.4)
@@ -81,6 +82,41 @@ calls until the approval service (P6.5).
   sees them: production requires `MEMORY_CACHE_URL`.
 - Audit: `governance.token.issued` (who for, scopes, budget, expiry, lineage),
   `.revoked`, `.kill_switch`, with who did it.
+
+## The approval service (P6.5)
+
+`ApprovalService` (`Container.approvals`, the gateway's `ApprovalQueue`) keeps each held
+call as an event stream (`approval:<id>`) in the event store: durable, ordered, every step
+attributed. The state machine:
+
+| From | Step | To | Who |
+| --- | --- | --- | --- |
+| pending | `approve(id, by, note)` | approved | an approver |
+| approved | `complete(id, result)` | executed / failed | the gateway, right after |
+| pending | `reject(id, by, reason)` (reason required) | rejected | an approver |
+| pending | `cancel(id, by, reason)` | cancelled | whoever made the call, or an admin |
+| pending | `GOV_APPROVAL_TTL_S` passes | expired | (found on read; recorded then) |
+
+Only `pending` moves; the rest are final (`FINAL`). An approver is a **person** with one of
+`GOV_APPROVER_ROLES`, and never one involved in the call (**four eyes**: the caller, the
+user an agent acts for, every delegator). Each step appends with the stream's expected
+position, so two people deciding at once can't both win (`ConflictError` for the second).
+
+`ToolGateway.approve(approval_id, approver, note)` approves, then re-checks the token
+(`TokenVerifier.check`: revoked, an ancestor revoked, or the kill switch: `token_revoked`)
+and the tool's version (`tool_changed` if redeployed since), runs it as the caller with
+the roles it had when held, records the outcome (`complete`) and audits the call with
+`approved_by` and `held_call_id`. Budget was charged when the call was held.
+
+**Verdicts**: an `ApprovalReviewer` (Laya, P7.7; `NoReviewer` until then) may attach a
+`Verdict` (`approve` / `review` / `reject`, reasons, the rules that decided, the ruleset
+version) when the call is held, or later with `attach_verdict`. A failing reviewer never
+loses the call. In this release a verdict is advice for the approver; it never decides.
+
+**Inbox**: `pending(for_=approver, limit=)` lists open approvals oldest first, only those
+the approver may decide, from an index stream (`approvals:index`) of opened and closed
+approvals. `get(id)` returns an `Approval` (request, status, verdict, who decided, note,
+outcome). Every step is an audit entry, `governance.approval.<step>`.
 
 ## The policy file (P6.3)
 
@@ -132,5 +168,9 @@ same way when those features land.
 - `tests/unit/governance/test_token_service.py`: issue and verify, forged and foreign
   tokens, TTL caps, delegation limits, revocation (cascading, cross-process), the kill
   switch, audit, and expiry, revocation and the kill switch through the gateway.
+- `tests/unit/governance/test_approvals.py`: every state reachable, every illegal move
+  refused, who may decide or cancel, races and stale writes, expiry and the inbox,
+  verdicts, and approved calls through the gateway (runs as the caller; revoked token;
+  changed tool; audit).
 - `tests/unit/app/test_capabilities.py`: every built-in handler through the registry on
   the scripted ask lab (`testkit/asklab.py`), and `query.ask` through `Container.gateway`.

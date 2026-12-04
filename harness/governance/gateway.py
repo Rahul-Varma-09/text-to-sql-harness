@@ -12,6 +12,8 @@ tool. Deny by default: a call runs only when every check passes, in this order.
 6. **Budget**: the token has the units the tool costs left (charged before the call, so a
    failing call still counts: retries can't run up an unlimited bill).
 7. **Approval**: a tool that needs approval isn't run; the call is held for a person (P6.5).
+   ``approve`` runs it once a person approves: the token must still be unrevoked (the kill
+   switch stops held calls too) and the tool unchanged since the call was held.
 
 The handler then runs as the caller; its output must match the output contract, and
 sensitive fields are masked unless the policy clears the caller for them. Every call,
@@ -38,6 +40,7 @@ from harness.core import (
     Clock,
     CoreModel,
     HarnessError,
+    NotFoundError,
     Principal,
     PrincipalKind,
     Role,
@@ -86,6 +89,7 @@ class Reason(StrEnum):
     APPROVAL_REQUIRED = "approval_required"
     TOOL_FAILED = "tool_failed"
     BAD_OUTPUT = "bad_output"
+    TOOL_CHANGED = "tool_changed"
 
 
 class GatewayResult(CoreModel):
@@ -169,11 +173,22 @@ class ApprovalRequest(CoreModel):
     call_id: str
     tool: str
     version: str
-    principal: Principal
-    token_id: str
+    """The tool's version when the call was held; a different one at approval won't run."""
+    claims: CapabilityToken
+    """The token it was called with: re-checked for revocation before it runs."""
+    roles: frozenset[Role]
+    """The caller's effective roles when held (what masking judges the output by)."""
     arguments: dict[str, JsonValue]
     """Validated against the input contract: what will run if approved."""
     requested_at: AwareDatetime
+
+    @property
+    def principal(self) -> Principal:
+        return self.claims.principal
+
+    @property
+    def token_id(self) -> str:
+        return self.claims.token_id
 
 
 @runtime_checkable
@@ -182,15 +197,34 @@ class ApprovalQueue(Protocol):
         """Put a held call in front of the people who may approve it."""
         ...
 
+    async def approve(self, approval_id: str, by: Principal, note: str = "") -> ApprovalRequest:
+        """Record ``by``'s approval of a pending call and return it to run; an error when it
+        isn't pending or ``by`` may not approve it."""
+        ...
+
+    async def complete(self, approval_id: str, result: GatewayResult) -> None:
+        """Record how the approved call went."""
+        ...
+
 
 class InMemoryApprovals:
-    """Held calls in this process: the fake, and the default until P6.5."""
+    """Held calls in a list: the fake for tests (the app uses ``ApprovalService``)."""
 
     def __init__(self) -> None:
         self.requests: list[ApprovalRequest] = []
+        self.results: dict[str, GatewayResult] = {}
 
     async def request(self, request: ApprovalRequest) -> None:
         self.requests.append(request)
+
+    async def approve(self, approval_id: str, by: Principal, note: str = "") -> ApprovalRequest:
+        for request in self.requests:
+            if request.approval_id == approval_id and approval_id not in self.results:
+                return request
+        raise NotFoundError(f"no pending approval {approval_id!r}")
+
+    async def complete(self, approval_id: str, result: GatewayResult) -> None:
+        self.results[approval_id] = result
 
 
 # ------------------------------------------------------------------ budgets
@@ -323,7 +357,7 @@ class ToolGateway:
                     )
                 remaining = await self._budget(claims, spec)
                 if spec.needs_approval:
-                    result = await self._hold(call_id, claims, spec, validated, remaining)
+                    result = await self._hold(call_id, claims, roles, spec, validated, remaining)
                 else:
                     result = await self._run(call_id, claims, roles, spec, validated, remaining)
             except _Refused as refused:
@@ -425,7 +459,13 @@ class ToolGateway:
     # ---- what happens to an allowed call
 
     async def _hold(
-        self, call_id: str, claims: CapabilityToken, spec: ToolSpec, validated: Any, remaining: int
+        self,
+        call_id: str,
+        claims: CapabilityToken,
+        roles: frozenset[Role],
+        spec: ToolSpec,
+        validated: Any,
+        remaining: int,
     ) -> GatewayResult:
         approval_id = f"approval-{uuid4().hex}"
         await self._approvals.request(
@@ -434,8 +474,8 @@ class ToolGateway:
                 call_id=call_id,
                 tool=spec.name,
                 version=spec.version,
-                principal=claims.principal,
-                token_id=claims.token_id,
+                claims=claims,
+                roles=roles,
                 arguments=validated.model_dump(mode="json"),
                 requested_at=self._clock.now(),
             )
@@ -450,6 +490,58 @@ class ToolGateway:
             units=spec.budget_units,
             remaining_units=remaining,
         )
+
+    async def approve(self, approval_id: str, approver: Principal, note: str = "") -> GatewayResult:
+        """Approve a held call as ``approver`` and run it as its caller. The approval queue
+        decides whether ``approver`` may (errors pass through: nothing ran, nothing is
+        recorded here); then the token must not be revoked and the tool must be the version
+        that was held. Either way the outcome goes back to the queue and the audit trail."""
+        request = await self._approvals.approve(approval_id, approver, note)
+        call_id = f"call-{uuid4().hex}"
+        claims = request.claims
+        remaining = claims.budget_units - await self._ledger.spent(claims)
+        audit: dict[str, JsonValue] = {
+            "args_digest": _digest(request.arguments),
+            "held_call_id": request.call_id,
+            "approved_by": _actor(approver),
+        }
+        with self._tracer.stage(
+            "call",
+            attributes={"t2s.tool": request.tool, "t2s.call_id": call_id, "t2s.approval": True},
+        ) as span:
+            result = await self._run_approved(call_id, request, remaining)
+            span.set_attribute("t2s.decision", result.decision.value)
+            span.set_attribute("t2s.reason", result.reason.value)
+            span.set_attribute("t2s.principal", _actor(claims.principal))
+        await self._approvals.complete(approval_id, result)
+        await self._record(result, claims, audit)
+        return result
+
+    async def _run_approved(
+        self, call_id: str, request: ApprovalRequest, remaining: int
+    ) -> GatewayResult:
+        def refused(reason: Reason, message: str) -> GatewayResult:
+            return GatewayResult(
+                call_id=call_id,
+                tool=request.tool,
+                decision=Decision.DENIED,
+                reason=reason,
+                message=message,
+                approval_id=request.approval_id,
+            )
+
+        try:
+            await self._tokens.check(request.claims)
+        except TokenError as exc:
+            return refused(Reason(exc.code), f"the token can't be used any more: {exc}")
+        if request.tool not in self._registry or (
+            self._registry.get(request.tool).spec.version != request.version
+        ):
+            return refused(Reason.TOOL_CHANGED, f"{request.tool!r} changed since the call was held")
+        spec = self._registry.get(request.tool).spec
+        validated = spec.input_model.model_validate(request.arguments)
+        result = await self._run(call_id, request.claims, request.roles, spec, validated, remaining)
+        return result.model_copy(update={"approval_id": request.approval_id})
 
     async def _run(
         self,

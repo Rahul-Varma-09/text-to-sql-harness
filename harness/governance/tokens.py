@@ -89,6 +89,12 @@ class TokenVerifier(Protocol):
         forged or revoked. Expiry is the gateway's check, against its clock."""
         ...
 
+    async def check(self, claims: CapabilityToken) -> None:
+        """``TokenRevokedError`` when ``claims`` (verified earlier) has since been revoked,
+        directly, through a token it was delegated from, or by the kill switch: a held call
+        is checked again before it runs."""
+        ...
+
 
 class InMemoryTokens:
     """Opaque random tokens held in this process: a fake for tests. The app uses the token
@@ -110,9 +116,12 @@ class InMemoryTokens:
         claims = self._claims.get(token)
         if claims is None:
             raise TokenError("unknown token")
-        if claims.token_id in self._revoked:
-            raise TokenRevokedError("the token was revoked")
+        await self.check(claims)
         return claims
+
+    async def check(self, claims: CapabilityToken) -> None:
+        if {claims.token_id, *claims.lineage} & self._revoked:
+            raise TokenRevokedError("the token was revoked")
 
 
 def remaining_s(claims: CapabilityToken, now: datetime) -> int:

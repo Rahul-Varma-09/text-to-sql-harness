@@ -225,10 +225,11 @@ class TokenService:
             raise TokenError("the token's claims are malformed") from exc
         if claims.token_id != payload["jti"]:
             raise TokenError("the token's id doesn't match its claims")
-        await self._not_revoked(claims)
+        await self.check(claims)
         return claims
 
-    async def _not_revoked(self, claims: CapabilityToken) -> None:
+    async def check(self, claims: CapabilityToken) -> None:
+        """Refuse ``claims`` if it, a token it came from, or the kill switch revoked it."""
         for token_id in (*claims.lineage, claims.token_id):
             if await self._cache.get(self._revoked_key(token_id)) is not None:
                 raise TokenRevokedError(

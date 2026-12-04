@@ -28,9 +28,9 @@ from harness.core import (
     VectorStore,
 )
 from harness.governance import (
+    ApprovalService,
     BudgetLedger,
     CapabilityRegistry,
-    InMemoryApprovals,
     TokenService,
     ToolGateway,
     derive_key,
@@ -156,8 +156,8 @@ class Container:
     """Background work: Celery when CELERY_BROKER_URL is set, else run in the request."""
     tool_tokens: TokenService
     """Capability tokens for the gateway (P6.4): signed, revocable, with the kill switch."""
-    approvals: InMemoryApprovals
-    """Tool calls held for approval, in this process until the approval service (P6.5)."""
+    approvals: ApprovalService
+    """Tool calls held for a person's approval (P6.5), on the event store."""
 
     @property
     def users(self) -> UserStore:
@@ -458,7 +458,13 @@ def build_container(
         ),
         jobs=_jobs(settings, ingestion),
         tool_tokens=_tool_tokens(settings, cache, stores, clock),
-        approvals=InMemoryApprovals(),
+        approvals=ApprovalService(
+            stores.events,
+            stores.audit,
+            clock,
+            ttl_s=settings.governance.approval_ttl_s,
+            approver_roles=frozenset(settings.governance.approver_roles),
+        ),
     )
 
 

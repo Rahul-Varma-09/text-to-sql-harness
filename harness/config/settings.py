@@ -24,6 +24,8 @@ from pydantic import (
     model_validator,
 )
 
+from harness.core import Role
+
 # ------------------------------------------------------------------ value types
 
 
@@ -541,6 +543,11 @@ class GovernanceSettings(BaseModel):
     """How long a tool token lives unless its issuer asks for less (or more, up to the max)."""
     token_max_ttl_s: PositiveInt
     """The longest a tool token may live; revocations and the kill switch are kept this long."""
+
+    approval_ttl_s: PositiveInt
+    """How long a held call waits for a decision before it expires (P6.5)."""
+    approver_roles: Annotated[tuple[Role, ...], BeforeValidator(_split_csv), Field(min_length=1)]
+    """Roles that may approve or reject held calls (never one's own, nor one's agent's)."""
 
     @model_validator(mode="after")
     def _ttls(self) -> Self:
