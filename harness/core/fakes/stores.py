@@ -7,6 +7,7 @@ from harness.core.fakes.users import InMemoryUserStore
 from harness.core.ports.audit import AuditLog
 from harness.core.ports.catalog import CatalogStore
 from harness.core.ports.events import EventStore
+from harness.core.ports.notifications import EventNotifier
 from harness.core.ports.users import UserStore
 
 
@@ -33,6 +34,10 @@ class InMemoryStores:
 
     @property
     def events(self) -> EventStore:
+        return self._events
+
+    @property
+    def notifier(self) -> EventNotifier:
         return self._events
 
     async def open(self) -> None:

@@ -16,6 +16,12 @@ from harness.core._base import CoreModel
 from harness.core.principal import Principal
 from harness.core.task import TaskEnvelope
 
+TASK_STREAM_PREFIX = "task:"
+"""Each task's events: ``task:<task_id>`` (submitted, started, tool_called, noted, then
+succeeded, failed or cancelled). Every adapter writes them; the task board reads them."""
+TASK_INDEX_STREAM = "tasks:index"
+"""One ``task.listed`` event (``task_id``) per task, oldest first."""
+
 ORCHESTRATORS_ENTRY_POINT_GROUP = "t2s.orchestrators"
 """Entry-point group of orchestrator factories: ``in_process`` built in, ``hermes`` (P6.8)."""
 

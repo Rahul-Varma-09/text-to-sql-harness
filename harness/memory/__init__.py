@@ -1,6 +1,15 @@
 """Conversation memory: the append-only session log, the working set projected from it, and
-IR deltas that turn follow-ups into changes to the previous query (P3.9)."""
+IR deltas that turn follow-ups into changes to the previous query (P3.9); the task board
+(P6.9)."""
 
+from harness.memory.board import (
+    BoardNote,
+    BoardStep,
+    BoardTask,
+    TaskBoard,
+    apply_task,
+    project_task,
+)
 from harness.memory.delta import IRDelta, MergeError, MergeResult, merge
 from harness.memory.session import (
     ANSWER_GIVEN,
@@ -36,18 +45,24 @@ __all__ = [
     "ROUTE_DECIDED",
     "SESSION_STARTED",
     "TURN_FAILED",
+    "BoardNote",
+    "BoardStep",
+    "BoardTask",
     "ConversationSummary",
     "IRDelta",
     "MergeError",
     "MergeResult",
     "Rating",
     "SessionMemory",
+    "TaskBoard",
     "Turn",
     "TurnClosedError",
     "WorkingSet",
     "apply",
+    "apply_task",
     "history_id",
     "merge",
     "project",
+    "project_task",
     "stream_id",
 ]

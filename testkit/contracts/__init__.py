@@ -18,6 +18,7 @@ from testkit.contracts.compiler import QueryCompilerContract
 from testkit.contracts.events import EventStoreContract
 from testkit.contracts.llm import LlmClientContract
 from testkit.contracts.memory import SessionMemoryContract
+from testkit.contracts.notifier import EventNotifierContract
 from testkit.contracts.orchestrator import OrchestratorContract
 from testkit.contracts.semantic import SemanticStoreContract
 from testkit.contracts.source import SourceAdapterContract
@@ -30,6 +31,7 @@ __all__ = [
     "CacheStoreContract",
     "CatalogStoreContract",
     "ClockContract",
+    "EventNotifierContract",
     "EventStoreContract",
     "LlmClientContract",
     "OrchestratorContract",

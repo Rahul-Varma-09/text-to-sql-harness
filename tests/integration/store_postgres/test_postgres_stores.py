@@ -24,10 +24,11 @@ from adapter_store_postgres import (
 from app.container import build_container
 from app.factory import create_app
 from harness.config import Settings, load_settings
-from harness.core import AuditLog, CatalogStore, EventStore, UserStore
+from harness.core import AuditLog, CatalogStore, EventNotifier, EventStore, UserStore
 from testkit.contracts import (
     AuditLogContract,
     CatalogStoreContract,
+    EventNotifierContract,
     EventStoreContract,
     SessionMemoryContract,
     UserStoreContract,
@@ -197,6 +198,18 @@ async def test_the_audit_log_is_append_only(stores: PostgresStores, migrated: st
 
 
 class TestPostgresEventStore(EventStoreContract):
+    @pytest.fixture
+    def store(self, stores: PostgresStores) -> EventStore:
+        return stores.events
+
+
+class TestPostgresEventNotifier(EventNotifierContract):
+    """LISTEN/NOTIFY from the ``events`` trigger (migration 0006), across connections."""
+
+    @pytest.fixture
+    def notifier(self, stores: PostgresStores) -> EventNotifier:
+        return stores.notifier
+
     @pytest.fixture
     def store(self, stores: PostgresStores) -> EventStore:
         return stores.events

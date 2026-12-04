@@ -56,7 +56,7 @@ from harness.knowledge import (
     ValueIndex,
     load_glossary,
 )
-from harness.memory import SessionMemory
+from harness.memory import SessionMemory, TaskBoard
 from harness.observability import (
     Telemetry,
     Tracer,
@@ -226,6 +226,13 @@ class Container:
         """Task kinds the in-process orchestrator runs; features add theirs (insights sweeps
         in P7, agents in P9) before the first task starts."""
         return {}
+
+    @cached_property
+    def task_board(self) -> TaskBoard:
+        """Every task as it stands, live (P6.9); the API starts and stops it."""
+        return TaskBoard(
+            self.stores.events, self.stores.notifier, size=self.settings.orchestration.board_size
+        )
 
     @cached_property
     def orchestrators(self) -> dict[Lane, GovernedOrchestrator]:

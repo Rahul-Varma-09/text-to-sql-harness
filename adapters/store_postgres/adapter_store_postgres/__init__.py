@@ -20,9 +20,10 @@ from adapter_store_postgres.migrations import (
     discover,
     plan,
 )
+from adapter_store_postgres.notifications import PostgresEventNotifier
 from adapter_store_postgres.users import PostgresUserStore
 from harness.config import Settings
-from harness.core import AuditLog, CatalogStore, EventStore, UserStore
+from harness.core import AuditLog, CatalogStore, EventNotifier, EventStore, UserStore
 
 
 class SchemaNotReadyError(RuntimeError):
@@ -43,6 +44,7 @@ class PostgresStores:
         self._catalog = PostgresCatalogStore(self._pool)
         self._audit = PostgresAuditLog(self._pool)
         self._events = PostgresEventStore(self._pool)
+        self._notifier = PostgresEventNotifier(dsn)
 
     @property
     def users(self) -> UserStore:
@@ -59,6 +61,10 @@ class PostgresStores:
     @property
     def events(self) -> EventStore:
         return self._events
+
+    @property
+    def notifier(self) -> EventNotifier:
+        return self._notifier
 
     async def open(self) -> None:
         pending = await Migrator(self._dsn).pending()
@@ -86,6 +92,7 @@ __all__ = [
     "Migrator",
     "PostgresAuditLog",
     "PostgresCatalogStore",
+    "PostgresEventNotifier",
     "PostgresStores",
     "PostgresUserStore",
     "SchemaNotReadyError",

@@ -6,7 +6,8 @@ Scion (production, P10). A task kind is a registered ``TaskHandler``; it gets a
 task's token, counted against the envelope's step budget.
 
 Every step is an event on the task's stream (``task:<id>``): submitted, started, each tool
-call, then succeeded, failed or cancelled. The state anyone reads is folded from those
+call and note, then succeeded, failed or cancelled; each task is also listed on
+``tasks:index``. The state anyone reads is folded from those
 events, so it outlives the run and the task board (P6.9) projects the same stream. At most
 ORCH_MAX_CONCURRENT tasks run at once; the rest wait as queued. A task still unfinished in
 the events but not running here was cut off by a restart: cancelling it records that.
@@ -23,6 +24,8 @@ from pydantic import JsonValue, PositiveInt, SecretStr
 
 from harness.core import (
     NEW_STREAM,
+    TASK_INDEX_STREAM,
+    TASK_STREAM_PREFIX,
     Clock,
     ConcurrencyConflictError,
     ConflictError,
@@ -42,7 +45,8 @@ from harness.governance import GatewayResult
 
 log = logging.getLogger(__name__)
 
-STREAM_PREFIX = "task:"
+STREAM_PREFIX = TASK_STREAM_PREFIX
+INDEX_STREAM = TASK_INDEX_STREAM
 ORCHESTRATOR_ACTOR = "orchestrator"
 
 
@@ -56,20 +60,21 @@ class StepBudgetExceededError(HarnessError):
     """The task asked for more tool calls than its budget's ``max_steps``."""
 
 
+Append = Callable[[str, dict[str, JsonValue]], Awaitable[None]]
+"""Records one of the task's events (``tool_called``, ``noted``) on its stream."""
+
+
 class TaskContext:
-    """What a running task may do: call tools (governed, counted) and nothing else."""
+    """What a running task may do: call tools (governed, counted) and post notes to the
+    task board, nothing else."""
 
     def __init__(
-        self,
-        envelope: TaskEnvelope,
-        token: SecretStr,
-        tools: ToolCaller,
-        record: Callable[[GatewayResult], Awaitable[None]],
+        self, envelope: TaskEnvelope, token: SecretStr, tools: ToolCaller, append: Append
     ) -> None:
         self.envelope = envelope
         self._token = token
         self._tools = tools
-        self._record = record
+        self._append = append
         self.steps = 0
 
     @property
@@ -90,8 +95,25 @@ class TaskContext:
             )
         self.steps += 1
         result = await self._tools.call(self._token.get_secret_value(), tool, arguments)
-        await self._record(result)
+        await self._append(
+            "tool_called",
+            {
+                "tool": result.tool,
+                "call_id": result.call_id,
+                "decision": result.decision.value,
+                "reason": result.reason.value,
+            },
+        )
         return result
+
+    async def note(
+        self, text: str, *, kind: str = "progress", data: Mapping[str, JsonValue] | None = None
+    ) -> None:
+        """Tell whoever watches the task board what the task is doing: a plan step, progress,
+        something found. Not a step: notes cost nothing."""
+        if not text.strip():
+            raise ValueError("a note needs text")
+        await self._append("noted", {"kind": kind, "text": text, "data": dict(data or {})})
 
 
 TaskHandler = Callable[[TaskEnvelope, TaskContext], Awaitable[TaskResult]]
@@ -112,6 +134,8 @@ def _fold(events: Sequence[Event]) -> TaskRun:
             state |= {"status": TaskStatus.RUNNING, "started_at": event.occurred_at}
         elif step == "tool_called":
             state["steps"] += 1
+        elif step not in ("succeeded", "failed", "cancelled"):
+            continue  # notes and anything later phases add: the board's, not the run's
         else:
             state |= {"status": TaskStatus(step), "finished_at": event.occurred_at}
             state |= {k: v for k, v in event.payload.items() if k != "steps"}
@@ -159,6 +183,8 @@ class InProcessOrchestrator:
             await self._events.append(self._stream(envelope.task_id), [submitted], NEW_STREAM)
         except ConcurrencyConflictError as exc:
             raise ConflictError(f"task {envelope.task_id} already exists") from exc
+        listed: dict[str, JsonValue] = {"task_id": str(envelope.task_id)}
+        await self._events.append(INDEX_STREAM, [self._draft("listed", ORCHESTRATOR_ACTOR, listed)])
         self._running[envelope.task_id] = asyncio.create_task(
             self._run(envelope, token.token, handler), name=f"task-{envelope.task_id}"
         )
@@ -195,16 +221,10 @@ class InProcessOrchestrator:
     async def _run(self, envelope: TaskEnvelope, token: SecretStr, handler: TaskHandler) -> None:
         task_id = envelope.task_id
 
-        async def record(result: GatewayResult) -> None:
-            payload: dict[str, JsonValue] = {
-                "tool": result.tool,
-                "call_id": result.call_id,
-                "decision": result.decision.value,
-                "reason": result.reason.value,
-            }
-            await self._append(task_id, "tool_called", ORCHESTRATOR_ACTOR, payload)
+        async def append(step: str, payload: dict[str, JsonValue]) -> None:
+            await self._append(task_id, step, ORCHESTRATOR_ACTOR, payload)
 
-        context = TaskContext(envelope, token, self._tools, record)
+        context = TaskContext(envelope, token, self._tools, append)
         try:
             async with self._slots:
                 await self._append(task_id, "started", ORCHESTRATOR_ACTOR, {})

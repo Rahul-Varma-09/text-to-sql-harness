@@ -1,8 +1,8 @@
 # harness.memory
 
 Conversation memory: an append-only event stream per session, the working set projected from
-it, and IR deltas that turn follow-ups into changes to the previous query. The task-board
-projection with live notifications comes in P6.9.
+it, and IR deltas that turn follow-ups into changes to the previous query; the task board,
+projected from the task streams and kept live by notifications (P6.9).
 
 **Delivered in:** P3.9 (sessions, working set, deltas), P6.9 (task board)
 
@@ -17,6 +17,10 @@ submodules.
 - `WorkingSet`: `turns`, `open_turn`, `base` (what a follow-up changes), `last_seq`;
   `project(session_id, events)` and `apply(state, event)` build it.
 - `IRDelta`, `merge(base, delta) -> MergeResult(ir, changes)`, `MergeError`.
+- `TaskBoard(events, notifier, size=)`: `start()` / `stop()`, `rebuild()`, `refresh(task_id)`,
+  `tasks(for_=, status=)`, `get(task_id, for_=)`, `children(task_id)`, `subscribe()`;
+  `BoardTask`, `BoardStep`, `BoardNote`; `project_task(events, task)` and
+  `apply_task(task, event)` build a task.
 
 ## Sessions as event streams (P3.9)
 
@@ -96,3 +100,38 @@ also a dimension, a member as both metric and dimension) raises `MergeError` wit
 - `tests/unit/memory/test_session.py`: the fold and replay.
 - `testkit/contracts/memory.py`: the session suite, run on the in-memory store (T2) and on
   Postgres (T3).
+
+## The task board (P6.9)
+
+Every task as it stands now, for the orchestrator, agents (P9), Laya and the Task monitor
+(P6.10). It is a **projection** of the task streams the orchestrator writes (`task:<id>`;
+`tasks:index` lists them):
+
+| Event | Effect on the `BoardTask` |
+|---|---|
+| `task.submitted` | the task: kind, who it runs as and for, parent, depth, `queued` |
+| `task.started` | `running`, started at |
+| `task.tool_called` | a step: tool, decision, reason |
+| `task.noted` | a note: kind (`plan`, `progress`, `finding`), text, data (`TaskContext.note`) |
+| `task.succeeded` / `failed` / `cancelled` | final status, summary, error, who cancelled |
+
+The fold is pure and incremental (`project_task`), skips unknown types and never applies an
+event twice (`last_seq`), so the board can be thrown away and **rebuilt from events** at any
+time; a test checks a live board equals one rebuilt from the same events. `rebuild` keeps
+the newest `ORCH_BOARD_SIZE` tasks; when over, finished tasks drop off first.
+
+**Live**: `start` (the API's lifespan) listens on the `EventNotifier` port for task-stream
+changes, *then* rebuilds, then follows: each change reads the task's events after
+`last_seq`. On Postgres a trigger on `events` (migration `0006_event_notify`) sends
+`pg_notify('t2s_events', '<stream> <seq>')` at commit, and `PostgresEventNotifier` LISTENs on
+its own connection, so tasks run by any process appear; in memory the event store notifies
+its own listeners. If the notifications are lost (the database restarts) the follower logs
+it, listens again and rebuilds. `subscribe()` streams each changed task to a watcher.
+
+**Scoped views**: `tasks(for_=p)` / `get(id, for_=p)` show a principal the tasks they run,
+the tasks run for them (an agent's on their behalf), and everything those started; admins
+see all. A task outside the view is "not found", the same as a missing one.
+
+Tests: `tests/unit/memory/test_board.py` (fold, prefixes, idempotence, rebuild vs live,
+size, reconnect, scoped views; T1), `testkit/contracts/notifier.py` on the in-memory store
+(T2) and on Postgres LISTEN/NOTIFY (`tests/integration/store_postgres`, T3).

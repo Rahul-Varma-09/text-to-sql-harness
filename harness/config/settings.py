@@ -537,6 +537,8 @@ class OrchestrationSettings(BaseModel):
     """In-process tasks running at once; the rest wait queued."""
     tool_units: PositiveInt
     """A task's tool budget when its envelope sets none (capped at its submitter's)."""
+    board_size: PositiveInt
+    """Tasks the task board keeps, newest first (finished ones drop off first)."""
 
 
 class GovernanceSettings(BaseModel):

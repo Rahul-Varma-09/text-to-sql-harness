@@ -56,10 +56,12 @@ def create_app(settings: Settings | None = None, *, container: Container | None 
             await container.regenerate_cube_model()
             warming = asyncio.create_task(container.warm_compiler())  # C6, in the background
             indexing = asyncio.create_task(container.refresh_indexes())  # likewise
+            await container.task_board.start()  # built from the events, then live
             yield
         finally:
             warming.cancel()
             indexing.cancel()
+            await container.task_board.stop()
             await container.stores.close()
             await release(container.compiler)
             await container.source_pool.close()

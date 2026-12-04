@@ -8,6 +8,7 @@ from typing import Protocol, runtime_checkable
 from harness.core.ports.audit import AuditLog
 from harness.core.ports.catalog import CatalogStore
 from harness.core.ports.events import EventStore
+from harness.core.ports.notifications import EventNotifier
 from harness.core.ports.users import UserStore
 
 STORES_ENTRY_POINT_GROUP = "t2s.stores"
@@ -27,6 +28,11 @@ class StoreBundle(Protocol):
     @property
     def events(self) -> EventStore:
         """The append-only event log behind conversation memory (P3.9)."""
+        ...
+
+    @property
+    def notifier(self) -> EventNotifier:
+        """Word of new events, from every process (P6.9)."""
         ...
 
     async def open(self) -> None:

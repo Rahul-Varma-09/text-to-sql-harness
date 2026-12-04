@@ -1,17 +1,20 @@
-"""In-memory EventStore."""
+"""In-memory EventStore; it is also the in-memory EventNotifier (P6.9)."""
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
 from uuid import uuid4
 
 from harness.core.errors import ConcurrencyConflictError
 from harness.core.event import Event, EventDraft
+from harness.core.ports.notifications import ChangeStream, StreamChange
 
 
 class InMemoryEventStore:
     def __init__(self) -> None:
         self._streams: dict[str, list[Event]] = {}
         self._lock = asyncio.Lock()
+        self._listeners: list[tuple[str, ChangeStream]] = []
 
     async def append(
         self,
@@ -37,7 +40,22 @@ class InMemoryEventStore:
             )
             if new:
                 self._streams[stream_id] = [*stream, *new]
+                for prefix, listener in self._listeners:
+                    if stream_id.startswith(prefix):
+                        for event in new:
+                            change = StreamChange(stream_id=stream_id, seq=event.seq)
+                            listener.put(change)
             return new
+
+    @asynccontextmanager
+    async def listen(self, prefix: str) -> AsyncIterator[AsyncIterator[StreamChange]]:
+        stream = ChangeStream()
+        listener = (prefix, stream)
+        self._listeners.append(listener)
+        try:
+            yield stream
+        finally:
+            self._listeners.remove(listener)
 
     async def read(
         self, stream_id: str, from_seq: int = 0, to_seq: int | None = None
