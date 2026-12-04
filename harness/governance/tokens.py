@@ -1,4 +1,5 @@
-"""Capability tokens (P6.2 claims; P6.4 adds signing, revocation storage and the kill switch).
+"""Capability tokens: the claims (P6.2); signing, revocation and the kill switch are the
+token service's (``token_service.py``, P6.4).
 
 A token says who may call which tools, for how long, within what budget, and through which
 chain of delegation: a user grants an agent part of their rights, the agent may grant a
@@ -37,6 +38,9 @@ class CapabilityToken(CoreModel):
     chain: tuple[Grant, ...] = ()
     """Who delegated, root first (the user, then each agent that passed it on). Empty for a
     token issued to the caller directly."""
+    lineage: tuple[str, ...] = ()
+    """The ids of the tokens it was delegated from, root first: revoking any of them
+    revokes this one too (P6.4)."""
 
     @model_validator(mode="after")
     def _sane(self) -> Self:
@@ -87,8 +91,8 @@ class TokenVerifier(Protocol):
 
 
 class InMemoryTokens:
-    """Opaque random tokens held in this process: the fake for tests and the default until
-    the token service (P6.4) signs and stores them."""
+    """Opaque random tokens held in this process: a fake for tests. The app uses the token
+    service (``TokenService``)."""
 
     def __init__(self) -> None:
         self._claims: dict[str, CapabilityToken] = {}

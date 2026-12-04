@@ -36,6 +36,12 @@ from harness.governance.registry import (
     ToolSpec,
     UnknownToolError,
 )
+from harness.governance.token_service import (
+    IssuedToken,
+    KillSwitch,
+    TokenService,
+    derive_key,
+)
 from harness.governance.tokens import (
     CapabilityToken,
     Grant,
@@ -100,6 +106,8 @@ __all__ = [
     "Handler",
     "InMemoryApprovals",
     "InMemoryTokens",
+    "IssuedToken",
+    "KillSwitch",
     "Limit",
     "MemberOutput",
     "ObjectColumn",
@@ -116,6 +124,7 @@ __all__ = [
     "SpecPolicy",
     "TokenError",
     "TokenRevokedError",
+    "TokenService",
     "TokenVerifier",
     "Tool",
     "ToolContext",
@@ -126,6 +135,7 @@ __all__ = [
     "ToolSpec",
     "UnknownToolError",
     "covers",
+    "derive_key",
     "load_policy",
     "mask",
     "parse_policy",

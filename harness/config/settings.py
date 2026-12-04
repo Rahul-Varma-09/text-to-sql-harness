@@ -63,6 +63,11 @@ RoutePath = Annotated[str, Field(pattern=r"^/[a-z0-9][a-z0-9.-]*$")]
 SigningKey = Annotated[
     SecretStr, BeforeValidator(_required), AfterValidator(_min_secret_length(32))
 ]
+OptionalSigningKey = Annotated[
+    SecretStr | None,
+    BeforeValidator(_blank_to_none),
+    AfterValidator(lambda v: v if v is None else _min_secret_length(32)(v)),
+]
 
 UiFeature = Literal[
     "chat",
@@ -529,6 +534,19 @@ class GovernanceSettings(BaseModel):
     sensitive field. Checked against the tools when the app starts."""
     default: Literal["deny", "allow"]
     """What happens when no policy rule matches a call. Production accepts only deny."""
+    token_signing_key: OptionalSigningKey
+    """Signs tool tokens (P6.4); unset: derived from AUTH_JWT_SIGNING_KEY (a different key,
+    so an access token never passes as a tool token or the other way round)."""
+    token_ttl_s: PositiveInt
+    """How long a tool token lives unless its issuer asks for less (or more, up to the max)."""
+    token_max_ttl_s: PositiveInt
+    """The longest a tool token may live; revocations and the kill switch are kept this long."""
+
+    @model_validator(mode="after")
+    def _ttls(self) -> Self:
+        if self.token_ttl_s > self.token_max_ttl_s:
+            raise ValueError("GOV_TOKEN_TTL_S must not exceed GOV_TOKEN_MAX_TTL_S")
+        return self
 
 
 class CacheSettings(BaseModel):
@@ -740,6 +758,11 @@ class Settings(BaseModel):
             raise ValueError("APP_ENV=prod requires LLM_MODE=live")
         if self.app.env == "prod" and self.governance.default != "deny":
             raise ValueError("APP_ENV=prod requires GOV_DEFAULT=deny")
+        if self.app.env == "prod" and self.stores.memory_cache_url is None:
+            raise ValueError(
+                "APP_ENV=prod requires MEMORY_CACHE_URL: tool budgets, token revocations "
+                "and the kill switch must be shared by every process"
+            )
         return self
 
 

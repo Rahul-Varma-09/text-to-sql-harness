@@ -53,9 +53,34 @@ version and deciding rule, registry fingerprint, units, masked paths, an argumen
 values) and one `governance.call` span.
 
 `CapabilityToken` (principal, scopes, budget, issue and expiry times, delegation `chain` of
-`Grant`s) is the claims model; `InMemoryTokens` holds them until the token service (P6.4)
-signs and stores them; `InMemoryApprovals` until the approval service (P6.5).
+`Grant`s, `lineage` of parent token ids) is the claims model; the token service (below)
+signs and verifies it (`InMemoryTokens` is the test fake); `InMemoryApprovals` holds held
+calls until the approval service (P6.5).
 `Container.gateway` wires it all over `Container.capabilities`.
+
+## The token service (P6.4)
+
+`TokenService` (`Container.tool_tokens`, the gateway's `TokenVerifier`):
+
+- `issue(principal, scopes, budget_units=, by=, ttl_s=)` signs a JWT (`typ` `capability`,
+  issuer `APP_NAME`, `AUTH_JWT_ALGORITHM`) carrying the whole claims, keyed by
+  `GOV_TOKEN_SIGNING_KEY`, or a key derived from `AUTH_JWT_SIGNING_KEY` when unset (never the
+  same key, so access and tool tokens can't pass as each other). Lifetime `GOV_TOKEN_TTL_S`
+  unless asked, never over `GOV_TOKEN_MAX_TTL_S`. Returns `IssuedToken(token, claims)`; the
+  bearer string is never stored or logged.
+- `delegate(parent, to, scopes, budget_units=, ttl_s=)` carves a token for an agent out of
+  one it holds: scopes within, budget at most, expiry at most the parent's, depth at most
+  `GOV_DELEGATION_MAX_DEPTH`; appends a `Grant` to the chain and the parent's id to
+  `lineage`.
+- `verify(token)`: signature, issuer, type, claims; then revocation of the token or any
+  ancestor, then the kill switch (`TokenError` / `TokenRevokedError`). Expiry stays the
+  gateway's check, against its clock.
+- `revoke(token_id, by=, reason=)` and `engage_kill_switch(by=, reason=)` (every token issued
+  until now is refused; new ones work), `kill_switch()` for the state. Both live in the
+  cache store for `GOV_TOKEN_MAX_TTL_S`, longer than any token they stop, so every process
+  sees them: production requires `MEMORY_CACHE_URL`.
+- Audit: `governance.token.issued` (who for, scopes, budget, expiry, lineage),
+  `.revoked`, `.kill_switch`, with who did it.
 
 ## The policy file (P6.3)
 
@@ -104,5 +129,8 @@ same way when those features land.
 - `tests/unit/governance/test_policy.py`: deny by default, deny wins, roles, kinds,
   argument limits, clear rules, version stability, every bad-file case, the shipped policy
   against the built-in tools, the production default and startup refusal.
+- `tests/unit/governance/test_token_service.py`: issue and verify, forged and foreign
+  tokens, TTL caps, delegation limits, revocation (cascading, cross-process), the kill
+  switch, audit, and expiry, revocation and the kill switch through the gateway.
 - `tests/unit/app/test_capabilities.py`: every built-in handler through the registry on
   the scripted ask lab (`testkit/asklab.py`), and `query.ask` through `Container.gateway`.

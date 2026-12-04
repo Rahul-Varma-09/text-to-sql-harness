@@ -31,8 +31,9 @@ from harness.governance import (
     BudgetLedger,
     CapabilityRegistry,
     InMemoryApprovals,
-    InMemoryTokens,
+    TokenService,
     ToolGateway,
+    derive_key,
     load_policy,
 )
 from harness.jobs import CeleryJobs, InlineJobs, JobQueue, create_producer
@@ -153,8 +154,8 @@ class Container:
     """Whole answers by resolved plan, model version and scope (P3.10)."""
     jobs: JobQueue
     """Background work: Celery when CELERY_BROKER_URL is set, else run in the request."""
-    tool_tokens: InMemoryTokens
-    """Capability tokens for the gateway, in this process until the token service (P6.4)."""
+    tool_tokens: TokenService
+    """Capability tokens for the gateway (P6.4): signed, revocable, with the kill switch."""
     approvals: InMemoryApprovals
     """Tool calls held for approval, in this process until the approval service (P6.5)."""
 
@@ -456,8 +457,29 @@ def build_container(
             tracer=query_tracer,
         ),
         jobs=_jobs(settings, ingestion),
-        tool_tokens=InMemoryTokens(),
+        tool_tokens=_tool_tokens(settings, cache, stores, clock),
         approvals=InMemoryApprovals(),
+    )
+
+
+def _tool_tokens(
+    settings: Settings, cache: CacheStore, stores: StoreBundle, clock: Clock
+) -> TokenService:
+    governance, auth = settings.governance, settings.auth
+    key = governance.token_signing_key
+    return TokenService(
+        key=key.get_secret_value()
+        if key is not None
+        else derive_key(auth.jwt_signing_key.get_secret_value()),
+        algorithm=auth.jwt_algorithm,
+        issuer=settings.app.name,
+        cache=cache,
+        audit=stores.audit,
+        clock=clock,
+        key_prefix=settings.cache.key_prefix,
+        default_ttl_s=governance.token_ttl_s,
+        max_ttl_s=governance.token_max_ttl_s,
+        delegation_max_depth=governance.delegation_max_depth,
     )
 
 
