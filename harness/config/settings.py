@@ -539,6 +539,8 @@ class InsightsSettings(BaseModel):
     """The database role the sweep's queries run under."""
     monitors_file: Annotated[str, Field(min_length=1)]
     """Anomaly monitors (P7.3): the metrics watched, by segment and period."""
+    evidence_tolerance: Annotated[float, Field(ge=0, lt=1)]
+    """Re-validated evidence (P7.6) within this relative difference counts as the same."""
     growth_file: Annotated[str, Field(min_length=1)]
     """Growth detectors (P7.5): peer benchmarks, basket affinity, cohort and channel shifts."""
 

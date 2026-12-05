@@ -18,6 +18,7 @@ from harness.core import (
     FindingPage,
     FindingQuery,
     NotFoundError,
+    Validation,
     Verdict,
 )
 
@@ -152,6 +153,9 @@ class PostgresFindingStore:
 
     async def set_verdict(self, finding_id: UUID, verdict: Verdict) -> Finding:
         return await self._update(finding_id, verdict=verdict)
+
+    async def set_validation(self, finding_id: UUID, validation: Validation) -> Finding:
+        return await self._update(finding_id, validation=validation)
 
     async def _update(self, finding_id: UUID, **changes: object) -> Finding:
         async with self._pool.connection() as conn, conn.transaction():

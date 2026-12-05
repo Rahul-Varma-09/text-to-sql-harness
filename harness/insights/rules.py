@@ -28,6 +28,7 @@ import json
 import operator
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Any, Literal, Protocol, Self
@@ -42,6 +43,7 @@ from pydantic import (
 )
 
 from harness.core import (
+    AbsoluteRange,
     Clock,
     CoreModel,
     Evidence,
@@ -52,11 +54,14 @@ from harness.core import (
     FindingKind,
     HarnessError,
     Impact,
+    Measure,
+    MeasureKind,
     QueryIR,
     QueryResult,
+    RelativeRange,
     SemanticModel,
 )
-from harness.query import validate_ir
+from harness.query import resolve_period, validate_ir
 
 DETECTOR = "invariant_rules"
 Op = Literal["<", "<=", ">", ">=", "=="]
@@ -359,14 +364,20 @@ def _segment_words(violation: Violation) -> str:
     return ", ".join(parts)
 
 
-def _evidence_ir(rule: Rule, violation: Violation) -> QueryIR:
-    """The rule's query narrowed to one row (its values, and "not set" where it has none):
-    re-running it reproduces the row."""
+def _evidence_ir(rule: Rule, violation: Violation, today: date | None) -> QueryIR:
+    """The rule's query narrowed to one row (its values, and "not set" where it has none),
+    over the dates it covered when it ran (a relative period resolved against ``today``):
+    re-running it later reproduces the row."""
     narrowed = tuple(
         Filter(member=member, op=FilterOp.EQUALS, values=(value,))
         for member, value in violation.segment.items()
     ) + tuple(Filter(member=member, op=FilterOp.IS_NOT_SET) for member in violation.unset)
-    return rule.query.model_copy(update={"filters": (*rule.query.filters, *narrowed)})
+    changes: dict[str, Any] = {"filters": (*rule.query.filters, *narrowed)}
+    time = rule.query.time
+    if time is not None and today is not None and isinstance(time.period, RelativeRange):
+        start, end = resolve_period(time.period, today)
+        changes["time"] = time.model_copy(update={"period": AbsoluteRange(start=start, end=end)})
+    return rule.query.model_copy(update=changes)
 
 
 def _row_hash(row: Mapping[str, Any]) -> str:
@@ -374,7 +385,16 @@ def _row_hash(row: Mapping[str, Any]) -> str:
     return "sha256:" + hashlib.sha256(canonical.encode()).hexdigest()
 
 
-def to_finding(loaded: LoadedRule, violation: Violation, clock: Clock, *, currency: str) -> Finding:
+def to_finding(
+    loaded: LoadedRule,
+    violation: Violation,
+    clock: Clock,
+    *,
+    currency: str,
+    today: date | None = None,
+) -> Finding:
+    """``today``: the date the rule's relative period was resolved against (the evidence
+    keeps those dates); none keeps the period relative."""
     rule = loaded.rule
     where = _segment_words(violation) or "overall"
     now = clock.now()
@@ -399,7 +419,8 @@ def to_finding(loaded: LoadedRule, violation: Violation, clock: Clock, *, curren
         segment=violation.segment,
         evidence=(
             Evidence(
-                ir=_evidence_ir(rule, violation),
+                ir=_evidence_ir(rule, violation, today),
+                measure=Measure(kind=MeasureKind.VALUE, metric=rule.checked[0]),
                 observed=violation.observed,
                 expected=violation.expected,
                 sample_size=violation.sample,
@@ -446,8 +467,10 @@ class RuleEngine:
         *,
         currency: str,
         max_rows: int,
+        today: Callable[[], date] | None = None,
     ) -> None:
         self._rules = rules
+        self._today = today
         self._runner = runner
         self._findings = findings
         self._clock = clock
@@ -487,7 +510,13 @@ class RuleEngine:
         found = violations(rule, rows)
         for violation in found:
             await self._findings.record(
-                to_finding(loaded, violation, self._clock, currency=self._currency)
+                to_finding(
+                    loaded,
+                    violation,
+                    self._clock,
+                    currency=self._currency,
+                    today=self._today() if self._today else None,
+                )
             )
         return RuleOutcome(
             rule_id=rule.id,

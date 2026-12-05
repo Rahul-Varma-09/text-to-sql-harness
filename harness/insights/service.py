@@ -22,6 +22,7 @@ from harness.core import (
     FindingStore,
     NotFoundError,
     Principal,
+    Validation,
 )
 
 AUDIT_ACTION = "insights.finding"
@@ -75,6 +76,19 @@ class InsightsService:
         if found is None:
             raise NotFoundError(f"no finding {finding_id}")
         return found
+
+    async def record_validation(self, finding_id: UUID, validation: Validation) -> Finding:
+        """Keep the evidence's latest independent re-run (P7.6) on the finding."""
+        updated = await self._store.set_validation(finding_id, validation)
+        details: dict[str, JsonValue] = {
+            "status": validation.status,
+            "checks": [
+                {"status": c.status, "observed": c.observed, "recomputed": c.recomputed}
+                for c in validation.checks
+            ],
+        }
+        await self._record("validated", "insights:evidence", finding_id, details)
+        return updated
 
     async def accept(self, finding_id: UUID, by: Principal, note: str = "") -> Finding:
         return await self._decide(finding_id, FindingStatus.ACCEPTED, by, note)

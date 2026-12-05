@@ -60,6 +60,8 @@ from harness.core import (
     Granularity,
     HarnessError,
     Impact,
+    Measure,
+    MeasureKind,
     QueryIR,
     RelativeRange,
     SemanticModel,
@@ -500,6 +502,7 @@ class AnomalyDetector:
             evidence=(
                 Evidence(
                     ir=evidence_ir,
+                    measure=Measure(kind=MeasureKind.VALUE, metric=monitor.metric),
                     observed=point.observed,
                     expected=point.expected,
                     sample_size=point.history,

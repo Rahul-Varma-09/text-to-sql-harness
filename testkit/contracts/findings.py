@@ -11,6 +11,7 @@ import pytest
 from harness.core import (
     Disposition,
     Evidence,
+    EvidenceCheck,
     Finding,
     FindingCategory,
     FindingKind,
@@ -20,6 +21,7 @@ from harness.core import (
     Impact,
     NotFoundError,
     QueryIR,
+    Validation,
     Verdict,
     VerdictDecision,
     rank_key,
@@ -234,7 +236,32 @@ class FindingStoreContract:
         )
         assert await store.get(stored.id) == dismissed
 
+    async def test_a_validation_is_kept_until_new_evidence(self, store: FindingStore) -> None:
+        first = await store.record(finding())
+        checked = Validation(
+            status="mismatch",
+            checks=(EvidenceCheck(index=0, status="mismatch", observed=1.0, recomputed=2.0),),
+            checked_at=NOW,
+            tolerance=0.001,
+        )
+        stored = await store.set_validation(first.id, checked)
+        assert stored.validation == checked
+        assert await store.get(first.id) == stored
+        again = await store.record(finding(summary="Seen again."))
+        assert again.id == first.id
+        assert again.validation is None  # new evidence: not checked yet
+
     async def test_unknown_findings_cant_be_changed(self, store: FindingStore) -> None:
+        with pytest.raises(NotFoundError):
+            await store.set_validation(
+                uuid4(),
+                Validation(
+                    status="verified",
+                    checks=(EvidenceCheck(index=0, status="verified", observed=1.0),),
+                    checked_at=NOW,
+                    tolerance=0.0,
+                ),
+            )
         with pytest.raises(NotFoundError):
             await store.set_verdict(uuid4(), verdict())
         with pytest.raises(NotFoundError):

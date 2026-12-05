@@ -41,6 +41,7 @@ from harness.governance import (
 from harness.insights import (
     AnomalyDetector,
     ChangeExplainer,
+    EvidenceValidator,
     GrowthDetector,
     InsightsService,
     RuleEngine,
@@ -259,6 +260,7 @@ class Container:
             self.clock,
             currency=self.settings.insights.currency,
             max_rows=self.settings.query.max_rows,
+            today=self.planner.today,
         )
 
     @cached_property
@@ -289,6 +291,16 @@ class Container:
             today=self.planner.today,
             currency=self.settings.insights.currency,
             max_rows=self.settings.query.max_rows,
+        )
+
+    @cached_property
+    def evidence_validator(self) -> EvidenceValidator:
+        """Findings' evidence re-run independently (P7.6), as the sweep's principal."""
+        return EvidenceValidator(
+            SweepQueries(self),
+            self.insights,
+            self.clock,
+            tolerance=self.settings.insights.evidence_tolerance,
         )
 
     @cached_property

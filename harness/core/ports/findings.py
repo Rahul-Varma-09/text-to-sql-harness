@@ -15,6 +15,7 @@ from harness.core.finding import (
     FindingCategory,
     FindingKind,
     FindingStatus,
+    Validation,
     Verdict,
     VerdictDecision,
 )
@@ -68,4 +69,9 @@ class FindingStore(Protocol):
 
     async def set_verdict(self, finding_id: UUID, verdict: Verdict) -> Finding:
         """Laya's verdict (P7.7); ``NotFoundError`` for an unknown id."""
+        ...
+
+    async def set_validation(self, finding_id: UUID, validation: Validation) -> Finding:
+        """The evidence's latest re-run (P7.6); ``NotFoundError`` for an unknown id. Recording
+        the finding again (new evidence) clears it."""
         ...

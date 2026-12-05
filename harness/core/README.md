@@ -13,7 +13,7 @@ All are frozen pydantic models that reject unknown fields and round-trip through
 | --- | --- | --- |
 | `Principal` | everything | `roles`, `domains` (non-empty exactly for Domain Heads), `db_role`, `on_behalf_of` (agents only) |
 | `QueryIR` | query, insights, forecast | Engine-neutral: semantic members (`orders.revenue`), filters with checked arity, `TimeWindow` with absolute or relative `period`, `order_by` over selected members. `QueryIR.model_json_schema()` is the structured-output schema. Member existence is checked later by `validate_ir` (P3.1). |
-| `Finding`, `Evidence`, `Impact`, `Verdict` | insights | Evidence carries the IR and a result hash for independent re-validation; `Verdict` is Laya's decision with rule ids. |
+| `Finding`, `Evidence`, `Measure`, `Impact`, `Verdict`, `Validation` | insights | Evidence carries the IR, a result hash and a `Measure` (how `observed` comes from the IR's rows) for independent re-validation (P7.6), whose result is the finding's `Validation`; `Verdict` is Laya's decision with rule ids. |
 | `EventDraft`, `Event` | memory | Dotted `type`, JSON `payload`, gap-free `seq` per stream assigned by the store. |
 | `TaskEnvelope`, `Budget` | orchestration, governance | Principal, scopes, budget; `delegation_depth` is 0 exactly for root tasks. `Budget.fits_within` checks narrowing. |
 

@@ -29,6 +29,14 @@ from harness.insights.contribution import (
     split_ratio,
     summarise,
 )
+from harness.insights.evidence import (
+    EvidenceValidator,
+    UnverifiableError,
+    measure_of,
+    pinned,
+    recompute,
+    worst,
+)
 from harness.insights.growth import (
     AffinityDetector,
     ChannelDetector,
@@ -87,6 +95,7 @@ __all__ = [
     "CohortScore",
     "CompareCheck",
     "Contribution",
+    "EvidenceValidator",
     "ExplainError",
     "GrowthDetector",
     "GrowthError",
@@ -114,6 +123,7 @@ __all__ = [
     "RuleRows",
     "RuleSet",
     "ShareShift",
+    "UnverifiableError",
     "Violation",
     "affinities",
     "cohort_shifts",
@@ -125,9 +135,12 @@ __all__ = [
     "load_growth",
     "load_monitors",
     "load_rules",
+    "measure_of",
     "parse_rules",
     "periods",
+    "pinned",
     "quantile",
+    "recompute",
     "score",
     "share_shifts",
     "split_additive",
@@ -137,4 +150,5 @@ __all__ = [
     "to_finding",
     "trend_confidence",
     "violations",
+    "worst",
 ]

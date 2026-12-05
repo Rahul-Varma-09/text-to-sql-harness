@@ -7,7 +7,7 @@ from uuid import UUID
 from pydantic import PositiveFloat
 
 from harness.core.errors import NotFoundError
-from harness.core.finding import Disposition, Finding, Verdict, rank_key
+from harness.core.finding import Disposition, Finding, Validation, Verdict, rank_key
 from harness.core.ports.findings import FindingPage, FindingQuery
 
 
@@ -77,6 +77,9 @@ class InMemoryFindingStore:
 
     async def set_verdict(self, finding_id: UUID, verdict: Verdict) -> Finding:
         return self._update(finding_id, verdict=verdict)
+
+    async def set_validation(self, finding_id: UUID, validation: Validation) -> Finding:
+        return self._update(finding_id, validation=validation)
 
     def _update(self, finding_id: UUID, **changes: object) -> Finding:
         known = self._findings.get(finding_id)

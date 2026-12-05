@@ -3,7 +3,8 @@
 Finding store and ranking, invariant rules, anomaly detection, contribution analysis, growth detectors, evidence re-validation, Laya verdicts, narration and approved delivery.
 
 **Delivered in:** P7.1 (findings, store, ranking), P7.2 (invariant rules), P7.3 (anomalies),
-P7.4 (contribution analysis), P7.5 (growth detectors); P7.6–P7.11 to come
+P7.4 (contribution analysis), P7.5 (growth detectors), P7.6 (evidence re-validation);
+P7.7–P7.11 to come
 
 ## Public interface
 
@@ -30,9 +31,13 @@ Other modules import only `harness.insights` (names re-exported from `__init__.p
   specs `PeerDetector`, `AffinityDetector`, `CohortDetector`, `ChannelDetector`
   (`GrowthSpec`), and the analyses alone: `lagging_peers`, `affinities` (`Pair`),
   `cohort_shifts`, `share_shifts`, `quantile`, `kendall_tau`, `trend_confidence`; `GrowthError`.
+- `EvidenceValidator(runner, insights, clock, tolerance=)` (`Container.evidence_validator`):
+  `check(finding) -> Validation` (nothing stored), `validate(id) -> Finding` (kept and
+  audited). `recompute(evidence, ir, rows)`, `measure_of(evidence)`, `pinned(ir, date)`,
+  `worst(statuses)`, `UnverifiableError`. `InsightsService.record_validation(id, v)`.
 
-The models and the store port live in `harness.core`: `Finding` (with `Evidence`, `Impact`,
-`Verdict`, `Disposition`), `FindingQuery`, `FindingPage`, `FindingStore`, and the ranking
+The models and the store port live in `harness.core`: `Finding` (with `Evidence` and its
+`Measure`, `Impact`, `Verdict`, `Validation`, `Disposition`), `FindingQuery`, `FindingPage`, `FindingStore`, and the ranking
 functions `rank_key`, `rank_score`, `freshness`.
 
 ## Findings (P7.1)
@@ -262,8 +267,43 @@ revenue per order at a third of the top quarter of cities (its evidence re-runs 
 and the others find nothing, as expected: the seed has few multi-line baskets and no
 planted cohort or channel trend. The synthetic tests cover detection.
 
+## Evidence re-validation (P7.6)
+
+Before a finding is trusted (Laya's verdict, P7.7; a digest, P7.9) its evidence is re-run
+**independently**: nothing the detector computed is reused. Each piece's query is planned,
+compiled, checked by the SQL validator and executed again (the sweep's principal, the
+`QueryRunner` port), and `observed` is recomputed from the fresh rows by the evidence's own
+**`Measure`** (`harness.core`), which every detector now records:
+
+| Measure | Recomputed as | Recorded by |
+| --- | --- | --- |
+| `value` | the metric in the one row (a sum or count with no rows is 0) | rules (the checked metric), anomalies |
+| `ratio` | `metric / per` in the one row | peer benchmarking |
+| `per_sample` | the metric / `sample_size` | cohort shifts |
+| `pairs` | baskets holding both `items` of `dimension` | basket affinity |
+| `share_trend` | `items[0]`'s share of the metric per period (zero-filled), at the last period of a Theil-Sen line | channel shifts |
+
+Evidence from before P7.6 has no measure: one metric and no dimensions reads as `value`;
+anything else is `unverifiable`. A relative period is resolved against the evidence's
+`as_of` date; rules now record the dates they ran over (an absolute range), so their
+evidence re-runs to the same rows tomorrow.
+
+Per piece and for the finding (the worst wins): **verified** (within
+`INSIGHTS_EVIDENCE_TOLERANCE`, relative, 0.001 by default), **mismatch** (the number moved:
+tampered evidence, or the data changed since; the message says by how much), **unverifiable**
+(more rows than the measure reads, a zero sample or denominator, a re-run cut at the row
+cap), **failed** (the query didn't run). The `Validation` (status, a check per piece with the
+observed and recomputed numbers, when, the tolerance) is kept on the finding
+(`FindingStore.set_validation`; a new sighting brings new evidence and clears it) and
+audited as `insights.finding.validated` (actor `insights:evidence`).
+
+On the seed warehouse (through Cube) every finding the rules, monitors and growth detectors
+make re-validates: four rule violations, the cancellations rule and Hyderabad's peer
+finding, each re-run to the same number.
+
 ## Audit
 
+`insights.finding.validated` (P7.6: status and each check's numbers),
 `insights.finding.detected` / `seen_again` (actor `detector:<name>`, with kind, domain,
 times seen, confidence, impact) and `accepted` / `dismissed` (actor the person, note, and
 Laya's verdict beside it: the pairs the agreement eval reads).
@@ -297,6 +337,13 @@ Laya's verdict beside it: the pairs the agreement eval reads).
   behind, too little history; a steady channel shift and a one-period spike), the file
   and fit refusals, the shipped detectors against the seed model, and the engine: findings
   with evidence and keys for every type, found again updating one, unfit and failing.
+- `tests/unit/insights/test_evidence.py` (T1): the rule engine and the peer, basket and
+  channel detectors over a small in-memory warehouse; every finding's evidence re-runs to
+  its number. Tampered numbers, a query pointed at another segment, a swapped measure and
+  changed data are mismatches; a failing source fails; a cut result, evidence with no
+  measure and more than one row, and a zero sample are unverifiable; the worst piece
+  decides; relative periods are pinned; measures say what they need. The finding-store
+  contract (in memory and on Postgres) keeps a validation until new evidence clears it.
 - `tests/unit/insights/test_findings.py` (T1): fingerprints, status and disposition,
   freshness and score, money before no money, a property test that the order is total, input-
   order-free and unchanged by time, and the service (audit, currency, the clock, labels).

@@ -11,7 +11,7 @@ import json
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID, uuid4
 
 from pydantic import (
@@ -66,10 +66,58 @@ class Verdict(CoreModel):
     decided_at: AwareDatetime
 
 
+class MeasureKind(StrEnum):
+    VALUE = "value"
+    """The metric's value in the result's one row."""
+    RATIO = "ratio"
+    """``metric`` / ``per`` in the result's one row."""
+    PER_SAMPLE = "per_sample"
+    """The metric's value / ``sample_size`` (a cohort's activity per member)."""
+    PAIRS = "pairs"
+    """Baskets (``basket`` values) holding both ``items`` of ``dimension`` (lines of ``metric``)."""
+    SHARE_TREND = "share_trend"
+    """``items[0]``'s share of ``metric`` across ``dimension``, per period of the query's
+    granularity, at the last period of a Theil-Sen line through them."""
+
+
+_MEASURE_NEEDS: dict[MeasureKind, tuple[str, ...]] = {
+    MeasureKind.VALUE: (),
+    MeasureKind.RATIO: ("per",),
+    MeasureKind.PER_SAMPLE: (),
+    MeasureKind.PAIRS: ("dimension", "basket"),
+    MeasureKind.SHARE_TREND: ("dimension",),
+}
+
+
+class Measure(CoreModel):
+    """How ``Evidence.observed`` comes from the evidence query's result, so it can be
+    recomputed by someone who doesn't trust the detector (P7.6)."""
+
+    kind: MeasureKind
+    metric: Member
+    per: Member | None = None
+    dimension: Member | None = None
+    basket: Member | None = None
+    items: tuple[Scalar | None, ...] = ()
+
+    @model_validator(mode="after")
+    def _complete(self) -> Self:
+        missing = [f for f in _MEASURE_NEEDS[self.kind] if getattr(self, f) is None]
+        if missing:
+            raise ValueError(f"a {self.kind} measure needs {', '.join(missing)}")
+        wanted = {MeasureKind.PAIRS: 2, MeasureKind.SHARE_TREND: 1}.get(self.kind, 0)
+        if len(self.items) != wanted:
+            raise ValueError(f"a {self.kind} measure names {wanted} item(s)")
+        return self
+
+
 class Evidence(CoreModel):
     """Enough to recompute the claim independently (P7.6 re-validation)."""
 
     ir: QueryIR
+    measure: Measure | None = None
+    """How ``observed`` is computed from ``ir``'s result; none (evidence from before P7.6):
+    the value of the query's one metric, when it has one and no dimensions."""
     observed: float
     expected: float | None = None
     sample_size: NonNegativeInt
@@ -84,6 +132,30 @@ class Impact(CoreModel):
     currency: CurrencyCode
     basis: NonEmptyStr
     """How the amount was estimated, in words a business owner can check."""
+
+
+ValidationStatus = Literal["verified", "mismatch", "unverifiable", "failed"]
+
+
+class EvidenceCheck(CoreModel):
+    """One piece of evidence, re-run."""
+
+    index: NonNegativeInt
+    status: ValidationStatus
+    observed: float
+    recomputed: float | None = None
+    message: str = ""
+
+
+class Validation(CoreModel):
+    """The evidence re-run independently (P7.6): ``verified`` when every piece reproduces
+    its number; ``mismatch`` when one doesn't (tampered, or the data changed since);
+    ``unverifiable`` when one can't be recomputed; ``failed`` when a query didn't run."""
+
+    status: ValidationStatus
+    checks: tuple[EvidenceCheck, ...] = Field(min_length=1)
+    checked_at: AwareDatetime
+    tolerance: Annotated[float, Field(ge=0)]
 
 
 class Disposition(CoreModel):
@@ -120,6 +192,8 @@ class Finding(CoreModel):
     detector_version: NonEmptyStr
     detected_at: AwareDatetime
     verdict: Verdict | None = None
+    validation: Validation | None = None
+    """The latest independent re-run of the evidence; a new sighting (new evidence) clears it."""
     status: FindingStatus = FindingStatus.NEW
     key: str = ""
     """What tells this finding apart from others of its detector on the same metrics and
