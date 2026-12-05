@@ -25,6 +25,7 @@ MODELLED = [
     "silver.sz_fc_master",
     "silver.sz_trip",
     "silver.sz_vehicle",
+    "silver.sz_items",
     "silver.sz_shipment",
     "silver.order_summary",
     "silver.customer_master",
@@ -48,14 +49,14 @@ async def test_every_level_is_built(service: CardService) -> None:
     cards = _by_id(await service.cards())
     assert {c.ref for c in cards.values() if c.kind is CardKind.DOMAIN} == {"operations", "sales"}
     assert {c.ref for c in cards.values() if c.kind is CardKind.ENTITY} == {
-        "fulfilment_centres", "trips", "vehicles", "shipments", "orders", "customers",
+        "fulfilment_centres", "trips", "vehicles", "shipments", "orders", "customers", "items",
     }  # fmt: skip
     assert {c.ref for c in cards.values() if c.kind is CardKind.TABLE} == {
         "dw_ch.silver.sz_trip_scan_data",
         "dw_ch.bronze.bz_trip",
     }  # modelled tables are covered by their entity
     metrics = [c for c in cards.values() if c.kind is CardKind.METRIC]
-    assert len(metrics) == 18
+    assert len(metrics) == 22
     assert {c.level for c in cards.values()} == set(CardLevel)
     assert cards["metric:orders.revenue"].level is CardLevel.MEMBER
     assert cards["table:dw_ch.silver.sz_trip_scan_data"].level is CardLevel.ENTITY
@@ -130,7 +131,7 @@ async def test_rebuild_matches_the_cards_exactly(service: CardService) -> None:
     ids = await vectors.ids(CARDS_COLLECTION)
     assert first.cards == len(ids)
     assert first.removed == 0
-    assert first.by_kind["metric"] == 18
+    assert first.by_kind["metric"] == 22
     assert first.by_kind["domain"] == 2
 
     assert await service._semantic.delete_entity("customers")

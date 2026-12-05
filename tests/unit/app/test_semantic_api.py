@@ -95,7 +95,7 @@ async def test_who_may_read_and_change(client: TestClient, container: Container,
     assert client.get(f"{path}/model", headers=viewer).status_code == 403
     analyst = await _token(container, Role.ANALYST)
     model = client.get(f"{path}/model", headers=analyst).json()
-    assert len(model["entities"]) == 6
+    assert len(model["entities"]) == 7
     vehicles = client.get(f"{path}/entities/vehicles", headers=analyst).json()
     assert (
         client.put(f"{path}/entities/vehicles", headers=analyst, json=vehicles).status_code == 403
@@ -184,7 +184,7 @@ async def test_cards_are_searched_rebuilt_and_kept_current(
     rebuilt = client.post(f"{path}/index/rebuild", headers=steward).json()["cards"]
     assert (rebuilt["removed"], rebuilt["by_kind"]["entity"], rebuilt["by_kind"]["table"]) == (
         0,
-        6,
+        7,
         0,  # the one catalog table is modelled by vehicles
     )
 

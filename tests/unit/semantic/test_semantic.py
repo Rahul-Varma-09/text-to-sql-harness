@@ -52,6 +52,7 @@ TABLES = (
     "silver.sz_fc_master",
     "silver.sz_trip",
     "silver.sz_vehicle",
+    "silver.sz_items",
     "silver.sz_shipment",
     "silver.order_summary",
     "silver.customer_master",
@@ -139,9 +140,9 @@ def test_shape_rules() -> None:
 
 async def test_starter_model_resolves_terms_and_join_paths(starter: SemanticModel) -> None:
     assert [e.name for e in starter.entities] == [
-        "customers", "fulfilment_centres", "orders", "shipments", "trips", "vehicles",
+        "customers", "fulfilment_centres", "items", "orders", "shipments", "trips", "vehicles",
     ]  # fmt: skip
-    assert sum(len(e.metrics) for e in starter.entities) == 18
+    assert sum(len(e.metrics) for e in starter.entities) == 22
     assert isinstance(starter.resolve(starter.vocabulary.terms["GMV"]), Metric)
     path = starter.join_path("shipments", "customers")
     assert path is not None

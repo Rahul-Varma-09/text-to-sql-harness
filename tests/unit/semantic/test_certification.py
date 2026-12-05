@@ -37,6 +37,7 @@ SEED = fake_tables(
         "silver.sz_fc_master",
         "silver.sz_trip",
         "silver.sz_vehicle",
+        "silver.sz_items",
         "silver.sz_shipment",
         "silver.order_summary",
         "silver.customer_master",

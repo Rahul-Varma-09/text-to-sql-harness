@@ -1,0 +1,76 @@
+# Growth detectors (P7.5): where the business could grow. Each runs through the semantic
+# layer every sweep; what it finds becomes a growth_opportunity finding in the inbox.
+#
+#   type: peer      segments compared on a rate (metric per `per`); one clearly behind its
+#                   peers (robust z past `threshold`) is sized by closing the gap to the
+#                   peers' `benchmark` quantile (0.75 = the top quarter) x its volume
+#   type: affinity  items in the same basket more often than chance (lift, confidence, and a
+#                   two-proportion z); the baskets with one but not the other are the cross-sell
+#   type: cohort    members by when they joined; the newest cohort at each age, clearly ahead
+#                   of or behind the earlier cohorts at that age (robust z)
+#   type: channel   a channel's share of a metric moving steadily (Kendall tau >= min_tau) by
+#                   at least min_shift share points over the window
+#
+# Thresholds here are starting points on the seed schema for the Domain Heads to confirm.
+# Bump `version` when you change a detector: findings record the version that found them.
+version: 1
+
+detectors:
+  - id: city-order-value
+    type: peer
+    title: Revenue per order
+    domain: sales
+    metric: orders.revenue
+    per: orders.order_count
+    peers: customers.city
+    time: orders.order_date
+    window: {kind: relative, unit: day, count: 90}
+    good: up
+    min_volume: 5
+    impact:
+      basis: Revenue if the city's orders in the window had matched the top quarter of cities.
+
+  - id: city-cancellations
+    type: peer
+    title: Cancellations per order
+    domain: sales
+    metric: orders.cancelled_orders
+    per: orders.order_count
+    peers: customers.city
+    time: orders.order_date
+    window: {kind: relative, unit: day, count: 90}
+    good: down
+    min_volume: 5
+
+  - id: category-baskets
+    type: affinity
+    title: Categories bought together
+    domain: sales
+    basket: items.sales_order_id
+    item: items.item_category
+    count: items.line_count
+    time: items.created_at
+    window: {kind: relative, unit: day, count: 90}
+    min_support: 5
+
+  - id: customer-cohorts
+    type: cohort
+    title: Orders per customer
+    domain: sales
+    cohort: customers.registered_at
+    size: customers.customer_count
+    metric: orders.order_count
+    time: orders.order_date
+    grain: month
+    cohorts: 12
+    ages: 3
+
+  - id: shipment-channels
+    type: channel
+    title: Shipments
+    domain: operations
+    metric: shipments.shipment_count
+    channel: shipments.channel
+    time: orders.order_date
+    grain: week
+    periods: 12

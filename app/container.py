@@ -41,8 +41,10 @@ from harness.governance import (
 from harness.insights import (
     AnomalyDetector,
     ChangeExplainer,
+    GrowthDetector,
     InsightsService,
     RuleEngine,
+    load_growth,
     load_monitors,
     load_rules,
 )
@@ -265,6 +267,21 @@ class Container:
         version, monitors = load_monitors(Path(self.settings.insights.monitors_file))
         return AnomalyDetector(
             monitors,
+            version,
+            SweepQueries(self),
+            self.insights,
+            self.clock,
+            today=self.planner.today,
+            currency=self.settings.insights.currency,
+            max_rows=self.settings.query.max_rows,
+        )
+
+    @cached_property
+    def growth_detector(self) -> GrowthDetector:
+        """Growth detectors (P7.5) from INSIGHTS_GROWTH_FILE; a bad file fails here."""
+        version, detectors = load_growth(Path(self.settings.insights.growth_file))
+        return GrowthDetector(
+            detectors,
             version,
             SweepQueries(self),
             self.insights,

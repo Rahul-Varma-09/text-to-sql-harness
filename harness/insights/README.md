@@ -3,7 +3,7 @@
 Finding store and ranking, invariant rules, anomaly detection, contribution analysis, growth detectors, evidence re-validation, Laya verdicts, narration and approved delivery.
 
 **Delivered in:** P7.1 (findings, store, ranking), P7.2 (invariant rules), P7.3 (anomalies),
-P7.4 (contribution analysis); P7.5–P7.11 to come
+P7.4 (contribution analysis), P7.5 (growth detectors); P7.6–P7.11 to come
 
 ## Public interface
 
@@ -25,6 +25,11 @@ Other modules import only `harness.insights` (names re-exported from `__init__.p
   `Contribution`s), `periods(request)`, `shape(request, model)`; the math alone:
   `split_additive`, `split_ratio` (`RatioCell`), `concentration`, `summarise`; `ExplainError`.
   Served to agents as the tool `insights.explain_change`.
+- `GrowthDetector(detectors, version, runner, findings, clock, today=, currency=, max_rows=)`
+  (`Container.growth_detector`): `run(model) -> [GrowthOutcome]`. `load_growth(path)`, the
+  specs `PeerDetector`, `AffinityDetector`, `CohortDetector`, `ChannelDetector`
+  (`GrowthSpec`), and the analyses alone: `lagging_peers`, `affinities` (`Pair`),
+  `cohort_shifts`, `share_shifts`, `quantile`, `kendall_tau`, `trend_confidence`; `GrowthError`.
 
 The models and the store port live in `harness.core`: `Finding` (with `Evidence`, `Impact`,
 `Verdict`, `Disposition`), `FindingQuery`, `FindingPage`, `FindingStore`, and the ranking
@@ -211,6 +216,52 @@ revenue +1.5%, where larger moves by order status offset each other; cancellatio
 order +0.169, by city mostly Bengaluru, 0.12 of it mix and 0.05 rate; every split adds back
 to its total, and the top segment's numbers re-run exactly.
 
+## Growth detectors (P7.5)
+
+Where the business could grow, as `growth_opportunity` findings. Declared in
+`INSIGHTS_GROWTH_FILE` (shipped: `insights/growth.yaml`, five detectors on the seed schema,
+thresholds for the Domain Heads to confirm), each run through the semantic layer as the
+sweep's principal. A detector that no longer fits the model (unknown members, a non-additive
+metric where a sum is needed, a time dimension as a group, an impact on a non-money metric)
+is `skipped` with the reasons; one whose query fails is `failed`; the others still run.
+
+- **`peer`** (benchmarking): `metric` per `per` (two sums or counts) for each value of
+  `peers` over `window`. A peer at least `min_volume` whose rate is past `threshold` robust
+  z (median and 1.4826 x MAD, among at least `min_peers`) on the bad side of `good` is
+  sized by closing the gap to the peers' `benchmark` quantile (0.75: the top quarter):
+  `(benchmark - rate) x volume`, the impact when `impact` is set on a money metric.
+  "Hyderabad lags its peers on revenue per order".
+- **`affinity`** (baskets): lines of `count` grouped by `basket` and `item` over `window`;
+  for items A, B over N baskets: confidence P(B|A), lift P(B|A)/P(B), and a two-proportion
+  z of P(B|A) against P(B|not A). Pairs with at least `min_support` baskets together,
+  `min_lift`, `min_confidence` and z `threshold` (one direction per pair, the stronger),
+  the `max_findings` strongest. The baskets with A and no B are the cross-sell.
+- **`cohort`** (shifts): members (`size`) by the `grain` they joined (`cohort`), and their
+  `metric` per member at each age 0..`ages`-1 over the last `cohorts` complete periods;
+  cohorts under `min_size` are left out. At each age the newest cohort to reach it is
+  tested against at least `min_history` earlier cohorts at that age (robust z,
+  `threshold`): ahead of them, find what changed; behind, the gap x members is the impact.
+  `filters` apply to the activity.
+- **`channel`** (shifts): each `channel`'s share of `metric` per `grain` over `periods`; a
+  share that moved at least `min_shift` points on a Theil-Sen line and steadily (Kendall
+  tau at least `min_tau`, same sign) is where demand is moving. Confidence: 0.5 at
+  `min_tau`, 0.99 at a perfectly steady trend.
+
+Every finding's evidence reproduces its numbers (the peer's rate over the window; the two
+items' lines per basket; the cohort's activity in that period; the channel split per
+period), and its key (`<id>|<peer>`, `<id>|<a>|<b>`, `<id>|<cohort start>|age<n>`,
+`<id>|<channel>`) makes the same opportunity found again update one finding.
+`detector_version` is `<type>:<id>@v<file version>@<hash>`.
+
+Basket affinity needed order lines: the semantic model gained the `items` entity
+(`silver.sz_items`: order id, item name, category and type, centre, created time; line
+count, quantity, units shorted, item discount; joins to orders and centres).
+
+On the seed warehouse (through Cube) all five run: peer benchmarking finds Hyderabad's
+revenue per order at a third of the top quarter of cities (its evidence re-runs exactly),
+and the others find nothing, as expected: the seed has few multi-line baskets and no
+planted cohort or channel trend. The synthetic tests cover detection.
+
 ## Audit
 
 `insights.finding.detected` / `seen_again` (actor `detector:<name>`, with kind, domain,
@@ -240,6 +291,12 @@ Laya's verdict beside it: the pairs the agreement eval reads).
   other, a mix shift in a ratio, an average with its count, a cut result's residual,
   filters, offsetting and flat moves, no data; baseline periods; every refusal.
   `tests/unit/app/test_capabilities.py`: the tool through the registry, as the caller.
+- `tests/unit/insights/test_growth.py` (T1): known answers for each detector (a peer far
+  behind sized against the top quarter, lower-is-better, alike/few/small peers; a planted
+  basket pair with lift 3 and chance pairs ignored, the gates; a cohort ahead and one
+  behind, too little history; a steady channel shift and a one-period spike), the file
+  and fit refusals, the shipped detectors against the seed model, and the engine: findings
+  with evidence and keys for every type, found again updating one, unfit and failing.
 - `tests/unit/insights/test_findings.py` (T1): fingerprints, status and disposition,
   freshness and score, money before no money, a property test that the order is total, input-
   order-free and unchanged by time, and the service (audit, currency, the clock, labels).

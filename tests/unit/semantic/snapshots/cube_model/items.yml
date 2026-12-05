@@ -1,0 +1,73 @@
+# Generated from the semantic store (dw_ch/items.yaml) by harness.semantic.cube.
+# Do not edit: changes are overwritten. Edit the semantic store instead.
+cubes:
+- name: items
+  data_source: dw_ch
+  sql: SELECT * FROM silver.sz_items FINAL
+  description: One row per line item of a customer order, as picked at a fulfilment centre.
+  meta:
+    source: dw_ch
+    domain: sales
+  joins:
+  - name: orders
+    relationship: many_to_one
+    sql: '{CUBE}.sales_order_id = {orders.order_id}'
+  - name: fulfilment_centres
+    relationship: many_to_one
+    sql: '{CUBE}.fc_code = {fulfilment_centres.fc_code}'
+  dimensions:
+  - name: sales_order_id
+    sql: '{CUBE}.sales_order_id'
+    type: string
+    description: The order the line belongs to.
+  - name: item_name
+    sql: '{CUBE}.item_name'
+    type: string
+  - name: item_category
+    sql: '{CUBE}.item_category'
+    type: string
+  - name: item_type
+    sql: '{CUBE}.item_type'
+    type: string
+  - name: fc_code
+    sql: '{CUBE}.fc_code'
+    type: string
+  - name: created_at
+    sql: '{CUBE}.created_ts'
+    type: time
+  - name: id
+    sql: '{CUBE}.id'
+    type: string
+    primary_key: true
+    public: false
+  measures:
+  - name: line_count
+    type: count
+    description: Number of order lines.
+    meta:
+      certified: false
+  - name: quantity
+    type: sum
+    sql: '{CUBE}.item_qty'
+    description: Units ordered.
+    meta:
+      certified: false
+  - name: units_shorted
+    type: sum
+    sql: '{CUBE}.item_shorted'
+    description: Units that could not be picked.
+    meta:
+      certified: false
+  - name: item_discount
+    type: sum
+    sql: '{CUBE}.discount'
+    format: currency
+    description: Discount given on order lines.
+    meta:
+      certified: false
+  access_policy:
+  - groups:
+    - all_domains
+    - domain_sales
+    member_level:
+      includes: '*'

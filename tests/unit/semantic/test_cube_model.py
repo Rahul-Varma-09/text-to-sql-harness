@@ -38,6 +38,7 @@ SEED = fake_tables(
         "silver.sz_fc_master",
         "silver.sz_trip",
         "silver.sz_vehicle",
+        "silver.sz_items",
         "silver.sz_shipment",
         "silver.order_summary",
         "silver.customer_master",
@@ -61,6 +62,7 @@ async def test_the_starter_model_matches_its_snapshot(
     assert sorted(files) == [
         "customers.yml",
         "fulfilment_centres.yml",
+        "items.yml",
         "orders.yml",
         "shipments.yml",
         "trips.yml",
@@ -253,13 +255,13 @@ def test_entities_that_cannot_be_served_are_reported() -> None:
 
 async def test_writing_touches_only_what_changed(writer: CubeModelWriter) -> None:
     first = await writer.write()
-    assert (len(first.written), first.removed, first.unchanged) == (6, (), 0)
+    assert (len(first.written), first.removed, first.unchanged) == (7, (), 0)
     version = model_version(writer.directory)
     stray = writer.directory / "retired.yml"
     stray.write_text("cubes: []\n", encoding="utf-8")
 
     again = await writer.write()
-    assert (again.written, again.removed, again.unchanged) == ((), ("retired.yml",), 6)
+    assert (again.written, again.removed, again.unchanged) == ((), ("retired.yml",), 7)
     assert model_version(writer.directory) == version
 
     store = writer._semantic
@@ -267,7 +269,7 @@ async def test_writing_touches_only_what_changed(writer: CubeModelWriter) -> Non
     assert vehicles is not None
     await store.put_entity(vehicles.model_copy(update={"description": "The fleet."}))
     changed = await writer.write()
-    assert (changed.written, changed.unchanged) == (("vehicles.yml",), 5)
+    assert (changed.written, changed.unchanged) == (("vehicles.yml",), 6)
     assert "description: The fleet." in (writer.directory / "vehicles.yml").read_text()
     assert model_version(writer.directory) != version
 
