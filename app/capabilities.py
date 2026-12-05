@@ -12,17 +12,22 @@ from harness.governance import (
     CONVERSATION,
     DESCRIBE_MEMBER,
     DESCRIBE_OBJECT,
+    EXPLAIN_CHANGE,
     SEARCH,
     AskColumn,
     AskInput,
     AskOutput,
     AskSection,
     CapabilityRegistry,
+    ChangeBreakdown,
+    ChangeSegment,
     ConversationInput,
     ConversationOutput,
     ConversationTurn,
     DescribeMemberInput,
     DescribeObjectInput,
+    ExplainChangeInput,
+    ExplainChangeOutput,
     MemberOutput,
     ObjectColumn,
     ObjectOutput,
@@ -169,11 +174,47 @@ def build_capabilities(container: Any) -> CapabilityRegistry:
             columns=tuple(columns),
         )
 
+    async def explain_change(args: ExplainChangeInput, ctx: ToolContext) -> ExplainChangeOutput:
+        from app.insights import QueriesAs
+        from harness.insights import ChangeRequest
+
+        model = await container.semantic.model()
+        e = await container.change_explainer.explain(
+            ChangeRequest.model_validate(args.model_dump()),
+            model,
+            QueriesAs(container, ctx.principal),
+        )
+        return ExplainChangeOutput(
+            metric=e.metric,
+            per=e.per,
+            weight=e.weight,
+            kind=e.kind,
+            baseline_start=e.baseline_period.start.isoformat(),
+            baseline_end=e.baseline_period.end.isoformat(),
+            current_start=e.current_period.start.isoformat(),
+            current_end=e.current_period.end.isoformat(),
+            baseline=e.baseline,
+            current=e.current,
+            change=e.change,
+            change_pct=e.change_pct,
+            breakdowns=tuple(
+                ChangeBreakdown(
+                    **b.model_dump(exclude={"segments"}),
+                    segments=tuple(ChangeSegment(**s.model_dump()) for s in b.segments),
+                )
+                for b in e.breakdowns
+            ),
+            summary=e.summary,
+            evidence=e.evidence,
+            notes=e.notes,
+        )
+
     tools = (
         Tool(ASK, ask),
         Tool(CONVERSATION, conversation),
         Tool(SEARCH, search),
         Tool(DESCRIBE_MEMBER, describe_member),
         Tool(DESCRIBE_OBJECT, describe_object),
+        Tool(EXPLAIN_CHANGE, explain_change),
     )
     return CapabilityRegistry(tools).freeze()

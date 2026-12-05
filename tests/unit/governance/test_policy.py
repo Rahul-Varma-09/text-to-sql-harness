@@ -323,7 +323,7 @@ def _builtin() -> CapabilityRegistry:
 
 def test_the_shipped_policy_fits_the_builtin_tools() -> None:
     p = load_policy(SHIPPED, _builtin(), default="deny")
-    assert p.version.startswith("v1@")
+    assert p.version.startswith("v2@")
 
 
 def test_the_shipped_policy() -> None:
@@ -344,6 +344,10 @@ def test_the_shipped_policy() -> None:
         USER, USER.roles, describe, "columns[].top_values"
     )  # analysts see them masked
     assert not p.clears(AGENT, frozenset(Role), describe, "columns[].top_values")
+    explain = registry.get("insights.explain_change").spec
+    change = {"metric": "orders.revenue", "dimensions": ["orders.payment_method"]}
+    assert p.decide(viewer, viewer.roles, explain, change).allowed
+    assert p.decide(AGENT, AGENT.roles, explain, change).allowed
 
 
 # ------------------------------------------------------------------ settings

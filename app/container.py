@@ -40,6 +40,7 @@ from harness.governance import (
 )
 from harness.insights import (
     AnomalyDetector,
+    ChangeExplainer,
     InsightsService,
     RuleEngine,
     load_monitors,
@@ -272,6 +273,11 @@ class Container:
             currency=self.settings.insights.currency,
             max_rows=self.settings.query.max_rows,
         )
+
+    @cached_property
+    def change_explainer(self) -> ChangeExplainer:
+        """Contribution analysis (P7.4): ``insights.explain_change``."""
+        return ChangeExplainer(today=self.planner.today, max_rows=self.settings.query.max_rows)
 
     @cached_property
     def task_board(self) -> TaskBoard:

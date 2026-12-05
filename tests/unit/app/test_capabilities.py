@@ -3,15 +3,30 @@ handler called through the registry with a contract input returns a contract out
 acts as the caller (their conversations only)."""
 
 import asyncio
+import dataclasses
+from datetime import date
 from typing import Any
 
 import pytest
 
 from app.container import build_container
 from harness.config import Settings
-from harness.core import AccessDeniedError, InMemoryCatalogStore, InMemoryStores, NotFoundError
+from harness.core import (
+    AbsoluteRange,
+    AccessDeniedError,
+    FakeQueryCompiler,
+    InMemoryCatalogStore,
+    InMemoryStores,
+    NotFoundError,
+    Principal,
+    QueryFailedError,
+    QueryPlan,
+    QueryResult,
+)
 from harness.governance import Decision, ObjectOutput, Reason, ToolContext
+from harness.insights import ExplainError
 from harness.observability import Telemetry
+from harness.query import Executor
 from testkit.asklab import ASHA, RAVI, Lab
 from testkit.catalogs import ingested_catalog
 from testkit.seed import fake_tables
@@ -36,7 +51,7 @@ def test_the_container_serves_a_frozen_registry_of_the_builtin_tools(lab: Lab) -
     registry = lab.container.capabilities
     assert registry.frozen
     assert registry is lab.container.capabilities  # built once per container
-    assert len(registry.names()) == 5
+    assert len(registry.names()) == 6
 
 
 async def test_ask_answers_with_rows_sql_and_the_query(lab: Lab) -> None:
@@ -110,6 +125,82 @@ async def test_semantic_search_and_describe(lab: Lab) -> None:
     assert (dimension.kind, dimension.type, dimension.aggregation) == ("dimension", "string", None)
     with pytest.raises(NotFoundError):
         await call(lab, "semantic.describe", {"ref": "orders.nothing"})
+
+
+MEERA = ASHA.model_copy(update={"subject_id": "u-meera", "db_role": "meera_ro"})  # not allowed
+
+
+REVENUE_BY_PAYMENT = {
+    "metric": "orders.revenue",
+    "time": "orders.order_date",
+    "current": {"kind": "absolute", "start": "2026-11-23", "end": "2026-11-29"},
+    "dimensions": ["orders.payment_method"],
+}
+
+
+class ByPeriod(FakeQueryCompiler):
+    """Answers each query with the rows for the first day of its period."""
+
+    def __init__(self, rows: dict[date, list[dict[str, Any]]]) -> None:
+        super().__init__()
+        self.by_start = rows
+        self.principals: list[str] = []
+
+    async def execute(self, plan: QueryPlan, principal: Principal) -> QueryResult:
+        self.principals.append(principal.subject_id)
+        assert plan.ir.time is not None
+        period = plan.ir.time.period
+        assert isinstance(period, AbsoluteRange)
+        self._rows = [r for r in self.by_start[period.start] if set(plan.ir.dimensions) <= set(r)]
+        if not plan.ir.dimensions:
+            rows = self.by_start[period.start]
+            self._rows = [{"orders.revenue": sum(r["orders.revenue"] for r in rows)}]
+        return await super().execute(plan, principal)
+
+
+async def test_explain_change_runs_as_the_caller(lab: Lab) -> None:
+    week = {"orders.payment_method": "UPI"}, {"orders.payment_method": "Card"}
+    compiler = ByPeriod(
+        {
+            date(2026, 11, 16): [
+                week[0] | {"orders.revenue": 500},
+                week[1] | {"orders.revenue": 300},
+            ],
+            date(2026, 11, 23): [
+                week[0] | {"orders.revenue": 200},
+                week[1] | {"orders.revenue": 320},
+            ],
+        }
+    )
+    lab.container = dataclasses.replace(
+        lab.container,
+        compiler=compiler,
+        executor=Executor(compiler, top_n=3, max_bars=25, max_series=6, label_chars=12),
+    )
+    out = await call(lab, "insights.explain_change", REVENUE_BY_PAYMENT)
+    assert (out.baseline_start, out.baseline_end) == ("2026-11-16", "2026-11-22")
+    assert (out.baseline, out.current, out.change) == (800, 520, -280)
+    (b,) = out.breakdowns
+    assert [(s.label, s.change) for s in b.segments] == [("UPI", -300), ("Card", 20)]
+    assert len(out.evidence) == 4
+    assert set(compiler.principals) == {ASHA.subject_id}  # the caller, not the sweep
+    with pytest.raises(QueryFailedError, match="role_not_allowed"):  # under the caller's role
+        await call(lab, "insights.explain_change", REVENUE_BY_PAYMENT, principal=MEERA)
+    assert "UPI -300" in out.summary
+
+
+async def test_explain_change_refuses_what_doesnt_split(lab: Lab) -> None:
+    with pytest.raises(ExplainError, match="is a time"):
+        await call(
+            lab,
+            "insights.explain_change",
+            {
+                "metric": "orders.revenue",
+                "time": "orders.order_date",
+                "current": {"kind": "relative", "unit": "week", "count": 1},
+                "dimensions": ["orders.order_date"],
+            },
+        )
 
 
 # the seed's vehicle table ingested, once, outside the per-test timeout

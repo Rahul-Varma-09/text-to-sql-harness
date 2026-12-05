@@ -149,6 +149,7 @@ def test_every_builtin_tool_registers_and_reads_only() -> None:
     registry = CapabilityRegistry(Tool(s, handler) for s in BUILTIN_SPECS).freeze()
     assert registry.names() == [
         "catalog.describe_object",
+        "insights.explain_change",
         "query.ask",
         "query.conversation",
         "semantic.describe",

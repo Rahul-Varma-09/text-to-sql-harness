@@ -151,6 +151,7 @@ enforce. `SpecPolicy` (allow what the spec allows) remains for tests.
 | `semantic.search` | catalog readers | Semantic-layer cards by meaning. |
 | `semantic.describe` | catalog readers | A metric's or dimension's definition and certification. |
 | `catalog.describe_object` | catalog readers | A table's columns and profiles; `columns[].top_values` is sensitive. |
+| `insights.explain_change` | everyone | Why a metric moved between two periods: each segment's part of the change, by dimension, with the queries (P7.4, `harness.insights`). Budget 3. |
 
 Handlers live in the application layer (`app/capabilities.py`, `Container.capabilities`),
 which holds the services; they act as the caller (database role, conversation ownership).

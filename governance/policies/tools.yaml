@@ -15,7 +15,7 @@
 #
 # Bump `version` on every change: decisions record it with a hash of this file.
 
-version: 1
+version: 2
 
 rules:
   - id: ask-questions
@@ -25,6 +25,10 @@ rules:
   - id: read-the-semantic-layer
     effect: allow
     tools: [semantic.*]
+
+  - id: explain-changes
+    effect: allow
+    tools: [insights.explain_change]
 
   - id: read-the-catalog
     effect: allow

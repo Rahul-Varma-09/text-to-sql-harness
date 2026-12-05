@@ -1,8 +1,9 @@
 """The agent-facing tools that exist today (P6.1), as specs and contracts. Handlers are bound
 in the application layer (``app/capabilities.py``), which holds the services they call.
 
-All five read; none changes anything. Tools with side effects arrive with the features that
-need them (digests and delivery in P7, analysis steps in P9) and register the same way.
+All of them read; none changes anything (``insights.explain_change`` arrived with P7.4).
+Tools with side effects arrive with the features that need them (digests and delivery in P7,
+analysis steps in P9) and register the same way.
 
 Contracts are self-contained (plain literals, ``QueryIR`` from the core) so a tool's shape
 doesn't move when another module's internals do: changing one means a new version.
@@ -12,7 +13,7 @@ from typing import Final, Literal
 
 from pydantic import Field
 
-from harness.core import QueryIR, Role
+from harness.core import Filter, Period, QueryIR, Role
 from harness.governance.registry import Effect, ToolContract, ToolSpec
 
 EVERYONE: Final = frozenset(Role)
@@ -267,4 +268,115 @@ DESCRIBE_OBJECT: Final = ToolSpec(
 )
 
 
-BUILTIN_SPECS: Final = (ASK, CONVERSATION, SEARCH, DESCRIBE_MEMBER, DESCRIBE_OBJECT)
+# ------------------------------------------------------------------ insights.explain_change
+
+
+class ExplainChangeInput(ToolContract):
+    metric: str = Field(pattern=r"^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$")
+    per: str | None = None
+    """Explain ``metric / per`` (two sums or counts: cancellations per order)."""
+    weight: str | None = None
+    """For an average: the count it averages over (default: its entity's count)."""
+    time: str
+    """The time dimension the periods are on."""
+    current: Period
+    baseline: Period | None = None
+    """Default: the period just before ``current`` (or a year earlier, per ``versus``)."""
+    versus: Literal["previous", "year_ago"] = "previous"
+    dimensions: tuple[str, ...] = Field(min_length=1, max_length=8)
+    filters: tuple[Filter, ...] = ()
+    top: int = Field(default=5, ge=1, le=50)
+
+
+class ChangeSegment(ToolContract):
+    segment: Scalar
+    label: str
+    baseline: float | None
+    current: float | None
+    change: float
+    """This segment's part of the total change; the segments add up to it."""
+    share: float | None
+    baseline_share: float
+    current_share: float
+    mix: float | None
+    """Ratios: the part from this segment's share of the weight moving."""
+    rate: float | None
+    """Ratios: the part from this segment's own rate moving."""
+
+
+class ChangeBreakdown(ToolContract):
+    dimension: str
+    score: float
+    """0 when the change is spread evenly over the segments, toward 1 when it sits in few."""
+    segments: tuple[ChangeSegment, ...]
+    other: float
+    others: int
+    residual: float
+    mix: float | None
+    rate: float | None
+    truncated: bool
+
+
+class ExplainChangeOutput(ToolContract):
+    metric: str
+    per: str | None
+    weight: str | None
+    kind: Literal["additive", "ratio"]
+    baseline_start: str
+    baseline_end: str
+    current_start: str
+    current_end: str
+    baseline: float | None
+    current: float | None
+    change: float | None
+    change_pct: float | None
+    breakdowns: tuple[ChangeBreakdown, ...]
+    """Most explanatory dimension first."""
+    summary: str
+    evidence: tuple[QueryIR, ...]
+    notes: tuple[str, ...]
+
+
+EXPLAIN_CHANGE: Final = ToolSpec(
+    name="insights.explain_change",
+    version="1.0.0",
+    summary="Why a metric moved between two periods: each segment's part of the change.",
+    description=(
+        "Compare a metric over two periods and split the change by each dimension given, so "
+        "the segments' parts add up to the whole change. Sums and counts split directly; a "
+        "ratio (per) or an average splits into mix (segments' weight shifting) and rate "
+        "(segments' own rates moving). Dimensions come back most explanatory first, with the "
+        "queries behind every number. Drill down by adding the top segment as a filter."
+    ),
+    effect=Effect.READ,
+    roles=EVERYONE,
+    input_model=ExplainChangeInput,
+    output_model=ExplainChangeOutput,
+    budget_units=3,  # two to eighteen warehouse queries, no model
+    examples=(
+        {
+            "metric": "orders.revenue",
+            "time": "orders.order_date",
+            "current": {"kind": "relative", "unit": "week", "count": 1},
+            "dimensions": ["orders.payment_method", "orders.order_status"],
+        },
+        {
+            "metric": "orders.cancelled_orders",
+            "per": "orders.order_count",
+            "time": "orders.order_date",
+            "current": {"kind": "relative", "unit": "month", "count": 1},
+            "versus": "year_ago",
+            "dimensions": ["orders.payment_method"],
+        },
+    ),
+)
+
+
+BUILTIN_SPECS: Final = (
+    ASK,
+    CONVERSATION,
+    SEARCH,
+    DESCRIBE_MEMBER,
+    DESCRIBE_OBJECT,
+    EXPLAIN_CHANGE,
+)

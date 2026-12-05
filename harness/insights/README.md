@@ -2,7 +2,8 @@
 
 Finding store and ranking, invariant rules, anomaly detection, contribution analysis, growth detectors, evidence re-validation, Laya verdicts, narration and approved delivery.
 
-**Delivered in:** P7.1 (findings, store, ranking), P7.2 (invariant rules), P7.3 (anomalies); P7.4–P7.11 to come
+**Delivered in:** P7.1 (findings, store, ranking), P7.2 (invariant rules), P7.3 (anomalies),
+P7.4 (contribution analysis); P7.5–P7.11 to come
 
 ## Public interface
 
@@ -19,6 +20,11 @@ Other modules import only `harness.insights` (names re-exported from `__init__.p
   (`Container.anomaly_detector`): `run(model) -> [MonitorOutcome]`. `load_monitors(path)`,
   `Monitor`, `detect(values, season=, threshold=, test_periods=, min_history=, direction=)`,
   `score(values, t, season)`, `theil_sen(xs, ys)`, `confidence(z, threshold)`, `periods(...)`.
+- `ChangeExplainer(today=, max_rows=)` (`Container.change_explainer`):
+  `explain(ChangeRequest, model, runner) -> ChangeExplanation` (with `Breakdown`s of
+  `Contribution`s), `periods(request)`, `shape(request, model)`; the math alone:
+  `split_additive`, `split_ratio` (`RatioCell`), `concentration`, `summarise`; `ExplainError`.
+  Served to agents as the tool `insights.explain_change`.
 
 The models and the store port live in `harness.core`: `Finding` (with `Evidence`, `Impact`,
 `Verdict`, `Disposition`), `FindingQuery`, `FindingPage`, `FindingStore`, and the ranking
@@ -160,6 +166,51 @@ anomalous period is its own finding and finding it again updates it.
 On the seed warehouse (through Cube) the three shipped monitors read 26 weeks each and find
 the latest week normal: the seed has no planted anomaly; the synthetic tests cover detection.
 
+## Contribution analysis (P7.4)
+
+`explain_change`: a metric over two periods, the change split by each dimension asked for so
+that the segments' parts **add up to the whole change**.
+
+- **Additive** (`sum`, `count`): a segment's part is its own change.
+- **Ratios**: `metric` `per` another (two sums or counts: cancelled orders per order), or an
+  `avg` metric weighted by a count (`weight`, or its entity's count metric with the same
+  filters; the count of the averaged column first). With `p` a segment's share of the weight
+  and `r` its rate, the overall rate moves by **mix** `(p1 - p0) x (r0 - R0)` (its share
+  moved) plus **rate** `p1 x (r1 - r0)` (its own rate moved), summed over segments exactly.
+  A segment new this period takes `R0` as its baseline rate; one gone adds only mix.
+- `count_distinct`, `min`, `max`: refused (`ExplainError`), since their segments don't add up.
+  So are a time dimension as a split, unknown members, and a query the semantic layer refuses.
+
+**Which dimension explains it**: each scores `sum(|c - e|) / (2 x sum(|c|))`, `e` being the
+segment's proportional part (its share of the baseline, or of the current weight): 0 when
+every segment moved alike, toward 1 when a small segment moved alone. Most explanatory
+first; per dimension the `top` segments by |part| and the rest summed as `other`.
+
+**Totals come from their own queries**: what the segments miss (a split cut at the row cap,
+gaps in an average's column) is the `residual`, with a note, never folded in silently.
+Floating-point noise below 1e-9 of the change shows as 0.
+
+**Periods**: `current` (absolute or relative) against `baseline`, or by default the period
+just before it (the same whole units for a relative period: last month against the month
+before; the same number of days otherwise), or with `versus: year_ago` the same dates a year
+earlier (29 February becomes the 28th). Both resolve to dates, so the result is reproducible.
+
+**The result**: totals, change and change %, the breakdowns, every query as evidence
+(2 per dimension plus the 2 totals), notes, and a one-paragraph summary naming the best
+dimension's top movers with their share of the change (or, when moves much larger than the
+net change offset each other, without shares) and, for a ratio, how much is mix and how
+much rate.
+
+**The tool** `insights.explain_change` (`harness.governance`, policy rule `explain-changes`)
+runs the queries **as its caller**, under the caller's database role (`app/insights.py`
+`QueriesAs`; the sweep's `SweepQueries` is the same with its service principal). The
+Analyst (P9.4) calls it and drills down by adding the top segment as a filter.
+
+On the seed warehouse (through Cube), the 30 days to 25 November against the 30 before:
+revenue +1.5%, where larger moves by order status offset each other; cancellations per
+order +0.169, by city mostly Bengaluru, 0.12 of it mix and 0.05 rate; every split adds back
+to its total, and the top segment's numbers re-run exactly.
+
 ## Audit
 
 `insights.finding.detected` / `seen_again` (actor `detector:<name>`, with kind, domain,
@@ -182,6 +233,13 @@ Laya's verdict beside it: the pairs the agreement eval reads).
   and labels, monitor loading, the shipped monitors against the seed model, and the
   detector: findings, categories, segments with zero-filled weeks and unset values, one
   finding per period, unfit and failing monitors.
+- `tests/unit/insights/test_contribution.py` (T1): known decompositions (additive, pure mix,
+  pure rate, mixed, new and gone segments, a property test that mix and rate always sum to
+  the rate change), concentration, then the explainer over an in-memory order table with
+  planted drivers: a drop traced to its segment (and an even split scoring 0), top and
+  other, a mix shift in a ratio, an average with its count, a cut result's residual,
+  filters, offsetting and flat moves, no data; baseline periods; every refusal.
+  `tests/unit/app/test_capabilities.py`: the tool through the registry, as the caller.
 - `tests/unit/insights/test_findings.py` (T1): fingerprints, status and disposition,
   freshness and score, money before no money, a property test that the order is total, input-
   order-free and unchanged by time, and the service (audit, currency, the clock, labels).

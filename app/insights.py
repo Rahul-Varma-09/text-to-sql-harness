@@ -1,6 +1,7 @@
-"""The insights sweep's queries (P7.2): a rule's QueryIR run the way chat runs one (plan,
-compile, validate with EXPLAIN, execute), as the sweep's own service principal under
-INSIGHTS_DB_ROLE. No model is involved; a refused or failed query fails that rule only."""
+"""Insights queries: a QueryIR run the way chat runs one (plan, compile, validate with
+EXPLAIN, execute), with no model involved. The sweep (P7.2) runs as its own service principal
+under INSIGHTS_DB_ROLE, where a refused or failed query fails that rule only;
+``explain_change`` (P7.4) runs as its caller, under the caller's database role."""
 
 from typing import TYPE_CHECKING
 
@@ -30,10 +31,12 @@ def sweep_principal(db_role: str) -> Principal:
     )
 
 
-class SweepQueries:
-    def __init__(self, container: Container) -> None:
+class QueriesAs:
+    """Runs QueryIR as ``principal``."""
+
+    def __init__(self, container: Container, principal: Principal) -> None:
         self._container = container
-        self._principal = sweep_principal(container.settings.insights.db_role)
+        self._principal = principal
 
     async def run(self, ir: QueryIR) -> RuleRows:
         c = self._container
@@ -47,6 +50,13 @@ class SweepQueries:
         )
         if not validation.ok:
             codes = ", ".join(sorted({i.code.value for i in validation.issues}))
-            raise QueryFailedError(f"the SQL validator refused the rule's query ({codes})")
+            raise QueryFailedError(f"the SQL validator refused the query ({codes})")
         execution = await c.executor.run(plan, validation, self._principal)
         return RuleRows(keys=plan.result_keys(), result=execution.result)
+
+
+class SweepQueries(QueriesAs):
+    """The sweep's queries, as its service principal."""
+
+    def __init__(self, container: Container) -> None:
+        super().__init__(container, sweep_principal(container.settings.insights.db_role))
