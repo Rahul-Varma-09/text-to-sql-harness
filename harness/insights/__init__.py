@@ -1,6 +1,20 @@
 """Finding store and ranking, invariant rules, anomaly detection, contribution analysis,
 growth detectors, evidence re-validation, Laya verdicts, narration and approved delivery."""
 
+from harness.insights.anomaly import (
+    AnomalyDetector,
+    AnomalyError,
+    Monitor,
+    MonitorImpact,
+    MonitorOutcome,
+    Point,
+    confidence,
+    detect,
+    load_monitors,
+    periods,
+    score,
+    theil_sen,
+)
 from harness.insights.rules import (
     DETECTOR,
     CompareCheck,
@@ -24,10 +38,16 @@ from harness.insights.service import InsightsService
 
 __all__ = [
     "DETECTOR",
+    "AnomalyDetector",
+    "AnomalyError",
     "CompareCheck",
     "InsightsService",
     "LimitCheck",
     "LoadedRule",
+    "Monitor",
+    "MonitorImpact",
+    "MonitorOutcome",
+    "Point",
     "QueryRunner",
     "Rule",
     "RuleEngine",
@@ -37,8 +57,14 @@ __all__ = [
     "RuleRows",
     "RuleSet",
     "Violation",
+    "confidence",
+    "detect",
+    "load_monitors",
     "load_rules",
     "parse_rules",
+    "periods",
+    "score",
+    "theil_sen",
     "to_finding",
     "violations",
 ]

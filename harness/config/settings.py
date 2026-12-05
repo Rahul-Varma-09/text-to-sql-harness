@@ -537,6 +537,8 @@ class InsightsSettings(BaseModel):
     """Invariant rules (P7.2): every ``*.yaml`` here; checked when loaded."""
     db_role: Annotated[str, Field(min_length=1)]
     """The database role the sweep's queries run under."""
+    monitors_file: Annotated[str, Field(min_length=1)]
+    """Anomaly monitors (P7.3): the metrics watched, by segment and period."""
 
 
 class OrchestrationSettings(BaseModel):

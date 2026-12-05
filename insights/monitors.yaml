@@ -1,0 +1,47 @@
+# Anomaly monitors (P7.3): metrics watched as time series, per segment. Each night the
+# latest complete period(s) are tested against what the series' own history (trend and
+# season) says to expect; a period too far off (|robust z| >= threshold) becomes a finding.
+#
+#   metric / time / granularity   what to watch, by which date, in which periods
+#   lookback                      complete periods of history read (the current is excluded)
+#   dimensions                    split into one series per segment (optional)
+#   season                        periods per cycle: 7 for daily data with a weekly pattern
+#   good                          up | down | none: a move that way is growth, else a mistake
+#   alert                         up | down | both: which moves to report
+#   threshold                     robust z cut (3.5 = flag clear outliers only)
+#   min_history                   periods needed before testing
+#   impact                        money metrics only: impact = |observed - expected| x factor
+#
+# Bump `version` when you change a monitor: findings record the version that found them.
+version: 1
+
+monitors:
+  - id: weekly-revenue
+    title: Weekly revenue
+    domain: sales
+    metric: orders.revenue
+    time: orders.order_date
+    granularity: week
+    lookback: 26
+    good: up
+    impact:
+      basis: Revenue above or below what the last 26 weeks' trend predicts for the week.
+
+  - id: weekly-orders
+    title: Weekly orders
+    domain: sales
+    metric: orders.order_count
+    time: orders.order_date
+    granularity: week
+    lookback: 26
+    good: up
+
+  - id: weekly-cancellations
+    title: Weekly cancelled orders
+    domain: sales
+    metric: orders.cancelled_orders
+    time: orders.order_date
+    granularity: week
+    lookback: 26
+    good: down
+    alert: up

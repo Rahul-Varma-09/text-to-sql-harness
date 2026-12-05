@@ -2,7 +2,7 @@
 
 Finding store and ranking, invariant rules, anomaly detection, contribution analysis, growth detectors, evidence re-validation, Laya verdicts, narration and approved delivery.
 
-**Delivered in:** P7.1 (findings, store, ranking), P7.2 (invariant rules); P7.3–P7.11 to come
+**Delivered in:** P7.1 (findings, store, ranking), P7.2 (invariant rules), P7.3 (anomalies); P7.4–P7.11 to come
 
 ## Public interface
 
@@ -15,6 +15,10 @@ Other modules import only `harness.insights` (names re-exported from `__init__.p
   `run(model) -> [RuleOutcome]`. `load_rules(dir) -> RuleSet`, `parse_rules(bytes)`,
   `Rule`, `LimitCheck`, `CompareCheck`, `RuleImpact`, `violations(rule, rows)`,
   `to_finding(...)`, the `QueryRunner` port (`run(ir) -> RuleRows`), `RuleError`.
+- `AnomalyDetector(monitors, version, runner, findings, clock, today=, currency=, max_rows=)`
+  (`Container.anomaly_detector`): `run(model) -> [MonitorOutcome]`. `load_monitors(path)`,
+  `Monitor`, `detect(values, season=, threshold=, test_periods=, min_history=, direction=)`,
+  `score(values, t, season)`, `theil_sen(xs, ys)`, `confidence(z, threshold)`, `periods(...)`.
 
 The models and the store port live in `harness.core`: `Finding` (with `Evidence`, `Impact`,
 `Verdict`, `Disposition`), `FindingQuery`, `FindingPage`, `FindingStore`, and the ranking
@@ -119,6 +123,43 @@ version>`, and `key` the rule id: the same breach found tomorrow updates the sam
 as the service principal `insights-sweep` under `INSIGHTS_DB_ROLE`, without a model. The
 nightly sweep that calls `RuleEngine.run` is P7.10.
 
+## Anomaly detection (P7.3)
+
+**Monitors** (`INSIGHTS_MONITORS_FILE`, shipped `insights/monitors.yaml`: weekly revenue,
+orders and cancellations on the seed schema) say what to watch: `metric`, its `time`
+dimension and `granularity`, `lookback` complete periods (the current, partial one is never
+tested), optional `dimensions` (one series per segment) and `filters`, `season` (periods per
+cycle: 7 for daily data with a weekly pattern), `good` (`up`/`down`/`none`), `alert`
+(`up`/`down`/`both`), `threshold` (default 3.5), `test_periods` (default 1), `min_history`
+(default 8) and, for a money metric, `impact`. A monitor whose lookback can't hold
+`min_history`, two seasons and the tests is refused; one whose query no longer fits the
+semantic layer, or that asks for an impact on a non-money metric, is skipped with the reason.
+
+**The test**, per series, for each tested period against the periods before it:
+
+1. trend: a **Theil-Sen** line (median of pairwise slopes; robust, and steady growth is the
+   trend, not an anomaly);
+2. season: the median of the detrended history at each position of the cycle;
+3. residuals: history minus trend minus season; spread = 1.4826 × **MAD**, floored at 1% of
+   the series' typical size (a flat history doesn't make every wobble infinite);
+4. **robust z** = (observed - expected - median residual) / spread; an anomaly at |z| >=
+   threshold in an alerted direction, once the history has `min_history` points and two
+   seasons.
+
+Medians, not means: a past spike doesn't inflate the spread and hide the next one. A sum or
+count with no rows in a period is 0 (nothing happened); an average is missing (skipped).
+
+**A finding** per anomalous period: kind `anomaly`; `growth` when it moved the good way,
+else `mistake`; title "Weekly revenue fell in the week of 2026-11-23 (segment)"; confidence
+0.5 at the threshold rising toward 0.99 with |z|; impact |observed - expected| × factor for
+money monitors; evidence: the metric for that segment over exactly that period (an absolute
+range, unset dimensions `is_not_set`), so re-running it gives the observed value, with the
+expected value and the history length as the sample; key `<monitor>|<period start>`, so each
+anomalous period is its own finding and finding it again updates it.
+
+On the seed warehouse (through Cube) the three shipped monitors read 26 weeks each and find
+the latest week normal: the seed has no planted anomaly; the synthetic tests cover detection.
+
 ## Audit
 
 `insights.finding.detected` / `seen_again` (actor `detector:<name>`, with kind, domain,
@@ -135,6 +176,12 @@ Laya's verdict beside it: the pairs the agreement eval reads).
   tolerance, equality without dimensions), skipped rows, every loader refusal, rule
   versions, directories, the shipped rules against the seed model, and the engine:
   findings with evidence, the same breach updating one finding, failed and unfit rules.
+- `tests/unit/insights/test_anomaly.py` (T1): synthetic series with planted spikes and
+  drops (against a weekly season, a trend, a past outlier, a flat history, gaps), no alarms
+  on 40 clean seeded series, why the season matters, history and direction rules, periods
+  and labels, monitor loading, the shipped monitors against the seed model, and the
+  detector: findings, categories, segments with zero-filled weeks and unset values, one
+  finding per period, unfit and failing monitors.
 - `tests/unit/insights/test_findings.py` (T1): fingerprints, status and disposition,
   freshness and score, money before no money, a property test that the order is total, input-
   order-free and unchanged by time, and the service (audit, currency, the clock, labels).

@@ -38,7 +38,13 @@ from harness.governance import (
     derive_key,
     load_policy,
 )
-from harness.insights import InsightsService, RuleEngine, load_rules
+from harness.insights import (
+    AnomalyDetector,
+    InsightsService,
+    RuleEngine,
+    load_monitors,
+    load_rules,
+)
 from harness.jobs import CeleryJobs, InlineJobs, JobQueue, create_producer
 from harness.knowledge import (
     Calibrator,
@@ -248,6 +254,21 @@ class Container:
             SweepQueries(self),
             self.insights,
             self.clock,
+            currency=self.settings.insights.currency,
+            max_rows=self.settings.query.max_rows,
+        )
+
+    @cached_property
+    def anomaly_detector(self) -> AnomalyDetector:
+        """Anomaly monitors (P7.3) from INSIGHTS_MONITORS_FILE; a bad file fails here."""
+        version, monitors = load_monitors(Path(self.settings.insights.monitors_file))
+        return AnomalyDetector(
+            monitors,
+            version,
+            SweepQueries(self),
+            self.insights,
+            self.clock,
+            today=self.planner.today,
             currency=self.settings.insights.currency,
             max_rows=self.settings.query.max_rows,
         )
