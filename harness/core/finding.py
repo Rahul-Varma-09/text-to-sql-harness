@@ -64,6 +64,8 @@ class Verdict(CoreModel):
     rule_ids: tuple[NonEmptyStr, ...] = Field(min_length=1)
     reasons: tuple[NonEmptyStr, ...] = Field(min_length=1)
     decided_at: AwareDatetime
+    version: str = ""
+    """The ruleset version that decided, so the verdict traces to its rules."""
 
 
 class MeasureKind(StrEnum):

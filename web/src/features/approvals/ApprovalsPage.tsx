@@ -7,10 +7,10 @@ import { useConfig } from "../../config";
 import { Alert, Badge, Button, Card, controlClass, EmptyState, errorText, Field, formatTime, KeyValues, LoadingRows, PageHeader, ScrollRegion, StatusBadge, subPath, table, type Tone } from "../../ui";
 import { APPROVALS_KEY, who, type ApprovalView, type DecisionResult, type Verdict } from "./api";
 
-const VERDICT_TONE: Record<Verdict["outcome"], Tone> = { approve: "success", review: "warning", reject: "danger" };
+const VERDICT_TONE: Record<Verdict["outcome"], Tone> = { approve: "success", hold: "warning", reject: "danger" };
 const VERDICT_LABEL: Record<Verdict["outcome"], string> = {
   approve: "Laya: approve",
-  review: "Laya: needs a look",
+  hold: "Laya: hold for a look",
   reject: "Laya: reject",
 };
 

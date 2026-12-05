@@ -44,8 +44,12 @@ from harness.insights import (
     EvidenceValidator,
     GrowthDetector,
     InsightsService,
+    Laya,
+    LayaThresholds,
     RuleEngine,
+    Thresholds,
     load_growth,
+    load_laya,
     load_monitors,
     load_rules,
 )
@@ -301,6 +305,27 @@ class Container:
             self.insights,
             self.clock,
             tolerance=self.settings.insights.evidence_tolerance,
+        )
+
+    @cached_property
+    def laya_thresholds(self) -> LayaThresholds:
+        """LAYA_* defaults, with each Domain Head's overrides for their domain (P7.7)."""
+        laya = self.settings.laya
+        defaults = Thresholds(
+            min_sample=laya.min_sample,
+            max_freshness_h=laya.max_freshness_h,
+            min_confidence=laya.min_confidence,
+        )
+        return LayaThresholds(defaults, self.stores.events, self.stores.audit, self.clock)
+
+    @cached_property
+    def laya(self) -> Laya:
+        """Verdicts on findings (P7.7) from LAYA_RULES_DIR; a bad rules file fails here."""
+        return Laya(
+            load_laya(Path(self.settings.laya.rules_dir)),
+            self.laya_thresholds,
+            self.insights,
+            self.clock,
         )
 
     @cached_property

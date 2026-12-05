@@ -21,6 +21,7 @@ from harness.core import (
     Principal,
     PrincipalKind,
     Role,
+    VerdictDecision,
 )
 from harness.governance import (
     FINAL,
@@ -100,7 +101,7 @@ def _spec(version: str = "1.0.0") -> ToolSpec:
 
 
 class Laya:
-    def __init__(self, verdict: str | None = "review", fail: bool = False) -> None:
+    def __init__(self, verdict: str | None = "hold", fail: bool = False) -> None:
         self.outcome, self.fail = verdict, fail
         self.seen: list[ApprovalRequest] = []
 
@@ -230,7 +231,7 @@ async def test_no_verdict_or_a_broken_reviewer_still_holds_the_call(laya: Laya) 
 
 async def test_a_verdict_can_arrive_later(rig: Rig) -> None:
     approval_id = await rig.hold()
-    verdict = Verdict(reviewer="laya", outcome="approve", at=NOW)
+    verdict = Verdict(reviewer="laya", outcome=VerdictDecision.APPROVE, at=NOW)
     approval = await rig.service.attach_verdict(approval_id, verdict)
     assert approval.verdict == verdict
     await rig.service.reject(approval_id, RAVI, "not today")
@@ -491,7 +492,7 @@ async def test_a_changed_tool_doesnt_run(rig: Rig) -> None:
 
 
 async def test_every_step_is_audited(rig: Rig) -> None:
-    rig2 = Rig(reviewer=Laya("review"))
+    rig2 = Rig(reviewer=Laya("hold"))
     approval_id = await rig2.hold()
     await rig2.gateway.approve(approval_id, RAVI, "ok")
     other = await rig2.hold()
@@ -504,7 +505,7 @@ async def test_every_step_is_audited(rig: Rig) -> None:
         ("governance.approval.requested", "user:u-asha", other),
         ("governance.approval.rejected", "user:u-meera", other),
     ]
-    assert entries[0].details["verdict"] == "review"
+    assert entries[0].details["verdict"] == "hold"
     assert entries[4].note == "no"
 
 

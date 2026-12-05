@@ -111,7 +111,7 @@ the roles it had when held, records the outcome (`complete`) and audits the call
 `approved_by` and `held_call_id`. Budget was charged when the call was held.
 
 **Verdicts**: an `ApprovalReviewer` (Laya, P7.7; `NoReviewer` until then) may attach a
-`Verdict` (`approve` / `review` / `reject`, reasons, the rules that decided, the ruleset
+`Verdict` (`approve` / `hold` / `reject`, the same words Laya uses for findings; reasons, the rules that decided, the ruleset
 version) when the call is held, or later with `attach_verdict`. A failing reviewer never
 loses the call. In this release a verdict is advice for the approver; it never decides.
 

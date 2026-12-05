@@ -1,0 +1,45 @@
+# Laya's verdict rules (P7.7). Every rule whose `when` holds matches; the most severe verdict
+# among them wins (reject, then hold, then approve), and a finding with money at stake is
+# never approved by Laya alone, whatever these rules say.
+#
+#   when:  fact: [values]                one of these (validation, kind, category, domain,
+#                                        detector, money)
+#          fact: {lt|lte|gt|gte|eq|ne: n} a number or a threshold ($min_sample,
+#                                        $max_freshness_h, $min_confidence) for confidence,
+#                                        sample_size, freshness_h, impact, times_seen
+#   reason: may name facts and thresholds: {sample_size}, {min_sample}
+#
+# Thresholds: LAYA_* defaults, overridden per domain by that domain's Domain Head.
+# Bump `version` on every change: verdicts record it.
+version: 1
+
+rules:
+  - id: evidence-does-not-reproduce
+    verdict: reject
+    when: {validation: [mismatch]}
+    reason: Re-running the evidence no longer gives its number.
+
+  - id: evidence-not-checked
+    verdict: hold
+    when: {validation: [none, unverifiable, failed]}
+    reason: "The evidence hasn't been re-run successfully ({validation})."
+
+  - id: small-sample
+    verdict: hold
+    when: {sample_size: {lt: $min_sample}}
+    reason: Only {sample_size} records behind it; {min_sample} are wanted before acting unseen.
+
+  - id: stale-evidence
+    verdict: hold
+    when: {freshness_h: {gt: $max_freshness_h}}
+    reason: The evidence is {freshness_h} hours old; more than {max_freshness_h} needs a fresh look.
+
+  - id: low-confidence
+    verdict: hold
+    when: {confidence: {lt: $min_confidence}}
+    reason: The detector is only {confidence} sure; {min_confidence} is the bar.
+
+  - id: checked-and-solid
+    verdict: approve
+    when: {validation: [verified]}
+    reason: The evidence re-runs to its number, on enough data, recently, with confidence.

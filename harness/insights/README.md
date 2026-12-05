@@ -3,8 +3,8 @@
 Finding store and ranking, invariant rules, anomaly detection, contribution analysis, growth detectors, evidence re-validation, Laya verdicts, narration and approved delivery.
 
 **Delivered in:** P7.1 (findings, store, ranking), P7.2 (invariant rules), P7.3 (anomalies),
-P7.4 (contribution analysis), P7.5 (growth detectors), P7.6 (evidence re-validation);
-P7.7–P7.11 to come
+P7.4 (contribution analysis), P7.5 (growth detectors), P7.6 (evidence re-validation),
+P7.7 (Laya verdicts); P7.8–P7.11 to come
 
 ## Public interface
 
@@ -35,6 +35,12 @@ Other modules import only `harness.insights` (names re-exported from `__init__.p
   `check(finding) -> Validation` (nothing stored), `validate(id) -> Finding` (kept and
   audited). `recompute(evidence, ir, rows)`, `measure_of(evidence)`, `pinned(ir, date)`,
   `worst(statuses)`, `UnverifiableError`. `InsightsService.record_validation(id, v)`.
+- `Laya(rules, thresholds, insights, clock)` (`Container.laya`): `judge(finding) ->
+  Judgement` (verdict, facts, thresholds; nothing stored), `review(id) -> Finding` (kept and
+  audited). `load_laya(dir) -> LayaRules`, `evaluate(finding, rules, thresholds, now)`,
+  `facts(finding, now)`, `LayaRule`, `LayaError`. `LayaThresholds(defaults, events, audit,
+  clock)` (`Container.laya_thresholds`): `for_domain(d)`, `overrides()`, `set(d, changes, by,
+  note)`, `reset(d, by, note)`; `Thresholds`. `InsightsService.record_verdict(...)`.
 
 The models and the store port live in `harness.core`: `Finding` (with `Evidence` and its
 `Measure`, `Impact`, `Verdict`, `Validation`, `Disposition`), `FindingQuery`, `FindingPage`, `FindingStore`, and the ranking
@@ -301,8 +307,63 @@ On the seed warehouse (through Cube) every finding the rules, monitors and growt
 make re-validates: four rule violations, the cancellations rule and Hyderabad's peer
 finding, each re-run to the same number.
 
+## Laya verdicts (P7.7)
+
+Laya gives every finding a verdict: **approve** (fine to act on or send unseen), **hold**
+(a person looks first) or **reject** (don't trust it). Deterministic and table-driven: rules
+in files, no model.
+
+**Facts** it judges by: `validation` (the evidence's latest re-run, P7.6, or `none`),
+`confidence`, `sample_size` (the smallest among the evidence), `freshness_h` (hours since
+the oldest evidence was computed), `impact` (|money|, 0 without), `money`, `kind`,
+`category`, `domain`, `detector`, `times_seen`.
+
+**Rules** (`LAYA_RULES_DIR`, every `*.yaml` in name order; shipped `laya/rules/default.yaml`):
+
+```yaml
+- id: small-sample
+  verdict: hold                              # approve | hold | reject
+  when: {sample_size: {lt: $min_sample}}     # every test must hold; {} always matches
+  reason: Only {sample_size} records behind it; {min_sample} are wanted before acting unseen.
+```
+
+A test is a list (the fact is one of them) or comparisons (`lt`, `lte`, `gt`, `gte`, `eq`,
+`ne`) against a number or a threshold (`$min_sample`, `$max_freshness_h`,
+`$min_confidence`); reasons may name facts and thresholds. Loading refuses unknown facts,
+comparisons on text facts, unknown thresholds, reasons naming unknown things, ids used twice
+and an empty directory. Every matching rule counts; the most severe verdict wins (reject,
+hold, approve) with all matching rules of that verdict as its reasons; nothing matching is
+a hold (`laya:no-rule`). The shipped rules: a mismatch rejects; evidence not re-run (or
+unverifiable, or failed), a sample under `$min_sample`, evidence older than
+`$max_freshness_h` and confidence under `$min_confidence` hold; verified evidence otherwise
+approves.
+
+**Money never auto-approves**: an approve for a finding with a money impact becomes a hold
+(`laya:money`), whatever the rules say (a property test tries rules that approve everything).
+
+**Thresholds**: `LAYA_MIN_SAMPLE` (30), `LAYA_MAX_FRESHNESS_H` (24), `LAYA_MIN_CONFIDENCE`
+(0.6) are the defaults. The Domain Head of a domain, and nobody else (not admins, not another
+domain's head), may override any of them for that domain, clear one back to the default
+(`None`) or reset them all; values are checked (`min_confidence` 0 to 1). Overrides are
+events on `laya:thresholds` (no table; any instance sees them) and each change is audited as
+`laya.thresholds.changed` with the values before and after and the note. The editor is P7.11.
+
+**A verdict** records the rule ids, reasons and the rules version (`v<file versions>@<hash>`);
+`review` keeps it on the finding and audits `insights.finding.judged` (actor `laya`) with the
+decision, rules, version, the facts and the thresholds used. A person's accept or dismiss is
+audited with Laya's verdict beside it: the pairs the agreement eval reads.
+
+**One vocabulary**: held tool calls (P6.5 approvals) take the same approve / hold / reject
+(it was approve / review / reject), so Laya's word means the same on a finding and on a call.
+
+On the seed warehouse every finding is held: first because its evidence isn't re-run yet;
+once re-validated (all verify), because the seed's samples are small (6 to 29 records
+against 30).
+
 ## Audit
 
+`insights.finding.judged` (P7.7, actor `laya`: decision, rules, version, facts, thresholds),
+`laya.thresholds.changed` (a Domain Head; before and after),
 `insights.finding.validated` (P7.6: status and each check's numbers),
 `insights.finding.detected` / `seen_again` (actor `detector:<name>`, with kind, domain,
 times seen, confidence, impact) and `accepted` / `dismissed` (actor the person, note, and
@@ -344,6 +405,14 @@ Laya's verdict beside it: the pairs the agreement eval reads).
   measure and more than one row, and a zero sample are unverifiable; the worst piece
   decides; relative periods are pinned; measures say what they need. The finding-store
   contract (in memory and on Postgres) keeps a validation until new evidence clears it.
+- `tests/unit/insights/test_laya.py` (T1): a verdict table (approve, money held, mismatch
+  rejected, not re-run, failed, unverifiable, sample under and at the bar, stale, unsure,
+  reject over hold, several holds, money with a mismatch), reasons, facts, no rule
+  matching, money never approved (property test, even under rules that approve
+  everything), every loader refusal and versions; thresholds: a Domain Head's override
+  changes only their domain's verdicts and persists, other heads, admins and analysts are
+  refused, bad values refused, clearing and resetting, every change audited; review keeps
+  and audits the verdict beside a person's call.
 - `tests/unit/insights/test_findings.py` (T1): fingerprints, status and disposition,
   freshness and score, money before no money, a property test that the order is total, input-
   order-free and unchanged by time, and the service (audit, currency, the clock, labels).

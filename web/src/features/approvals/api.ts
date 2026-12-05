@@ -5,7 +5,7 @@ export type ApprovalStatus = "pending" | "approved" | "executed" | "failed" | "r
 /** A reviewer's opinion (Laya, from P7): advice for the approver, never a decision. */
 export interface Verdict {
   reviewer: string;
-  outcome: "approve" | "review" | "reject";
+  outcome: "approve" | "hold" | "reject";
   summary: string;
   reasons: string[];
   rules: string[];

@@ -23,6 +23,7 @@ from harness.core import (
     NotFoundError,
     Principal,
     Validation,
+    Verdict,
 )
 
 AUDIT_ACTION = "insights.finding"
@@ -88,6 +89,26 @@ class InsightsService:
             ],
         }
         await self._record("validated", "insights:evidence", finding_id, details)
+        return updated
+
+    async def record_verdict(
+        self,
+        finding_id: UUID,
+        verdict: Verdict,
+        *,
+        facts: dict[str, JsonValue],
+        thresholds: dict[str, JsonValue],
+    ) -> Finding:
+        """Keep Laya's verdict on the finding; the audit entry holds what it was judged on."""
+        updated = await self._store.set_verdict(finding_id, verdict)
+        details: dict[str, JsonValue] = {
+            "decision": verdict.decision.value,
+            "rules": list(verdict.rule_ids),
+            "version": verdict.version,
+            "facts": facts,
+            "thresholds": thresholds,
+        }
+        await self._record("judged", "laya", finding_id, details, "; ".join(verdict.reasons))
         return updated
 
     async def accept(self, finding_id: UUID, by: Principal, note: str = "") -> Finding:

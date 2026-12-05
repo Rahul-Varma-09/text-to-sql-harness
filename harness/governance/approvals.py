@@ -28,7 +28,7 @@ import logging
 from collections.abc import Sequence
 from datetime import timedelta
 from enum import StrEnum
-from typing import Literal, Protocol, runtime_checkable
+from typing import Protocol, runtime_checkable
 from uuid import uuid4
 
 from pydantic import AwareDatetime, JsonValue, PositiveInt
@@ -49,6 +49,7 @@ from harness.core import (
     Principal,
     PrincipalKind,
     Role,
+    VerdictDecision,
 )
 from harness.governance.gateway import ApprovalRequest, Decision, GatewayResult
 
@@ -87,7 +88,8 @@ class Verdict(CoreModel):
     """A reviewer's opinion of a held call (Laya's, from P7.7): advice for the approver."""
 
     reviewer: str
-    outcome: Literal["approve", "review", "reject"]
+    outcome: VerdictDecision
+    """approve, hold (a person should look closely) or reject: Laya's words for findings too."""
     summary: str = ""
     reasons: tuple[str, ...] = ()
     rules: tuple[str, ...] = ()

@@ -545,6 +545,22 @@ class InsightsSettings(BaseModel):
     """Growth detectors (P7.5): peer benchmarks, basket affinity, cohort and channel shifts."""
 
 
+class LayaSettings(BaseModel):
+    """Laya's verdicts (P7.7): the rules, and the thresholds each domain's Domain Head may
+    override for their domain."""
+
+    model_config = section("LAYA_")
+
+    rules_dir: Annotated[str, Field(min_length=1)]
+    """Every ``*.yaml`` here, in name order; checked when loaded."""
+    min_sample: NonNegativeInt
+    """Default records behind a finding's evidence below which a person should look."""
+    max_freshness_h: PositiveFloat
+    """Default hours after which evidence is too old to act on unseen."""
+    min_confidence: Annotated[float, Field(ge=0, le=1)]
+    """Default detector confidence below which a person should look."""
+
+
 class OrchestrationSettings(BaseModel):
     """Where tasks run (P6.7): ``in_process``, or an installed adapter (``hermes`` in dev,
     P6.8; Scion in production, P10)."""
@@ -782,6 +798,7 @@ class Settings(BaseModel):
     governance: GovernanceSettings
     orchestration: OrchestrationSettings
     insights: InsightsSettings
+    laya: LayaSettings
     skills: SkillsSettings
     observability: ObservabilitySettings
     ui: UiSettings

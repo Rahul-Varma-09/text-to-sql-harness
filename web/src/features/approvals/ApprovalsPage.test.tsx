@@ -32,7 +32,7 @@ describe("approvals inbox", () => {
     expect(rows).toHaveLength(2);
     expect(within(rows[0] as HTMLElement).getByText("analyst (agent)")).toBeInTheDocument();
     expect(within(rows[0] as HTMLElement).getByText("for u-asha")).toBeInTheDocument();
-    expect(within(rows[0] as HTMLElement).getByText("Laya: needs a look")).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getByText("Laya: hold for a look")).toBeInTheDocument();
     expect(within(rows[1] as HTMLElement).getByText("No verdict")).toBeInTheDocument();
   });
 

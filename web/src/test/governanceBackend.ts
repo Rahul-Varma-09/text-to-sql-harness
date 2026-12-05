@@ -32,7 +32,7 @@ export function approval(id: string, extra: Partial<ApprovalView> = {}): Approva
 
 export const LAYA_REVIEW: Verdict = {
   reviewer: "laya",
-  outcome: "review",
+  outcome: "hold",
   summary: "A message to a shared channel.",
   reasons: ["external side effect", "sample under 30 rows"],
   rules: ["external-message", "min-sample"],
