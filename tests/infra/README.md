@@ -9,6 +9,11 @@ app-facing DSNs in `.env.integration` must agree (checked by `tests/unit/infra`)
 make infra-up
 ```
 
+ClickHouse's own diagnostic logs are kept small by `clickhouse/system_logs.xml` (mounted into
+`config.d`): `trace_log` and `metric_log` are off and `text_log` keeps 3 days. On 2026-12-05
+they had grown to several GB and their merges needed more memory than the container has, so
+ClickHouse crashed shortly after every start. `system.query_log` stays on: ingestion reads it.
+
 ```bash
 make infra-seed
 ```

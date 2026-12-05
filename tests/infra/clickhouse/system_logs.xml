@@ -1,0 +1,14 @@
+<!-- Keep ClickHouse's own diagnostic logs small in the integration stack.
+
+     On 2026-12-05 system.trace_log (sampling profiler) had grown to 4.3 GB and system.text_log
+     to 510 MB, and system.metric_log (over 1,000 columns) to 1,266 parts; merging them needed
+     more memory than the container has, so ClickHouse crashed a minute after every start.
+     Nothing in the harness reads any of them.
+     system.query_log stays on, unchanged: ingestion reads it (relationships, value usage). -->
+<clickhouse>
+    <trace_log remove="1"/>
+    <metric_log remove="1"/>
+    <text_log>
+        <ttl>event_date + INTERVAL 3 DAY DELETE</ttl>
+    </text_log>
+</clickhouse>

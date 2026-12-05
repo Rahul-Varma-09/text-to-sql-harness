@@ -42,6 +42,9 @@ The test suite uses `.env.test` (fakes, replayed LLM, no network) regardless of 
 make dev-api
 ```
 
+Questions compile through Cube: for your own Cube beside the API, see
+[infra/dev/README.md](infra/dev/README.md) (`make dev-cube-up`).
+
 Then open `http://<API_HOST>:<API_PORT><API_BASE_PATH>/<API_VERSION><ROUTE_HEALTH>` (with the defaults, `http://127.0.0.1:8080/api/v1/health`). For the web app, see [web/README.md](web/README.md) (`make web-install`, then `make web-dev`).
 
 `make help` lists every target.

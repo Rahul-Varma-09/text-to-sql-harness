@@ -1,0 +1,32 @@
+# The dev Cube: Cube Core for `make dev-api`, on its own port, secret and model directory.
+#   make dev-cube-up     start it (reads .env and infra/dev/cube.env)
+#   make dev-cube-down   stop it
+# .env must point at it: CUBE_API_URL=http://127.0.0.1:<DEV_CUBE_PORT>, and CUBE_MODEL_DIR is
+# the directory the dev API writes the generated model into (relative to the repository).
+# It queries the source in .env (SOURCE__DW_CH__*) as the role harness_ro.
+name: t2s-dev
+
+services:
+  cube:
+    image: cubejs/cube:v1.8.30   # the version the integration stack pins
+    ports: ["127.0.0.1:${DEV_CUBE_PORT}:4000"]
+    environment:
+      CUBEJS_API_SECRET: ${CUBE_API_SECRET:?set CUBE_API_SECRET in .env}
+      CUBEJS_DEV_MODE: "false"               # dev mode skips authentication
+      CUBEJS_LOG_LEVEL: warn
+      CUBEJS_CACHE_AND_QUEUE_DRIVER: memory
+      CUBEJS_DB_CLICKHOUSE_READONLY: "false"  # harness_ro is read-only in ClickHouse itself
+      SOURCE__DW_CH__ADAPTER: clickhouse
+      SOURCE__DW_CH__HOST: ${DEV_CUBE_CH_HOST}
+      SOURCE__DW_CH__PORT: ${SOURCE__DW_CH__PORT:?set SOURCE__DW_CH__PORT in .env}
+      SOURCE__DW_CH__DATABASE: ${DEV_CUBE_CH_DATABASE}
+      CUBE_ROLE_PASSWORD__harness_ro: ${SOURCE__DW_CH__PASSWORD:?set SOURCE__DW_CH__PASSWORD in .env}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - ../../semantic/cube_conf/cube.js:/cube/conf/cube.js:ro
+      - ../../${CUBE_MODEL_DIR:?set CUBE_MODEL_DIR in .env}:/cube/conf/model:ro
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:4000/livez').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 3s
+      timeout: 5s
+      retries: 40

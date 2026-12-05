@@ -18,7 +18,7 @@ LLM_API_KEY_DOTENV = $(shell test -f .env && $(RUN) python -c "from harness.conf
 $(LIVE_LLM_TARGETS): export LLM_API_KEY = $(or $(LLM_API_KEY_SHELL),$(LLM_API_KEY_DOTENV))
 
 .DEFAULT_GOAL := help
-.PHONY: help e2e install hooks lock lint format typecheck boundaries hardcoded static static-checks test test-fast test-all test-phase test-phases test-eval test-int infra-up infra-seed infra-down record dev-api worker beat runtime-config db-status db-migrate db-rollback web-install web-check web-build web-dev web-fixture clean skills eval eval-oracle eval-smoke eval-record eval-replay
+.PHONY: help e2e install hooks lock lint format typecheck boundaries hardcoded static static-checks test test-fast test-all test-phase test-phases test-eval test-int infra-up infra-seed infra-down dev-cube-up dev-cube-down dev-cube-logs record dev-api worker beat runtime-config db-status db-migrate db-rollback web-install web-check web-build web-dev web-fixture clean skills eval eval-oracle eval-smoke eval-record eval-replay
 
 help: ## List targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -98,6 +98,19 @@ infra-seed: ## Load the bronze/silver seed (schema + generated rows) into ClickH
 
 infra-down: ## Stop the integration stack and delete its volumes
 	$(COMPOSE) down -v
+
+DEV_COMPOSE := docker compose --env-file .env --env-file infra/dev/cube.env -f infra/dev/compose.yaml
+CUBE_MODEL_DIR_DEV = $(shell grep '^CUBE_MODEL_DIR=' .env | cut -d= -f2 | cut -d'\#' -f1 | tr -d ' ')
+
+dev-cube-up: ## Start the dev Cube for make dev-api (its own port, secret and model dir; reads .env)
+	@mkdir -p $(CUBE_MODEL_DIR_DEV)
+	$(DEV_COMPOSE) up -d --wait
+
+dev-cube-down: ## Stop the dev Cube
+	$(DEV_COMPOSE) down
+
+dev-cube-logs: ## Follow the dev Cube's logs
+	$(DEV_COMPOSE) logs -f cube
 
 test-int: ## T3 integration against the stack (make infra-up first); optionally ENGINE=clickhouse
 	ENV_FILE=.env.integration $(RUN) pytest -m "integration$(if $(ENGINE), and $(ENGINE))" || [ $$? -eq 5 ]
