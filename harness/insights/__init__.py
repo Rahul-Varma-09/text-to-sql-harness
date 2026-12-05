@@ -73,6 +73,13 @@ from harness.insights.laya import (
     facts,
     load_laya,
 )
+from harness.insights.narration import (
+    NARRATION_SKILL,
+    Narration,
+    NarrationSheet,
+    Narrator,
+    build_fact_sheet,
+)
 from harness.insights.rules import (
     DETECTOR,
     CompareCheck,
@@ -97,6 +104,7 @@ from harness.insights.service import InsightsService
 __all__ = [
     "DETECTOR",
     "FACTS",
+    "NARRATION_SKILL",
     "AffinityDetector",
     "AnomalyDetector",
     "AnomalyError",
@@ -128,6 +136,9 @@ __all__ = [
     "Monitor",
     "MonitorImpact",
     "MonitorOutcome",
+    "Narration",
+    "NarrationSheet",
+    "Narrator",
     "Pair",
     "Part",
     "PeerDetector",
@@ -147,6 +158,7 @@ __all__ = [
     "UnverifiableError",
     "Violation",
     "affinities",
+    "build_fact_sheet",
     "cohort_shifts",
     "concentration",
     "confidence",

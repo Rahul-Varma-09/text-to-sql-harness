@@ -39,6 +39,7 @@ from harness.governance import (
     load_policy,
 )
 from harness.insights import (
+    NARRATION_SKILL,
     AnomalyDetector,
     ChangeExplainer,
     EvidenceValidator,
@@ -46,6 +47,7 @@ from harness.insights import (
     InsightsService,
     Laya,
     LayaThresholds,
+    Narrator,
     RuleEngine,
     Thresholds,
     load_growth,
@@ -326,6 +328,23 @@ class Container:
             self.laya_thresholds,
             self.insights,
             self.clock,
+        )
+
+    @cached_property
+    def narrator(self) -> Narrator:
+        """Findings explained by the small model with insight-narration (P7.8)."""
+        skill = load_skill(
+            Path(self.settings.skills.dir),
+            NARRATION_SKILL,
+            parse_pins(self.settings.skills.pinned),
+        )
+        return Narrator(
+            self.llm,
+            skill,
+            max_tokens=self.settings.insights.narrate_max_tokens,
+            repair_max=self.settings.insights.narrate_repair_max,
+            grouping=self.settings.query.number_grouping,
+            currency=self.settings.query.currency_symbol or "",
         )
 
     @cached_property

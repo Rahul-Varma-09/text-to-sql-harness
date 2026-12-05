@@ -4,7 +4,7 @@ Finding store and ranking, invariant rules, anomaly detection, contribution anal
 
 **Delivered in:** P7.1 (findings, store, ranking), P7.2 (invariant rules), P7.3 (anomalies),
 P7.4 (contribution analysis), P7.5 (growth detectors), P7.6 (evidence re-validation),
-P7.7 (Laya verdicts); P7.8–P7.11 to come
+P7.7 (Laya verdicts), P7.8 (narration); P7.9–P7.11 to come
 
 ## Public interface
 
@@ -41,6 +41,10 @@ Other modules import only `harness.insights` (names re-exported from `__init__.p
   `facts(finding, now)`, `LayaRule`, `LayaError`. `LayaThresholds(defaults, events, audit,
   clock)` (`Container.laya_thresholds`): `for_domain(d)`, `overrides()`, `set(d, changes, by,
   note)`, `reset(d, by, note)`; `Thresholds`. `InsightsService.record_verdict(...)`.
+- `Narrator(llm, skill, max_tokens=, repair_max=, grouping=, currency=)`
+  (`Container.narrator`): `narrate(finding, model) -> Narration` (headline, what happened,
+  why it matters, next step; `fallback`, `rejected`, `attempts`), `fact_sheet(finding,
+  model) -> NarrationSheet`, `fallback(...)`; `build_fact_sheet`, `NARRATION_SKILL`.
 
 The models and the store port live in `harness.core`: `Finding` (with `Evidence` and its
 `Measure`, `Impact`, `Verdict`, `Validation`, `Disposition`), `FindingQuery`, `FindingPage`, `FindingStore`, and the ranking
@@ -360,6 +364,32 @@ On the seed warehouse every finding is held: first because its evidence isn't re
 once re-validated (all verify), because the seed's samples are small (6 to 29 records
 against 30).
 
+## Narration (P7.8)
+
+A finding explained to the person who acts on it, by the small model with the
+`insight-narration` skill (`skills/insight-narration`, pinned in `SKILLS_PINNED`): JSON
+`{headline, what_happened, why_it_matters, next_step}`.
+
+The model writes from a **fact sheet** built from the finding: its kind, the detector's
+title and summary, the segment, the evidence's period, the observed and expected values (in
+the metric's format: money with `QUERY_CURRENCY_SYMBOL` and `QUERY_NUMBER_GROUPING`, a share
+as a percentage), the difference and its share of expected, the records behind it, the
+estimated impact and its basis, the confidence, the evidence's re-check and Laya's verdict
+with its reasons, and how often it has been found.
+
+**Numbers are checked** like chat answers (P3.8, `harness.query` number reading): every
+number in the narration must be one the sheet states, or a number in the detector's own
+words, rounded no further than it is written (`₹1.1 lakh` for `₹1,11,723.12` passes; a
+difference or ratio of the model's own doesn't, nor an ISO date not on the sheet). A
+narration with others is sent back once with them named (`INSIGHTS_NARRATE_REPAIR_MAX`,
+`INSIGHTS_NARRATE_MAX_TOKENS`); then, or when the model fails or answers malformed JSON, the
+**template** writes it from the finding: its title and summary, the impact and basis, and a
+next step that follows Laya (confirm the hold's reasons first; re-examine a rejected one).
+
+Narrations aren't stored yet: the digest (P7.9) and the inbox (P7.11) ask for them.
+`make record` refreshes the recordings; the two in `tests/cassettes/insight_narration` were
+written by hand (checked by the same guard) for the replay test until it does.
+
 ## Audit
 
 `insights.finding.judged` (P7.7, actor `laya`: decision, rules, version, facts, thresholds),
@@ -413,6 +443,12 @@ Laya's verdict beside it: the pairs the agreement eval reads).
   changes only their domain's verdicts and persists, other heads, admins and analysts are
   refused, bad values refused, clearing and resetting, every change audited; review keeps
   and audits the verdict beside a person's call.
+- `tests/unit/insights/test_narration.py` (T1, scripted model): the fact sheet (money,
+  shares, grouping), a narration kept on the first turn, made-up numbers (a new amount, a
+  ratio, a wrong percentage, an ISO date) sent back once and fixed, still wrong falling back,
+  malformed answers and an outage falling back, the template by verdict.
+  `test_narration_replay.py` (replayed responses through the real LLM factory): accepted
+  first time, every number on the sheet, impact called an estimate.
 - `tests/unit/insights/test_findings.py` (T1): fingerprints, status and disposition,
   freshness and score, money before no money, a property test that the order is total, input-
   order-free and unchanged by time, and the service (audit, currency, the clock, labels).

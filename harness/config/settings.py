@@ -539,6 +539,10 @@ class InsightsSettings(BaseModel):
     """The database role the sweep's queries run under."""
     monitors_file: Annotated[str, Field(min_length=1)]
     """Anomaly monitors (P7.3): the metrics watched, by segment and period."""
+    narrate_max_tokens: PositiveInt
+    """Output budget of one narration (P7.8)."""
+    narrate_repair_max: NonNegativeInt
+    """Times a narration with unsupported numbers is sent back before the template is used."""
     evidence_tolerance: Annotated[float, Field(ge=0, lt=1)]
     """Re-validated evidence (P7.6) within this relative difference counts as the same."""
     growth_file: Annotated[str, Field(min_length=1)]

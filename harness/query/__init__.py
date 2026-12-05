@@ -40,7 +40,18 @@ from harness.query.generate import Generation, GenerationStatus, IRGenerator
 from harness.query.guard import GuardCode, GuardHit, GuardResult, InputGuard
 from harness.query.guard import clean as clean_question
 from harness.query.joins import JoinPlan, directed_path, join_plan, reach
-from harness.query.numbers import Allowed, NumberToken, extract, format_value, supported
+from harness.query.numbers import (
+    Allowed,
+    Grouping,
+    NumberToken,
+    ValueFormat,
+    extract,
+    format_date,
+    format_share,
+    format_value,
+    iso_dates,
+    supported,
+)
 from harness.query.plan import PlanError, Planner, period_start, resolve_period
 from harness.query.retrieval import (
     Retrieval,
@@ -91,6 +102,7 @@ __all__ = [
     "FollowUpStatus",
     "Generation",
     "GenerationStatus",
+    "Grouping",
     "GuardCode",
     "GuardHit",
     "GuardResult",
@@ -129,6 +141,7 @@ __all__ = [
     "Stage",
     "StatusEvent",
     "Summary",
+    "ValueFormat",
     "ValueHint",
     "allowed_tables",
     "build_fact_sheet",
@@ -136,7 +149,10 @@ __all__ = [
     "clean_question",
     "directed_path",
     "extract",
+    "format_date",
+    "format_share",
     "format_value",
+    "iso_dates",
     "join_plan",
     "member_label",
     "mentioned",
