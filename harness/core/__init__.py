@@ -29,6 +29,7 @@ from harness.core.fakes.cache import InMemoryCacheStore
 from harness.core.fakes.catalog import InMemoryCatalogStore
 from harness.core.fakes.clock import FakeClock
 from harness.core.fakes.compiler import FakeQueryCompiler
+from harness.core.fakes.delivery import InMemoryDigestSender, InMemoryTicketSink
 from harness.core.fakes.events import InMemoryEventStore
 from harness.core.fakes.findings import InMemoryFindingStore
 from harness.core.fakes.llm import FakeLlmClient, Responder
@@ -80,6 +81,15 @@ from harness.core.ports.compiler import (
     QueryCompiler,
     QueryPlan,
     ResolvedWindow,
+)
+from harness.core.ports.delivery import (
+    EMAIL,
+    DigestSender,
+    OutgoingDigest,
+    Receipt,
+    TicketDraft,
+    TicketRef,
+    TicketSink,
 )
 from harness.core.ports.events import NEW_STREAM, EventStore
 from harness.core.ports.findings import NO_VERDICT, FindingPage, FindingQuery, FindingStore
@@ -167,12 +177,14 @@ PORTS = (
     CacheStore,
     CatalogStore,
     Clock,
+    DigestSender,
     EventStore,
     FindingStore,
     LlmClient,
     QueryCompiler,
     SemanticStore,
     SourceAdapter,
+    TicketSink,
     UsageSink,
     UserStore,
     VectorStore,
@@ -182,6 +194,7 @@ PORTS = (
 __all__ = [
     "CACHES_ENTRY_POINT_GROUP",
     "COMPILERS_ENTRY_POINT_GROUP",
+    "EMAIL",
     "LLM_ENTRY_POINT_GROUP",
     "NEW_STREAM",
     "NO_VERDICT",
@@ -219,6 +232,7 @@ __all__ = [
     "ConnectionCheck",
     "CoreModel",
     "CurrencyCode",
+    "DigestSender",
     "Dimension",
     "DimensionType",
     "Disposition",
@@ -253,11 +267,13 @@ __all__ = [
     "InMemoryAuditLog",
     "InMemoryCacheStore",
     "InMemoryCatalogStore",
+    "InMemoryDigestSender",
     "InMemoryEventStore",
     "InMemoryFindingStore",
     "InMemorySemanticStore",
     "InMemorySourceAdapter",
     "InMemoryStores",
+    "InMemoryTicketSink",
     "InMemoryUsageSink",
     "InMemoryUserStore",
     "InMemoryVectorStore",
@@ -285,6 +301,7 @@ __all__ = [
     "ObjectRef",
     "Orchestrator",
     "OrderBy",
+    "OutgoingDigest",
     "Period",
     "PlannedMember",
     "Principal",
@@ -296,6 +313,7 @@ __all__ = [
     "QueryLogEntry",
     "QueryPlan",
     "QueryResult",
+    "Receipt",
     "RefreshSession",
     "RelativeRange",
     "ReplayMissError",
@@ -321,6 +339,9 @@ __all__ = [
     "TaskRun",
     "TaskStatus",
     "TaskToken",
+    "TicketDraft",
+    "TicketRef",
+    "TicketSink",
     "TimeWindow",
     "UsageRecord",
     "UsageSink",

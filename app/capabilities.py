@@ -10,10 +10,13 @@ from harness.core import Dimension, Metric, NotFoundError, Scalar
 from harness.governance import (
     ASK,
     CONVERSATION,
+    CREATE_TICKET,
     DESCRIBE_MEMBER,
     DESCRIBE_OBJECT,
     EXPLAIN_CHANGE,
+    PREVIEW_DIGEST,
     SEARCH,
+    SEND_DIGEST,
     AskColumn,
     AskInput,
     AskOutput,
@@ -24,16 +27,23 @@ from harness.governance import (
     ConversationInput,
     ConversationOutput,
     ConversationTurn,
+    CreateTicketInput,
+    CreateTicketOutput,
     DescribeMemberInput,
     DescribeObjectInput,
+    DigestEntry,
+    DigestOutput,
     ExplainChangeInput,
     ExplainChangeOutput,
     MemberOutput,
     ObjectColumn,
     ObjectOutput,
+    PreviewDigestInput,
     SearchHit,
     SearchInput,
     SearchOutput,
+    SendDigestInput,
+    SendDigestOutput,
     Tool,
     ToolContext,
 )
@@ -209,6 +219,80 @@ def build_capabilities(container: Any) -> CapabilityRegistry:
             notes=e.notes,
         )
 
+    def digest_output(digest: Any) -> DigestOutput:
+        return DigestOutput(
+            title=digest.title,
+            domain=digest.domain,
+            finding_ids=digest.finding_ids,
+            items=tuple(
+                DigestEntry(
+                    finding_id=i.finding_id,
+                    kind=i.kind,
+                    category=i.category,
+                    domain=i.domain,
+                    headline=i.narration.headline,
+                    what_happened=i.narration.what_happened,
+                    why_it_matters=i.narration.why_it_matters,
+                    next_step=i.narration.next_step,
+                    impact=float(i.impact) if i.impact is not None else None,
+                    confidence=i.confidence,
+                    verdict=i.verdict.value if i.verdict else None,
+                    validation=i.validation,
+                    template=i.narration.fallback,
+                )
+                for i in digest.items
+            ),
+            money_at_stake=float(digest.money_at_stake),
+            currency=digest.currency,
+            markdown=digest.markdown,
+        )
+
+    async def preview_digest(args: PreviewDigestInput, _: ToolContext) -> DigestOutput:
+        from decimal import Decimal
+
+        digest = await container.digests.preview(
+            domain=args.domain,
+            limit=args.limit,
+            min_impact=Decimal(str(args.min_impact)) if args.min_impact is not None else None,
+        )
+        return digest_output(digest)
+
+    async def send_digest(args: SendDigestInput, ctx: ToolContext) -> SendDigestOutput:
+        digest, receipt = await container.delivery.send_digest(
+            args.finding_ids,
+            args.recipients,
+            reference=ctx.call_id,
+            by=ctx.principal,
+            domain=args.domain,
+            note=args.note,
+        )
+        return SendDigestOutput(
+            delivery_id=receipt.delivery_id,
+            channel=receipt.channel,
+            delivered_at=receipt.delivered_at.isoformat(),
+            recipients=receipt.recipients,
+            subject=digest.title,
+            finding_ids=digest.finding_ids,
+        )
+
+    async def create_ticket(args: CreateTicketInput, ctx: ToolContext) -> CreateTicketOutput:
+        item, ticket = await container.delivery.create_ticket(
+            args.finding_id,
+            reference=ctx.call_id,
+            by=ctx.principal,
+            priority=args.priority,
+            assignee=args.assignee,
+            note=args.note,
+        )
+        return CreateTicketOutput(
+            ticket_id=ticket.ticket_id,
+            url=ticket.url,
+            channel=ticket.channel,
+            created_at=ticket.created_at.isoformat(),
+            finding_id=item.finding_id,
+            title=item.narration.headline,
+        )
+
     tools = (
         Tool(ASK, ask),
         Tool(CONVERSATION, conversation),
@@ -216,5 +300,8 @@ def build_capabilities(container: Any) -> CapabilityRegistry:
         Tool(DESCRIBE_MEMBER, describe_member),
         Tool(DESCRIBE_OBJECT, describe_object),
         Tool(EXPLAIN_CHANGE, explain_change),
+        Tool(PREVIEW_DIGEST, preview_digest),
+        Tool(SEND_DIGEST, send_digest),
+        Tool(CREATE_TICKET, create_ticket),
     )
     return CapabilityRegistry(tools).freeze()

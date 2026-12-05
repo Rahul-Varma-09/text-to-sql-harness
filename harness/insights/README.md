@@ -4,7 +4,7 @@ Finding store and ranking, invariant rules, anomaly detection, contribution anal
 
 **Delivered in:** P7.1 (findings, store, ranking), P7.2 (invariant rules), P7.3 (anomalies),
 P7.4 (contribution analysis), P7.5 (growth detectors), P7.6 (evidence re-validation),
-P7.7 (Laya verdicts), P7.8 (narration); P7.9–P7.11 to come
+P7.7 (Laya verdicts), P7.8 (narration), P7.9 (digests and delivery); P7.10–P7.11 to come
 
 ## Public interface
 
@@ -45,6 +45,12 @@ Other modules import only `harness.insights` (names re-exported from `__init__.p
   (`Container.narrator`): `narrate(finding, model) -> Narration` (headline, what happened,
   why it matters, next step; `fallback`, `rejected`, `attempts`), `fact_sheet(finding,
   model) -> NarrationSheet`, `fallback(...)`; `build_fact_sheet`, `NARRATION_SKILL`.
+- `DigestBuilder(insights, narrator, model, clock, max_items=, currency=, symbol=, grouping=)`
+  (`Container.digests`): `select(...)`, `preview(domain=, limit=, min_impact=) -> Digest`,
+  `build(finding_ids, domain=)`, `deliverable(id)`, `item(finding)`, `render(digest)`.
+  `Delivery(builder, sender, tickets, audit, clock, recipient_domains=)`
+  (`Container.delivery`): `send_digest(ids, recipients, reference=, by=, domain=, note=)`,
+  `create_ticket(id, reference=, by=, priority=, assignee=, note=)`; `DigestError`.
 
 The models and the store port live in `harness.core`: `Finding` (with `Evidence` and its
 `Measure`, `Impact`, `Verdict`, `Validation`, `Disposition`), `FindingQuery`, `FindingPage`, `FindingStore`, and the ranking
@@ -390,8 +396,48 @@ Narrations aren't stored yet: the digest (P7.9) and the inbox (P7.11) ask for th
 `make record` refreshes the recordings; the two in `tests/cassettes/insight_narration` were
 written by hand (checked by the same guard) for the replay test until it does.
 
+## Digests and delivery (P7.9)
+
+**A digest** is the open findings worth a person's attention, narrated (P7.8) into one
+Markdown message: a title naming the domain and date, the count and the estimated money at
+stake, then per finding its headline, what happened, why it matters, the next step and a
+status line (Laya's verdict, the evidence check, the confidence). `preview` picks open
+findings (new or accepted) in inbox order (what's at stake first), for one domain or all,
+at least `min_impact` when asked, never one Laya rejected, at most
+`INSIGHTS_DIGEST_MAX_ITEMS`. Building one sends nothing.
+
+**Delivery goes only through approved tools** (`harness.governance`, policy rule
+`deliver-insights`, roles analyst, Domain Head, admin):
+
+- `insights.preview_digest` (read, runs at once): the digest and its `finding_ids`.
+- `insights.send_digest` (external): **exactly** the named findings to the recipients.
+- `insights.create_ticket` (external): one finding as a ticket (title the narrated headline;
+  body the narration, status line, impact and the finding's id and detector; labels
+  `insights`, domain, kind, category; priority and assignee).
+
+The gateway **holds** every external call (P6.5); it runs, as the caller, only when an
+approver approves it, and a rejected or expired call never runs. While it waits, **Laya
+reviews it** (`app/insights.py` `LayaReviewer`, the approvals' `ApprovalReviewer`): her
+verdict on each finding it would send, the worst deciding, with the reasons of every
+finding not approved, for the approver to read. When the approved call runs, each finding
+must still be deliverable: one dismissed or rejected meanwhile fails the call and nothing
+goes out. Recipients must be in `DELIVERY_RECIPIENT_DOMAINS` when it is set. Each delivery
+is audited (`insights.digest.sent`, `insights.ticket.created`) as the caller.
+
+**Where it goes** (`DELIVERY_ADAPTER`, the `DigestSender` and `TicketSink` ports in
+`harness.core`): `outbox` writes each delivery as JSON under `DELIVERY_OUTBOX_DIR`
+(`digests/`, `tickets/`; dev and integration); `memory` keeps them in the process (tests).
+The approved call's id is the delivery's reference, so running it twice delivers once.
+Email and tracker adapters come when a team picks theirs (backlog).
+
+On the seed warehouse: detect, re-validate and judge, preview three findings
+(₹3,70,887.92 at stake), `send_digest` held with Laya's "hold" on all three (small
+samples), approved, and the digest written to the outbox.
+
 ## Audit
 
+`insights.digest.sent` and `insights.ticket.created` (P7.9, actor the caller: findings,
+recipients or ticket, channel),
 `insights.finding.judged` (P7.7, actor `laya`: decision, rules, version, facts, thresholds),
 `laya.thresholds.changed` (a Domain Head; before and after),
 `insights.finding.validated` (P7.6: status and each check's numbers),
@@ -449,6 +495,12 @@ Laya's verdict beside it: the pairs the agreement eval reads).
   malformed answers and an outage falling back, the template by verdict.
   `test_narration_replay.py` (replayed responses through the real LLM factory): accepted
   first time, every number on the sheet, impact called an estimate.
+- `tests/unit/insights/test_delivery.py` (T1, the real container with a scripted model):
+  a digest and a ticket held at the gateway with nothing delivered until approved, Laya's
+  verdict attached, the approved run as the caller and audited; a rejected call sends
+  nothing; viewers and bad addresses refused; a finding dismissed meanwhile fails the run;
+  the preview's selection (order, domain, limit, minimum impact, Laya's rejects left out);
+  the Markdown; refusals; allowed recipient domains and once-only delivery; the outbox.
 - `tests/unit/insights/test_findings.py` (T1): fingerprints, status and disposition,
   freshness and score, money before no money, a property test that the order is total, input-
   order-free and unchanged by time, and the service (audit, currency, the clock, labels).

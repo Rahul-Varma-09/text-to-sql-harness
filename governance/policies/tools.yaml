@@ -15,7 +15,7 @@
 #
 # Bump `version` on every change: decisions record it with a hash of this file.
 
-version: 2
+version: 3
 
 rules:
   - id: ask-questions
@@ -29,6 +29,11 @@ rules:
   - id: explain-changes
     effect: allow
     tools: [insights.explain_change]
+
+  - id: deliver-insights
+    effect: allow
+    tools: [insights.preview_digest, insights.send_digest, insights.create_ticket]
+    kinds: [user, agent]
 
   - id: read-the-catalog
     effect: allow

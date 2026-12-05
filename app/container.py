@@ -10,7 +10,8 @@ from pathlib import Path
 from app.caches import build_cache
 from app.capabilities import build_capabilities
 from app.compilers import build_compiler
-from app.insights import SweepQueries
+from app.delivery import build_delivery
+from app.insights import LayaReviewer, SweepQueries
 from app.llm import build_llm
 from app.orchestrators import Lane, build_orchestrators
 from app.sources import source_adapter_factory
@@ -42,6 +43,8 @@ from harness.insights import (
     NARRATION_SKILL,
     AnomalyDetector,
     ChangeExplainer,
+    Delivery,
+    DigestBuilder,
     EvidenceValidator,
     GrowthDetector,
     InsightsService,
@@ -348,6 +351,33 @@ class Container:
         )
 
     @cached_property
+    def digests(self) -> DigestBuilder:
+        """Digests of open findings, narrated (P7.9); building one sends nothing."""
+        return DigestBuilder(
+            self.insights,
+            self.narrator,
+            self.semantic.model,
+            self.clock,
+            max_items=self.settings.insights.digest_max_items,
+            currency=self.settings.insights.currency,
+            symbol=self.settings.query.currency_symbol or "",
+            grouping=self.settings.query.number_grouping,
+        )
+
+    @cached_property
+    def delivery(self) -> Delivery:
+        """Approved digests and tickets out of the harness (P7.9), audited."""
+        sender, tickets = build_delivery(self.settings.delivery, self.clock)
+        return Delivery(
+            self.digests,
+            sender,
+            tickets,
+            self.stores.audit,
+            self.clock,
+            recipient_domains=self.settings.delivery.recipient_domains,
+        )
+
+    @cached_property
     def change_explainer(self) -> ChangeExplainer:
         """Contribution analysis (P7.4): ``insights.explain_change``."""
         return ChangeExplainer(today=self.planner.today, max_rows=self.settings.query.max_rows)
@@ -494,7 +524,8 @@ def build_container(
         exclude=ingest.exclude_tables,
         tracer=tracer,
     )
-    return Container(
+    reviewer = LayaReviewer()
+    container = Container(
         settings=settings,
         clock=clock,
         telemetry=telemetry,
@@ -609,8 +640,11 @@ def build_container(
             clock,
             ttl_s=settings.governance.approval_ttl_s,
             approver_roles=frozenset(settings.governance.approver_roles),
+            reviewer=reviewer,
         ),
     )
+    reviewer.bind(container)
+    return container
 
 
 def _tool_tokens(

@@ -539,6 +539,8 @@ class InsightsSettings(BaseModel):
     """The database role the sweep's queries run under."""
     monitors_file: Annotated[str, Field(min_length=1)]
     """Anomaly monitors (P7.3): the metrics watched, by segment and period."""
+    digest_max_items: PositiveInt
+    """The most findings one digest carries (P7.9)."""
     narrate_max_tokens: PositiveInt
     """Output budget of one narration (P7.8)."""
     narrate_repair_max: NonNegativeInt
@@ -547,6 +549,19 @@ class InsightsSettings(BaseModel):
     """Re-validated evidence (P7.6) within this relative difference counts as the same."""
     growth_file: Annotated[str, Field(min_length=1)]
     """Growth detectors (P7.5): peer benchmarks, basket affinity, cohort and channel shifts."""
+
+
+class DeliverySettings(BaseModel):
+    """Where approved insights go (P7.9): digests to people, findings to the tracker."""
+
+    model_config = section("DELIVERY_")
+
+    adapter: Literal["outbox", "memory"]
+    """``outbox`` writes each delivery as a JSON file under DELIVERY_OUTBOX_DIR (dev, test);
+    ``memory`` keeps them in the process (tests). Email and tracker adapters come later."""
+    outbox_dir: Annotated[str, Field(min_length=1)]
+    recipient_domains: Annotated[tuple[str, ...], BeforeValidator(_split_csv)] = ()
+    """Email domains a digest may go to (``example.com``); empty: any."""
 
 
 class LayaSettings(BaseModel):
@@ -803,6 +818,7 @@ class Settings(BaseModel):
     orchestration: OrchestrationSettings
     insights: InsightsSettings
     laya: LayaSettings
+    delivery: DeliverySettings
     skills: SkillsSettings
     observability: ObservabilitySettings
     ui: UiSettings

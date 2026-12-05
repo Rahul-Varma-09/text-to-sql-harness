@@ -29,6 +29,7 @@ from harness.insights.contribution import (
     split_ratio,
     summarise,
 )
+from harness.insights.digest import Delivery, Digest, DigestBuilder, DigestError, DigestItem
 from harness.insights.evidence import (
     EvidenceValidator,
     UnverifiableError,
@@ -117,6 +118,11 @@ __all__ = [
     "CohortScore",
     "CompareCheck",
     "Contribution",
+    "Delivery",
+    "Digest",
+    "DigestBuilder",
+    "DigestError",
+    "DigestItem",
     "EvidenceValidator",
     "ExplainError",
     "GrowthDetector",

@@ -145,17 +145,25 @@ def test_the_fingerprint_names_the_catalogue_a_decision_was_made_against() -> No
 # ------------------------------------------------------------------ the built-in tools
 
 
-def test_every_builtin_tool_registers_and_reads_only() -> None:
+def test_every_builtin_tool_registers_and_only_delivery_needs_approval() -> None:
     registry = CapabilityRegistry(Tool(s, handler) for s in BUILTIN_SPECS).freeze()
     assert registry.names() == [
         "catalog.describe_object",
+        "insights.create_ticket",
         "insights.explain_change",
+        "insights.preview_digest",
+        "insights.send_digest",
         "query.ask",
         "query.conversation",
         "semantic.describe",
         "semantic.search",
     ]
-    assert all(s.effect is Effect.READ and not s.needs_approval for s in registry.specs())
+    delivery = {"insights.send_digest", "insights.create_ticket"}
+    for s in registry.specs():
+        if s.name in delivery:  # reaches outside: always approved first
+            assert (s.effect, s.needs_approval) == (Effect.EXTERNAL, True)
+        else:
+            assert (s.effect, s.needs_approval) == (Effect.READ, False)
 
 
 def test_builtin_roles_match_who_reads_through_the_api() -> None:

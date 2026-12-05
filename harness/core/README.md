@@ -37,6 +37,7 @@ All are `runtime_checkable` Protocols, listed in `harness.core.PORTS`. I/O ports
 | `SemanticStore` | P2.5 `harness.semantic.YamlSemanticStore` | `load`, `put_entity`, `delete_entity`, `put_vocabulary` |
 | `StoreBundle` | `memory` (built in), `postgres` | `users` + `catalog`, `open()` / `close()`; chosen by `META_DB_ADAPTER` through the `t2s.stores` entry points |
 | `EventStore` | P3.9 Postgres | `append` with optimistic concurrency (`expected_last_seq`, `NEW_STREAM`), `read` by seq range |
+| `DigestSender`, `TicketSink` | P7.9 `app/delivery.py` outbox (JSON files), in memory | `send(OutgoingDigest) -> Receipt`, `create(TicketDraft) -> TicketRef`; the same `reference` again delivers once. Reached only by approved tools. |
 
 `SystemClock` is the production `Clock`.
 
@@ -51,6 +52,7 @@ Exported from `harness.core`; deterministic, no I/O. Configuration can select th
 | `InMemoryEventStore` | `EventStore` | lock-protected optimistic concurrency |
 | `FakeLlmClient(responses)` | `LlmClient` | answers by `request.purpose`; unscripted purpose raises; records `calls`; word-count tokens; applies `stop` and `max_tokens` |
 | `InMemoryUsageSink` | `UsageSink` | keeps `records` |
+| `InMemoryDigestSender(clock)`, `InMemoryTicketSink(clock)` | `DigestSender`, `TicketSink` | keep `sent` / `created`; once per reference |
 | `InMemoryVectorStore` | `VectorStore` | word-overlap cosine instead of embeddings |
 | `FakeQueryCompiler([rows])` | `QueryCompiler` | `-- fake` statement naming the members; scripted rows by member ref, cut to the plan's limit; records `compiled`, `executed`, `warmed` |
 | `InMemorySourceAdapter(id, [FakeTable], clock=...)` | `SourceAdapter` | `FakeTable.namespace` (an attached SQLite database each, so `silver.sz_trip` resolves) and `foreign_keys`; stdlib SQLite in memory, read-only after seeding; real SQL runs; records `executed_roles`; timeouts via progress handler |

@@ -4,6 +4,7 @@ under INSIGHTS_DB_ROLE, where a refused or failed query fails that rule only;
 ``explain_change`` (P7.4) runs as its caller, under the caller's database role."""
 
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from harness.core import (
     Principal,
@@ -12,7 +13,10 @@ from harness.core import (
     QueryIR,
     Role,
     SourceUnavailableError,
+    VerdictDecision,
 )
+from harness.governance import ApprovalRequest
+from harness.governance import Verdict as ApprovalVerdict
 from harness.insights import RuleRows
 
 if TYPE_CHECKING:
@@ -60,3 +64,49 @@ class SweepQueries(QueriesAs):
 
     def __init__(self, container: Container) -> None:
         super().__init__(container, sweep_principal(container.settings.insights.db_role))
+
+
+# ------------------------------------------------------------------ Laya on held calls (P7.9)
+
+FINDINGS_ARGUMENT = {"insights.send_digest": "finding_ids", "insights.create_ticket": "finding_id"}
+SEVERITY = (VerdictDecision.REJECT, VerdictDecision.HOLD, VerdictDecision.APPROVE)
+
+
+class LayaReviewer:
+    """Laya's verdict on a held delivery call (P6.5's ``ApprovalReviewer``): her verdicts on
+    the findings it would send, the worst deciding. Advice for the approver; other tools get
+    none. Bound to the container once it exists (approvals are built before Laya is)."""
+
+    def __init__(self) -> None:
+        self._container: Container | None = None
+
+    def bind(self, container: Container) -> None:
+        self._container = container
+
+    async def review(self, request: ApprovalRequest) -> ApprovalVerdict | None:
+        key = FINDINGS_ARGUMENT.get(request.tool)
+        if key is None or self._container is None:
+            return None
+        c = self._container
+        raw = request.arguments.get(key)
+        ids = raw if isinstance(raw, list) else [raw]
+        decisions, reasons, rules = [], [], []
+        for value in ids:
+            finding = await c.insights.get(UUID(str(value)))
+            verdict = (await c.laya.judge(finding)).verdict
+            decisions.append(verdict.decision)
+            rules += [r for r in verdict.rule_ids if r not in rules]
+            if verdict.decision is not VerdictDecision.APPROVE:
+                reasons += [f"{finding.title}: {r}" for r in verdict.reasons]
+        outcome = min(decisions, key=SEVERITY.index)
+        counts = {d: decisions.count(d) for d in SEVERITY if d in decisions}
+        summary = ", ".join(f"{n} {d.value}" for d, n in counts.items())
+        return ApprovalVerdict(
+            reviewer="laya",
+            outcome=outcome,
+            summary=f"{len(ids)} finding(s): {summary}",
+            reasons=tuple(reasons),
+            rules=tuple(rules),
+            version=c.laya.rules.version,
+            at=c.clock.now(),
+        )

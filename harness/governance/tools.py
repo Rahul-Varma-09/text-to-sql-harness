@@ -1,19 +1,21 @@
 """The agent-facing tools that exist today (P6.1), as specs and contracts. Handlers are bound
 in the application layer (``app/capabilities.py``), which holds the services they call.
 
-All of them read; none changes anything (``insights.explain_change`` arrived with P7.4).
-Tools with side effects arrive with the features that need them (digests and delivery in P7,
-analysis steps in P9) and register the same way.
+The read tools change nothing (``insights.explain_change`` arrived with P7.4). The delivery
+tools (P7.9) reach outside the harness, so each call waits for a person's approval:
+``insights.send_digest`` and ``insights.create_ticket``. Analysis steps (P9) register the
+same way.
 
 Contracts are self-contained (plain literals, ``QueryIR`` from the core) so a tool's shape
 doesn't move when another module's internals do: changing one means a new version.
 """
 
-from typing import Final, Literal
+from typing import Annotated, Final, Literal
+from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
-from harness.core import Filter, Period, QueryIR, Role
+from harness.core import EMAIL, Filter, Period, QueryIR, Role
 from harness.governance.registry import Effect, ToolContract, ToolSpec
 
 EVERYONE: Final = frozenset(Role)
@@ -21,6 +23,8 @@ CATALOG_READERS: Final = frozenset(
     {Role.ANALYST, Role.DATA_ENGINEER, Role.DATA_STEWARD, Role.DOMAIN_HEAD, Role.ADMIN}
 )
 """The same roles that read the catalog and semantic layer through the API."""
+INSIGHT_SENDERS: Final = frozenset({Role.ANALYST, Role.DOMAIN_HEAD, Role.ADMIN})
+"""Who may ask for a digest or a ticket to go out (a person still approves each)."""
 
 Scalar = str | int | float | bool | None
 
@@ -372,6 +376,145 @@ EXPLAIN_CHANGE: Final = ToolSpec(
 )
 
 
+# ------------------------------------------------------------------ insights delivery (P7.9)
+
+
+class PreviewDigestInput(ToolContract):
+    domain: str | None = None
+    """One domain's findings; none: every domain."""
+    limit: int | None = Field(default=None, ge=1, le=50)
+    """At most this many (capped by INSIGHTS_DIGEST_MAX_ITEMS)."""
+    min_impact: float | None = Field(default=None, ge=0)
+
+
+class DigestEntry(ToolContract):
+    finding_id: UUID
+    kind: str
+    category: str
+    domain: str
+    headline: str
+    what_happened: str
+    why_it_matters: str
+    next_step: str
+    impact: float | None
+    confidence: float
+    verdict: Literal["approve", "hold", "reject"] | None
+    validation: str | None
+    template: bool
+    """Written by the template, not the model (the model failed or invented a number)."""
+
+
+class DigestOutput(ToolContract):
+    title: str
+    domain: str | None
+    finding_ids: tuple[UUID, ...]
+    items: tuple[DigestEntry, ...]
+    money_at_stake: float
+    currency: str
+    markdown: str
+
+
+PREVIEW_DIGEST: Final = ToolSpec(
+    name="insights.preview_digest",
+    version="1.0.0",
+    summary="The digest that would go out now: open findings, narrated, most at stake first.",
+    description=(
+        "Build (but don't send) a digest of open findings for one domain or all: each "
+        "narrated with what happened, why it matters and a next step, Laya's verdict and the "
+        "evidence check. Findings Laya rejected are left out. Pass the finding_ids to "
+        "insights.send_digest to send exactly these."
+    ),
+    effect=Effect.READ,
+    roles=INSIGHT_SENDERS,
+    input_model=PreviewDigestInput,
+    output_model=DigestOutput,
+    budget_units=3,  # a narration per finding
+    examples=({"domain": "sales", "limit": 5},),
+)
+
+
+class SendDigestInput(ToolContract):
+    finding_ids: tuple[UUID, ...] = Field(min_length=1, max_length=50)
+    """Exactly what goes out (from insights.preview_digest), in this order."""
+    recipients: tuple[Annotated[str, StringConstraints(pattern=EMAIL)], ...] = Field(
+        min_length=1, max_length=20
+    )
+    domain: str | None = None
+    """Names the digest after a domain."""
+    note: str = Field(default="", max_length=1000)
+    """A line for the approver and the recipients (it opens the message)."""
+
+
+class SendDigestOutput(ToolContract):
+    delivery_id: str
+    channel: str
+    delivered_at: str
+    recipients: tuple[str, ...]
+    subject: str
+    finding_ids: tuple[UUID, ...]
+
+
+SEND_DIGEST: Final = ToolSpec(
+    name="insights.send_digest",
+    version="1.0.0",
+    summary="Send a digest of chosen findings to people: held until a person approves.",
+    description=(
+        "Email a digest of exactly these findings (narrated as in insights.preview_digest) "
+        "to the recipients. The call is held: it runs only once a person approves it, with "
+        "Laya's verdict on the findings beside it. Closed findings and ones Laya rejected "
+        "are refused."
+    ),
+    effect=Effect.EXTERNAL,
+    roles=INSIGHT_SENDERS,
+    input_model=SendDigestInput,
+    output_model=SendDigestOutput,
+    needs_approval=True,
+    budget_units=5,
+    examples=(
+        {
+            "finding_ids": ["0b6c8f6e-3f1d-4c7a-9d55-2f1e8a7c4b10"],
+            "recipients": ["sales-head@example.com"],
+            "domain": "sales",
+        },
+    ),
+)
+
+
+class CreateTicketInput(ToolContract):
+    finding_id: UUID
+    priority: Literal["low", "normal", "high"] = "normal"
+    assignee: str | None = Field(default=None, max_length=200)
+    note: str = Field(default="", max_length=1000)
+
+
+class CreateTicketOutput(ToolContract):
+    ticket_id: str
+    url: str | None
+    channel: str
+    created_at: str
+    finding_id: UUID
+    title: str
+
+
+CREATE_TICKET: Final = ToolSpec(
+    name="insights.create_ticket",
+    version="1.0.0",
+    summary="Open a ticket for one finding in the team's tracker: held until a person approves.",
+    description=(
+        "Write the finding up (narrated: what happened, why it matters, the next step, the "
+        "evidence check and Laya's verdict) as a ticket. The call is held until a person "
+        "approves it. Closed findings and ones Laya rejected are refused."
+    ),
+    effect=Effect.EXTERNAL,
+    roles=INSIGHT_SENDERS,
+    input_model=CreateTicketInput,
+    output_model=CreateTicketOutput,
+    needs_approval=True,
+    budget_units=3,
+    examples=({"finding_id": "0b6c8f6e-3f1d-4c7a-9d55-2f1e8a7c4b10", "priority": "high"},),
+)
+
+
 BUILTIN_SPECS: Final = (
     ASK,
     CONVERSATION,
@@ -379,4 +522,7 @@ BUILTIN_SPECS: Final = (
     DESCRIBE_MEMBER,
     DESCRIBE_OBJECT,
     EXPLAIN_CHANGE,
+    PREVIEW_DIGEST,
+    SEND_DIGEST,
+    CREATE_TICKET,
 )

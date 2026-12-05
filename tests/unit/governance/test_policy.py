@@ -323,7 +323,7 @@ def _builtin() -> CapabilityRegistry:
 
 def test_the_shipped_policy_fits_the_builtin_tools() -> None:
     p = load_policy(SHIPPED, _builtin(), default="deny")
-    assert p.version.startswith("v2@")
+    assert p.version.startswith("v3@")
 
 
 def test_the_shipped_policy() -> None:

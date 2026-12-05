@@ -152,11 +152,14 @@ enforce. `SpecPolicy` (allow what the spec allows) remains for tests.
 | `semantic.describe` | catalog readers | A metric's or dimension's definition and certification. |
 | `catalog.describe_object` | catalog readers | A table's columns and profiles; `columns[].top_values` is sensitive. |
 | `insights.explain_change` | everyone | Why a metric moved between two periods: each segment's part of the change, by dimension, with the queries (P7.4, `harness.insights`). Budget 3. |
+| `insights.preview_digest` | analysts, Domain Heads, admins | The digest that would go out now: open findings narrated, most at stake first, Laya's rejects left out (P7.9). Budget 3. |
+| `insights.send_digest` | analysts, Domain Heads, admins | **External, always held for approval**: email a digest of exactly the named findings (P7.9); Laya's verdict on them is attached for the approver. Budget 5. |
+| `insights.create_ticket` | analysts, Domain Heads, admins | **External, always held for approval**: one finding written up as a ticket (P7.9). Budget 3. |
 
 Handlers live in the application layer (`app/capabilities.py`, `Container.capabilities`),
 which holds the services; they act as the caller (database role, conversation ownership).
-Tools with side effects (digests and delivery in P7, analysis steps in P9) register the
-same way when those features land.
+The delivery tools (P7.9) are the first with side effects: external, so every call waits
+for a person (P6.5); analysis steps (P9) register the same way.
 
 ## Tests
 

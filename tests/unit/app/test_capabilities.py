@@ -51,7 +51,7 @@ def test_the_container_serves_a_frozen_registry_of_the_builtin_tools(lab: Lab) -
     registry = lab.container.capabilities
     assert registry.frozen
     assert registry is lab.container.capabilities  # built once per container
-    assert len(registry.names()) == 6
+    assert len(registry.names()) == 9
 
 
 async def test_ask_answers_with_rows_sql_and_the_query(lab: Lab) -> None:
