@@ -8,6 +8,7 @@ import type { RuntimeConfig } from "../config";
 import { FakeAskBackend } from "./askBackend";
 import { FakeAuthBackend } from "./authBackend";
 import { FakeGovernanceBackend } from "./governanceBackend";
+import { FakeInsightsBackend } from "./insightsBackend";
 import { FakeReviewBackend } from "./reviewBackend";
 import { FakeSourcesBackend } from "./sourcesBackend";
 import { server } from "./server";
@@ -43,6 +44,13 @@ export function installAskBackend(config: RuntimeConfig): FakeAskBackend {
 /** Fake approvals and admin APIs served through MSW for this test. */
 export function installGovernanceBackend(config: RuntimeConfig): FakeGovernanceBackend {
   const backend = new FakeGovernanceBackend(config);
+  server.use(...backend.handlers());
+  return backend;
+}
+
+/** A fake insights API served through MSW for this test. */
+export function installInsightsBackend(config: RuntimeConfig): FakeInsightsBackend {
+  const backend = new FakeInsightsBackend(config);
   server.use(...backend.handlers());
   return backend;
 }

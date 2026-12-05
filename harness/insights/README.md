@@ -4,7 +4,8 @@ Finding store and ranking, invariant rules, anomaly detection, contribution anal
 
 **Delivered in:** P7.1 (findings, store, ranking), P7.2 (invariant rules), P7.3 (anomalies),
 P7.4 (contribution analysis), P7.5 (growth detectors), P7.6 (evidence re-validation),
-P7.7 (Laya verdicts), P7.8 (narration), P7.9 (digests and delivery), P7.10 (the scheduled sweep); P7.11 to come
+P7.7 (Laya verdicts), P7.8 (narration), P7.9 (digests and delivery), P7.10 (the scheduled sweep); the HTTP API and the web pages
+are P7.11 (`app/routers/insights.py`, `web/src/features/insights`)
 
 ## Public interface
 

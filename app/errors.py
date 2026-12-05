@@ -6,6 +6,7 @@ from pydantic import ValidationError
 
 from harness.auth import PasswordPolicyError, RateLimitedError
 from harness.core import AccessDeniedError, ConflictError, NotFoundError
+from harness.insights import DigestError, LayaError
 from harness.semantic import SemanticValidationError
 
 
@@ -21,6 +22,8 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AccessDeniedError, handler(status.HTTP_403_FORBIDDEN))
     app.add_exception_handler(ValidationError, handler(status.HTTP_422_UNPROCESSABLE_CONTENT))
     app.add_exception_handler(PasswordPolicyError, handler(status.HTTP_422_UNPROCESSABLE_CONTENT))
+    app.add_exception_handler(DigestError, handler(status.HTTP_422_UNPROCESSABLE_CONTENT))
+    app.add_exception_handler(LayaError, handler(status.HTTP_422_UNPROCESSABLE_CONTENT))
 
     async def rate_limited(_: Request, exc: Exception) -> JSONResponse:
         retry = exc.retry_after_s if isinstance(exc, RateLimitedError) else 60

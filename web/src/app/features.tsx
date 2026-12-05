@@ -19,6 +19,7 @@ import { UsersAdminPage } from "../features/admin/UsersAdminPage";
 import { ApprovalsPage } from "../features/approvals/ApprovalsPage";
 import { CatalogPage } from "../features/catalog/CatalogPage";
 import { ChatPage } from "../features/chat/ChatPage";
+import { InsightsPage } from "../features/insights/InsightsPage";
 import { ReviewPage } from "../features/review/ReviewPage";
 import { SourcesPage } from "../features/sources/SourcesPage";
 import { Placeholder } from "./pages";
@@ -69,7 +70,7 @@ const planned = (
 /** Registered features. Real pages replace the placeholders in the phase that builds them. */
 export const FEATURE_MODULES: readonly FeatureModule[] = [
   { key: "chat", label: "Chat", roles: EVERYONE, Page: ChatPage, group: "Workspace", icon: MessageSquare },
-  planned("insights", "Insights", EVERYONE, "P7", "Workspace", Lightbulb),
+  { key: "insights", label: "Insights", roles: EVERYONE, Page: InsightsPage, group: "Workspace", icon: Lightbulb },
   planned("forecasts", "Forecasts", EVERYONE, "P8", "Workspace", TrendingUp),
   {
     key: "sources",
