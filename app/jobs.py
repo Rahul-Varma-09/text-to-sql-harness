@@ -4,6 +4,7 @@ services they need for each run and release them afterwards."""
 from collections.abc import Callable, Sequence
 
 from celery import Celery
+from pydantic import JsonValue
 
 from app.container import Container, build_container
 from harness.config import Settings
@@ -60,6 +61,21 @@ def build_worker(
         finally:
             await container.stores.close()
 
+    async def sweep() -> dict[str, JsonValue]:
+        container = make()
+        await container.stores.open()
+        try:
+            report = await container.sweep.run(container.semantic.model)
+            return report.model_dump(mode="json")
+        finally:
+            await container.stores.close()
+            await container.source_pool.close()
+
     return create_worker(
-        settings, runner=run, sources=sources, recalibrate=recalibrate, eager=eager
+        settings,
+        runner=run,
+        sources=sources,
+        recalibrate=recalibrate,
+        sweep=sweep,
+        eager=eager,
     )

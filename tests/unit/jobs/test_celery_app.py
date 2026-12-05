@@ -4,6 +4,7 @@ the Beat schedule, the ingestion tasks, and how the API submits work."""
 import asyncio
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 from pydantic import SecretStr
@@ -21,10 +22,13 @@ from harness.core import (
 )
 from harness.jobs import (
     BEAT_INGEST_ALL,
+    BEAT_INSIGHTS_SWEEP,
     BEAT_RECALIBRATE,
     INGEST_ALL,
     INGEST_QUEUE,
     INGEST_SOURCE,
+    INSIGHTS_QUEUE,
+    INSIGHTS_SWEEP,
     RECALIBRATE,
     CeleryJobs,
     InlineJobs,
@@ -82,6 +86,7 @@ def test_queues_routes_and_limits_come_from_settings(settings: Settings) -> None
         INGEST_SOURCE: {"queue": INGEST_QUEUE},
         INGEST_ALL: {"queue": INGEST_QUEUE},
         RECALIBRATE: {"queue": INGEST_QUEUE},
+        INSIGHTS_SWEEP: {"queue": INSIGHTS_QUEUE},
     }
     assert conf.task_time_limit == settings.celery.task_time_limit_s
     assert conf.worker_concurrency == settings.celery.worker_concurrency
@@ -104,6 +109,64 @@ def test_the_ingest_queue_must_be_configured(settings: Settings) -> None:
     )
     with pytest.raises(JobsConfigError, match="CELERY_QUEUES=insights must include 'ingest'"):
         create_producer(without)
+
+
+def _swept(settings: Settings, cron: str | None = "30 3 * * *") -> Settings:
+    return settings.model_copy(
+        update={"insights": settings.insights.model_copy(update={"schedule_cron": cron})}
+    )
+
+
+def test_the_insights_sweep_is_scheduled_on_its_queue(settings: Settings) -> None:
+    beat = create_producer(_swept(settings, "15 4 * * 0")).conf.beat_schedule
+    entry = beat[BEAT_INSIGHTS_SWEEP]
+    assert (entry["task"], entry["options"]) == (INSIGHTS_SWEEP, {"queue": INSIGHTS_QUEUE})
+    assert (entry["schedule"].minute, entry["schedule"].hour) == ({15}, {4})
+    assert entry["schedule"].day_of_week == {0}
+    assert BEAT_INSIGHTS_SWEEP not in create_producer(_swept(settings, None)).conf.beat_schedule
+
+
+def test_a_scheduled_sweep_needs_the_insights_queue(settings: Settings) -> None:
+    without = _swept(settings).model_copy(
+        update={"celery": settings.celery.model_copy(update={"queues": ("ingest",)})}
+    )
+    with pytest.raises(JobsConfigError, match="must include 'insights'"):
+        create_producer(without)
+    create_producer(without.model_copy(update={"insights": settings.insights}))  # unscheduled: fine
+
+
+@pytest.mark.parametrize("cron", ["30 3 * *", "every night"])
+def test_a_malformed_sweep_schedule_is_refused(settings: Settings, cron: str) -> None:
+    from pydantic import ValidationError
+
+    from harness.config import InsightsSettings
+
+    with pytest.raises(ValidationError, match="needs 5 cron fields"):
+        InsightsSettings.model_validate(
+            settings.insights.model_dump(by_alias=True) | {"INSIGHTS_SCHEDULE_CRON": cron}
+        )
+
+
+def test_a_sweep_cron_beat_cant_read_names_its_setting(settings: Settings) -> None:
+    from harness.jobs import InvalidScheduleError
+
+    with pytest.raises(InvalidScheduleError, match="INSIGHTS_SCHEDULE_CRON"):
+        create_producer(_swept(settings, "61 3 * * *"))
+
+
+def test_the_sweep_runs_eagerly(settings: Settings) -> None:
+    calls = Calls()
+    ran: list[int] = []
+
+    async def sweep() -> dict[str, Any]:
+        ran.append(1)
+        return {"sweep_id": "sweep-1", "findings": 3}
+
+    app = create_worker(settings, runner=calls.run, sources=calls.list, sweep=sweep, eager=True)
+    assert app.tasks[INSIGHTS_SWEEP].delay().get() == {"sweep_id": "sweep-1", "findings": 3}
+    assert ran == [1]
+    bare = create_worker(settings, runner=calls.run, sources=calls.list, eager=True)
+    assert "skipped" in bare.tasks[INSIGHTS_SWEEP].delay().get()
 
 
 def test_broker_and_backend_come_from_settings(settings: Settings) -> None:

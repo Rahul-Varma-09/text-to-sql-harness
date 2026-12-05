@@ -4,7 +4,7 @@ Finding store and ranking, invariant rules, anomaly detection, contribution anal
 
 **Delivered in:** P7.1 (findings, store, ranking), P7.2 (invariant rules), P7.3 (anomalies),
 P7.4 (contribution analysis), P7.5 (growth detectors), P7.6 (evidence re-validation),
-P7.7 (Laya verdicts), P7.8 (narration), P7.9 (digests and delivery); P7.10–P7.11 to come
+P7.7 (Laya verdicts), P7.8 (narration), P7.9 (digests and delivery), P7.10 (the scheduled sweep); P7.11 to come
 
 ## Public interface
 
@@ -51,6 +51,9 @@ Other modules import only `harness.insights` (names re-exported from `__init__.p
   `Delivery(builder, sender, tickets, audit, clock, recipient_domains=)`
   (`Container.delivery`): `send_digest(ids, recipients, reference=, by=, domain=, note=)`,
   `create_ticket(id, reference=, by=, priority=, assignee=, note=)`; `DigestError`.
+- `Sweep(detectors, validator, laya, insights, audit, clock)` (`Container.sweep`):
+  `run(model) -> SweepReport` (`StageReport` per detector, open findings, re-validated by
+  status, verdicts by decision, failures).
 
 The models and the store port live in `harness.core`: `Finding` (with `Evidence` and its
 `Measure`, `Impact`, `Verdict`, `Validation`, `Disposition`), `FindingQuery`, `FindingPage`, `FindingStore`, and the ranking
@@ -434,8 +437,30 @@ On the seed warehouse: detect, re-validate and judge, preview three findings
 (₹3,70,887.92 at stake), `send_digest` held with Laya's "hold" on all three (small
 samples), approved, and the digest written to the outbox.
 
+## The sweep (P7.10)
+
+What the module does on its own, in order, each `INSIGHTS_SCHEDULE_CRON` (Celery Beat,
+`t2s.insights.sweep` on the `insights` queue; `harness.jobs`):
+
+1. **detect**: the invariant rules, the anomaly monitors and the growth detectors, in turn;
+2. **re-validate** every open finding (new or accepted) whose evidence hasn't been re-run
+   since it was last found: a finding found again brings new evidence and loses its old
+   check, so it is checked again, while one not found again keeps its check;
+3. **judge** each one re-validated, with its domain's thresholds.
+
+A detector that fails (its file can't be loaded, the source is down) is reported as a failed
+stage and the others still run; a finding whose check can't run is validated `failed` and
+Laya holds it. The report (each stage's outcomes, the open findings, re-validations by status,
+verdicts by decision, failures) is the task's result and is audited as
+`insights.sweep.completed` (actor `service:insights-sweep`). The sweep never delivers:
+digests and tickets stay a person's call (P7.9).
+
+On the stack (`tests/phase/p7`, T4) two sweeps over the seed find the same findings (seen
+twice, none added), every one re-validated `verified` through Cube and judged both times.
+
 ## Audit
 
+`insights.sweep.completed` (P7.10: the report's counts),
 `insights.digest.sent` and `insights.ticket.created` (P7.9, actor the caller: findings,
 recipients or ticket, channel),
 `insights.finding.judged` (P7.7, actor `laya`: decision, rules, version, facts, thresholds),
@@ -501,6 +526,12 @@ Laya's verdict beside it: the pairs the agreement eval reads).
   nothing; viewers and bad addresses refused; a finding dismissed meanwhile fails the run;
   the preview's selection (order, domain, limit, minimum impact, Laya's rejects left out);
   the Markdown; refusals; allowed recipient domains and once-only delivery; the outbox.
+- `tests/unit/insights/test_sweep.py` (T1, scripted detectors and warehouse): detect,
+  re-validate, judge (approve, a mismatch rejected, money held), only what is new since the
+  last check rechecked, closed findings left alone, failing stages reported while the others
+  run, a source down while checking holds. `tests/unit/jobs/test_celery_app.py`: the
+  schedule, its queue, malformed crons, the eager task. `tests/phase/p7/test_scheduled_sweep.py`
+  (T4): the task end to end on the stack, twice.
 - `tests/unit/insights/test_findings.py` (T1): fingerprints, status and disposition,
   freshness and score, money before no money, a property test that the order is total, input-
   order-free and unchanged by time, and the service (audit, currency, the clock, labels).

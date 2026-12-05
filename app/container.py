@@ -52,6 +52,7 @@ from harness.insights import (
     LayaThresholds,
     Narrator,
     RuleEngine,
+    Sweep,
     Thresholds,
     load_growth,
     load_laya,
@@ -375,6 +376,22 @@ class Container:
             self.stores.audit,
             self.clock,
             recipient_domains=self.settings.delivery.recipient_domains,
+        )
+
+    @cached_property
+    def sweep(self) -> Sweep:
+        """The scheduled insights sweep (P7.10): detect, re-validate, judge."""
+        return Sweep(
+            (
+                ("invariant_rules", lambda: self.rule_engine),
+                ("anomaly", lambda: self.anomaly_detector),
+                ("growth", lambda: self.growth_detector),
+            ),
+            self.evidence_validator,
+            self.laya,
+            self.insights,
+            self.stores.audit,
+            self.clock,
         )
 
     @cached_property

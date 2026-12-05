@@ -101,6 +101,7 @@ from harness.insights.rules import (
     violations,
 )
 from harness.insights.service import InsightsService
+from harness.insights.sweep import StageReport, Sweep, SweepReport
 
 __all__ = [
     "DETECTOR",
@@ -160,6 +161,9 @@ __all__ = [
     "RuleRows",
     "RuleSet",
     "ShareShift",
+    "StageReport",
+    "Sweep",
+    "SweepReport",
     "Thresholds",
     "UnverifiableError",
     "Violation",

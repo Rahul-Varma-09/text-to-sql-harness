@@ -2,18 +2,19 @@
 
 Background jobs on Celery, with Celery Beat for schedules.
 
-**Delivered in:** P1.9 (ingestion job and schedule); P7.10 adds the insights sweep and P8 the
+**Delivered in:** P1.9 (ingestion job and schedule), P7.10 (the insights sweep); P8 adds the
 forecast refresh on the same pattern.
 
 ## Public interface
 
 | Name | Purpose |
 | --- | --- |
-| `create_worker(settings, *, runner, sources, eager=False)` | The worker/Beat app with the ingestion tasks registered; `runner(source_id, force)` and `sources()` are coroutines from the composition root |
+| `create_worker(settings, *, runner, sources, recalibrate=None, sweep=None, eager=False)` | The worker/Beat app with the ingestion tasks and the insights sweep registered; `runner(source_id, force)`, `sources()` and `sweep()` are coroutines from the composition root |
 | `create_producer(settings)` | An app that only sends tasks by name (the API process) |
 | `JobQueue`, `CeleryJobs`, `InlineJobs`, `JobTicket` | How the API starts work: queued on Celery when `CELERY_BROKER_URL` is set, else run in the request |
 | `parse_cron(expr, *, key)`, `InvalidScheduleError` | Five-field cron to a Beat `crontab`; errors name the setting |
 | `INGEST_SOURCE`, `INGEST_ALL`, `INGEST_QUEUE` | Task names and the queue they are routed to |
+| `INSIGHTS_SWEEP`, `INSIGHTS_QUEUE`, `BEAT_INSIGHTS_SWEEP` | The insights sweep task, its queue and its Beat entry (P7.10) |
 
 ## Rules
 
@@ -29,6 +30,11 @@ forecast refresh on the same pattern.
 - `INGEST_RECALIBRATION_CRON` runs `t2s.ingest.recalibrate` (also on `ingest`): one tier-threshold
   report per registered source (P2.4). Empty disables it.
 - A run already in progress for the source makes the task return `skipped`, not fail.
+- `INSIGHTS_SCHEDULE_CRON` (P7.10) runs `t2s.insights.sweep` on the `insights` queue, which
+  `CELERY_QUEUES` must then list (startup fails otherwise); empty disables it. The worker
+  builds a container for the run, calls `Container.sweep` (detect, re-validate, judge;
+  `harness.insights`) and returns its report as JSON. To run one now:
+  `celery -A app.worker call t2s.insights.sweep --queue insights`.
 - Tests run tasks eagerly (`eager=True`, i.e. `task_always_eager`); no broker needed.
 
 ```bash

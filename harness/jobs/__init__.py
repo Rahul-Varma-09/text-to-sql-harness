@@ -3,10 +3,13 @@
 
 from harness.jobs.celery_app import (
     BEAT_INGEST_ALL,
+    BEAT_INSIGHTS_SWEEP,
     BEAT_RECALIBRATE,
     INGEST_ALL,
     INGEST_QUEUE,
     INGEST_SOURCE,
+    INSIGHTS_QUEUE,
+    INSIGHTS_SWEEP,
     RECALIBRATE,
     IngestRunner,
     JobsConfigError,
@@ -20,10 +23,13 @@ from harness.jobs.schedule import InvalidScheduleError, parse_cron
 
 __all__ = [
     "BEAT_INGEST_ALL",
+    "BEAT_INSIGHTS_SWEEP",
     "BEAT_RECALIBRATE",
     "INGEST_ALL",
     "INGEST_QUEUE",
     "INGEST_SOURCE",
+    "INSIGHTS_QUEUE",
+    "INSIGHTS_SWEEP",
     "RECALIBRATE",
     "CeleryJobs",
     "IngestRunner",

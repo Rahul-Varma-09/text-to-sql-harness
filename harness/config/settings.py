@@ -541,6 +541,16 @@ class InsightsSettings(BaseModel):
     """Anomaly monitors (P7.3): the metrics watched, by segment and period."""
     digest_max_items: PositiveInt
     """The most findings one digest carries (P7.9)."""
+    schedule_cron: OptionalStr
+    """When Beat runs the insights sweep (P7.10; five cron fields); empty = no schedule."""
+
+    @field_validator("schedule_cron")
+    @classmethod
+    def _five_fields(cls, value: str | None) -> str | None:
+        if value is not None and len(value.split()) != 5:
+            raise ValueError("needs 5 cron fields: minute hour day-of-month month day-of-week")
+        return value
+
     narrate_max_tokens: PositiveInt
     """Output budget of one narration (P7.8)."""
     narrate_repair_max: NonNegativeInt
