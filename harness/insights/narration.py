@@ -13,6 +13,7 @@ replaced by the template, which uses the detector's own words. A model that fail
 badly also falls back to the template: a finding is never left without words.
 """
 
+import hashlib
 import logging
 from datetime import date
 from typing import Final
@@ -22,6 +23,7 @@ from pydantic import JsonValue, ValidationError
 
 from harness.core import (
     AbsoluteRange,
+    CacheStore,
     CoreModel,
     Finding,
     HarnessError,
@@ -51,6 +53,7 @@ from harness.skills import Skill
 log = logging.getLogger(__name__)
 
 PURPOSE: Final = "insight_narration"
+CACHE_PREFIX: Final = "narration:"
 NARRATION_SKILL: Final = "insight-narration"
 
 
@@ -162,6 +165,26 @@ def _format_of(finding: Finding, model: SemanticModel | None) -> ValueFormat | N
     return metric.format if isinstance(metric, Metric) else "number"
 
 
+def comparison(finding: Finding) -> tuple[str, str]:
+    """What ``observed`` and ``expected`` are, in words, for this kind of finding: a rule's
+    limit is not the value it limits, a peer benchmark is not a forecast."""
+    measure = finding.evidence[0].measure
+    kind = measure.kind if measure else MeasureKind.VALUE
+    if finding.kind.value == "invariant_violation":
+        return "Observed value the rule checks", "The rule's limit (not the value it limits)"
+    if finding.kind.value == "anomaly":
+        return "Observed in the period", "Expected from the history's trend and season"
+    return {
+        MeasureKind.RATIO: ("This segment's rate", "The peers' benchmark rate"),
+        MeasureKind.PAIRS: ("Baskets with both items", "Baskets with both if bought independently"),
+        MeasureKind.PER_SAMPLE: (
+            "This cohort's value per member",
+            "Earlier cohorts at the same age",
+        ),
+        MeasureKind.SHARE_TREND: ("The share at the end of the window", "The share at its start"),
+    }.get(kind, ("Observed", "Expected"))
+
+
 def build_fact_sheet(
     finding: Finding, model: SemanticModel | None, *, grouping: Grouping, currency: str
 ) -> NarrationSheet:
@@ -184,14 +207,15 @@ def build_fact_sheet(
     def show(value: float) -> str:
         return w.share(value) if kind is None else w.value(value, kind)
 
-    lines.append(f"Observed: {show(evidence.observed)}")
+    observed_label, expected_label = comparison(finding)
+    lines.append(f"{observed_label}: {show(evidence.observed)}")
     if evidence.expected is not None:
-        lines.append(f"Expected (rule limit, trend or benchmark): {show(evidence.expected)}")
+        lines.append(f"{expected_label}: {show(evidence.expected)}")
         gap = abs(evidence.observed - evidence.expected)
-        lines.append(f"Difference: {show(gap)}")
+        lines.append(f"Difference between the two: {show(gap)}")
         if evidence.expected:
             change = (evidence.observed - evidence.expected) / abs(evidence.expected)
-            lines.append(f"Difference as a share of expected: {w.share(abs(change))}")
+            lines.append(f"Difference as a share of the second: {w.share(abs(change))}")
     lines.append(f"Records behind it: {w.value(evidence.sample_size, 'number')}")
     if finding.impact is not None:
         lines.append(
@@ -248,7 +272,13 @@ class Narrator:
         repair_max: int,
         grouping: Grouping,
         currency: str,
+        cache: CacheStore | None = None,
+        cache_ttl_s: int = 1,
     ) -> None:
+        """``cache``: model-written narrations are kept for ``cache_ttl_s`` under a hash of
+        the skill and the fact sheet, so the same finding (unchanged) isn't narrated twice."""
+        self._cache = cache
+        self._cache_ttl_s = cache_ttl_s
         self._llm = llm
         self._skill = skill
         self._max_tokens = max_tokens
@@ -269,8 +299,25 @@ class Narrator:
             response_schema=RESPONSE_SCHEMA,
         )
 
+    def cache_key(self, sheet: NarrationSheet) -> str:
+        identity = f"{self._skill.ref}\0{self._max_tokens}\0{sheet.text}"
+        return f"{CACHE_PREFIX}{hashlib.sha256(identity.encode()).hexdigest()}"
+
     async def narrate(self, finding: Finding, model: SemanticModel | None = None) -> Narration:
         sheet = self.fact_sheet(finding, model)
+        key = self.cache_key(sheet)
+        if self._cache is not None:
+            kept = await self._cache.get(key)
+            if kept is not None:
+                return Narration.model_validate_json(kept).model_copy(
+                    update={"finding_id": finding.id, "attempts": 0}
+                )
+        narration = await self._narrate(finding, sheet)
+        if self._cache is not None and not narration.fallback:  # a fallback is retried later
+            await self._cache.set(key, narration.model_dump_json().encode(), self._cache_ttl_s)
+        return narration
+
+    async def _narrate(self, finding: Finding, sheet: NarrationSheet) -> Narration:
         messages = [LlmMessage(role="user", content=sheet.text)]
         rejected: list[str] = []
         response: LlmResponse | None = None

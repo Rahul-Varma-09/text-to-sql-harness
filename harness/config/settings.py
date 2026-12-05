@@ -553,6 +553,8 @@ class InsightsSettings(BaseModel):
 
     narrate_max_tokens: PositiveInt
     """Output budget of one narration (P7.8)."""
+    narrate_cache_ttl_s: PositiveInt
+    """How long a model-written narration is reused while its finding is unchanged."""
     narrate_repair_max: NonNegativeInt
     """Times a narration with unsupported numbers is sent back before the template is used."""
     evidence_tolerance: Annotated[float, Field(ge=0, lt=1)]

@@ -349,6 +349,8 @@ class Container:
             repair_max=self.settings.insights.narrate_repair_max,
             grouping=self.settings.query.number_grouping,
             currency=self.settings.query.currency_symbol or "",
+            cache=self.cache,
+            cache_ttl_s=self.settings.insights.narrate_cache_ttl_s,
         )
 
     @cached_property

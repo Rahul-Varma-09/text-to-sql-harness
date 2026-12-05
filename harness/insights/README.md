@@ -383,7 +383,9 @@ A finding explained to the person who acts on it, by the small model with the
 The model writes from a **fact sheet** built from the finding: its kind, the detector's
 title and summary, the segment, the evidence's period, the observed and expected values (in
 the metric's format: money with `QUERY_CURRENCY_SYMBOL` and `QUERY_NUMBER_GROUPING`, a share
-as a percentage), the difference and its share of expected, the records behind it, the
+as a percentage) **named for what they are** (a rule's limit, "not the value it limits"; the
+trend's expectation; the peers' benchmark; baskets by chance; earlier cohorts; the share at
+the window's start), the difference and its share, the records behind it, the
 estimated impact and its basis, the confidence, the evidence's re-check and Laya's verdict
 with its reasons, and how often it has been found.
 
@@ -396,7 +398,13 @@ narration with others is sent back once with them named (`INSIGHTS_NARRATE_REPAI
 **template** writes it from the finding: its title and summary, the impact and basis, and a
 next step that follows Laya (confirm the hold's reasons first; re-examine a rejected one).
 
-Narrations aren't stored yet: the digest (P7.9) and the inbox (P7.11) ask for them.
+**Kept, not re-bought**: a model-written narration is cached (`CacheStore`) for
+`INSIGHTS_NARRATE_CACHE_TTL_S` under a hash of the skill, the token budget and the fact
+sheet, so previewing a digest again, or explaining a finding twice, makes no model call;
+a finding found again (a new sheet) is narrated afresh, and a template narration isn't kept
+(the model is tried again next time). `INSIGHTS_NARRATE_MAX_TOKENS` (2500) leaves the small
+model room to finish: at 800 a long narration was cut off and fell back to the template.
+The digest (P7.9) and the inbox (P7.11) ask for narrations; they aren't stored on findings.
 `make record` refreshes the recordings; the two in `tests/cassettes/insight_narration` were
 written by hand (checked by the same guard) for the replay test until it does.
 

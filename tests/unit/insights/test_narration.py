@@ -9,7 +9,10 @@ from typing import Any
 import pytest
 
 from harness.core import (
+    FakeClock,
     FakeLlmClient,
+    FindingKind,
+    InMemoryCacheStore,
     LlmRequest,
     LlmTier,
     LlmUnavailableError,
@@ -21,10 +24,10 @@ from harness.insights import NARRATION_SKILL, Narrator
 from harness.insights.narration import PURPOSE
 from harness.semantic import YamlSemanticStore
 from harness.skills import load_skill, parse_pins
-from testkit.narration import BILLING, PEER
+from testkit.narration import BILLING, NOW, PEER
 
 REPO = Path(__file__).resolve().parents[3]
-SKILL = load_skill(REPO / "skills", NARRATION_SKILL, parse_pins(["insight-narration@1.0.0"]))
+SKILL = load_skill(REPO / "skills", NARRATION_SKILL, parse_pins(["insight-narration@1.1.0"]))
 
 GOOD = {
     "headline": (
@@ -76,10 +79,10 @@ def test_the_fact_sheet(model: SemanticModel) -> None:
     assert lines[0] == "Finding: a growth opportunity (growth), domain sales"
     assert "Segment: city Hyderabad" in lines
     assert "Period: 6 Sep 2026 to 4 Dec 2026" in lines
-    assert "Observed: ₹9,623.10" in lines  # revenue per order is money
-    assert "Expected (rule limit, trend or benchmark): ₹28,243.62" in lines
-    assert "Difference: ₹18,620.52" in lines
-    assert "Difference as a share of expected: 65.9%" in lines
+    assert "This segment's rate: ₹9,623.10" in lines  # revenue per order is money
+    assert "The peers' benchmark rate: ₹28,243.62" in lines
+    assert "Difference between the two: ₹18,620.52" in lines
+    assert "Difference as a share of the second: 65.9%" in lines
     assert "Records behind it: 6" in lines
     assert lines[lines.index("Records behind it: 6") + 1].startswith(
         "Estimated impact: ₹1,11,723.12"
@@ -114,8 +117,17 @@ def test_a_share_is_written_as_a_percentage(model: SemanticModel) -> None:
         }
     )
     text = narrator()[0].fact_sheet(share, model).text
-    assert "Observed: 52.0%" in text
-    assert "Expected (rule limit, trend or benchmark): 40.0%" in text
+    assert "The share at the end of the window: 52.0%" in text
+    assert "The share at its start: 40.0%" in text
+
+
+def test_a_rules_limit_is_named_as_a_limit(model: SemanticModel) -> None:
+    lines = narrator()[0].fact_sheet(BILLING, model).text.splitlines()
+    assert "Observed value the rule checks: ₹10,497.96" in lines
+    assert "The rule's limit (not the value it limits): ₹13,215.40" in lines
+    anomaly = BILLING.model_copy(update={"kind": FindingKind.ANOMALY})
+    text = narrator()[0].fact_sheet(anomaly, model).text
+    assert "Expected from the history's trend and season: ₹13,215.40" in text
 
 
 # ------------------------------------------------------------------ numbers checked
@@ -183,6 +195,44 @@ async def test_a_model_outage_falls_back(model: SemanticModel) -> None:
     n = Narrator(llm, SKILL, max_tokens=800, repair_max=1, grouping="indian", currency="₹")
     out = await n.narrate(BILLING, model)
     assert (out.fallback, out.model) == (True, None)
+
+
+async def test_a_narration_is_reused_until_the_finding_changes(model: SemanticModel) -> None:
+    llm = FakeLlmClient({PURPOSE: answer(GOOD, GOOD)})
+    cache = InMemoryCacheStore(FakeClock(NOW))
+    n = Narrator(
+        llm,
+        SKILL,
+        max_tokens=800,
+        repair_max=1,
+        grouping="indian",
+        currency="₹",
+        cache=cache,
+        cache_ttl_s=60,
+    )
+    first = await n.narrate(PEER, model)
+    again = await n.narrate(PEER, model)
+    assert len(llm.calls) == 1  # the second came from the cache
+    assert (again.headline, again.attempts, again.finding_id) == (first.headline, 0, PEER.id)
+    changed = PEER.model_copy(update={"times_seen": 2})  # found again: a new fact sheet
+    await n.narrate(changed, model)
+    assert len(llm.calls) == 2
+
+
+async def test_a_template_narration_is_not_kept(model: SemanticModel) -> None:
+    llm = FakeLlmClient({PURPOSE: answer("not json", GOOD)})
+    n = Narrator(
+        llm,
+        SKILL,
+        max_tokens=800,
+        repair_max=1,
+        grouping="indian",
+        currency="₹",
+        cache=InMemoryCacheStore(FakeClock(NOW)),
+        cache_ttl_s=60,
+    )
+    assert (await n.narrate(PEER, model)).fallback
+    assert not (await n.narrate(PEER, model)).fallback  # tried the model again
 
 
 # ------------------------------------------------------------------ the template

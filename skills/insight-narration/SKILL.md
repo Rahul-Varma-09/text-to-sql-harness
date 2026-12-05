@@ -2,7 +2,7 @@
 name: insight-narration
 description: Explains one finding of the insights module (a business rule broken, an anomaly, a growth opportunity) to the business owner who has to act on it - what happened, why it matters and a sensible next step - stating only numbers from the finding's fact sheet. Use for the inbox, digests and tickets.
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
   owner: insights
 ---
 
@@ -48,6 +48,10 @@ Answer with JSON only: `{"headline", "what_happened", "why_it_matters", "next_st
 
 - Do say "estimated" for every impact; it is an estimate from the detector, not a booked loss.
 - Do keep the segment's own name as the sheet writes it ("customer city not set").
+- Do keep a limit, an expectation and a benchmark apart from the values they bound: the sheet
+  names each one ("The rule's limit (not the value it limits)", "The peers' benchmark rate").
+  Never call a limit by the measure it is computed from: a limit set at 95% of booked value is
+  "the rule's limit", never "booked"; say what it is ("at least 95% of booked value").
 - Don't speculate about causes the data doesn't show; suggest checking them instead.
 - Don't repeat the fact sheet's labels ("observed", "expected") as jargon; say what they are.
 - Don't use markdown, bullet points or headings inside the strings.

@@ -101,7 +101,10 @@ BILLING: Final = Finding(
     category=FindingCategory.MISTAKE,
     domain="operations",
     title="Billed value below booked value (customer city Jaipur)",
-    summary="customer city Jaipur: billed 10,497.96 against 13,215.4 booked over 29 shipments.",
+    summary=(
+        "customer city Jaipur: billed 10,497.96 against at least 13,215.4 expected "
+        "(95% of booked) over 29 shipments."
+    ),
     metrics=("shipments.billed_value", "shipments.booked_value"),
     segment={"shipments.customer_city": "Jaipur"},
     evidence=(

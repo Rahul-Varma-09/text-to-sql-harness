@@ -9,7 +9,7 @@ Versioned agent skills, one folder per skill with a `SKILL.md`, read from `SKILL
 | `query-ir-generation` | 1.0.0 | IR generation (P3.4), small model |
 | `query-ir-delta` | 1.0.0 | follow-ups as changes to the previous query (P3.9, L0), small model |
 | `answer-composition` | 1.0.0 | the written answer (P3.8), small model; every number checked by the output guard |
-| `insight-narration` | 1.0.0 | a finding explained to its owner (P7.8), small model; every number checked against the finding's fact sheet |
+| `insight-narration` | 1.1.0 | a finding explained to its owner (P7.8), small model; every number checked against the finding's fact sheet |
 
 Changing a skill's text changes its content hash and the LLM request, so its replay
 recordings miss until `make record` refreshes them; bump `metadata.version` and the pin
