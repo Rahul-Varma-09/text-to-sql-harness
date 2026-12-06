@@ -13,7 +13,7 @@ import pytest
 from app.container import build_container
 from harness.config import Settings, load_settings
 from harness.core import SemanticModel
-from harness.forecast import BASELINE, SeriesSet, SetForecast, gap
+from harness.forecast import BASELINE, Adjustment, Scenario, SeriesSet, SetForecast, gap
 
 pytestmark = [pytest.mark.cube, pytest.mark.clickhouse]
 
@@ -122,3 +122,86 @@ async def test_the_seed_forecasts_reconcile_to_add_up() -> None:
             assert len(total.point) == 13
     finally:
         await container.stores.close()
+
+
+async def test_the_exit_gate_forecasts_publish_with_intervals_and_backtest_error() -> None:
+    """Phase 8's exit gate on the seed: every certified series publishes with intervals and
+    backtest error; a series that doesn't beat the baseline publishes the baseline, flagged."""
+    settings = _settings()
+    container = build_container(settings)
+    await container.stores.open()
+    try:
+        published = await container.forecaster.run(_certified(await container.semantic.model()))
+    finally:
+        await container.stores.close()
+
+    levels = tuple(sorted(settings.forecast.intervals))
+    assert {p.spec_id for p in published} == {"weekly-revenue", "weekly-orders", "monthly-revenue"}
+    for p in published:
+        assert p.status == "ok", (p.spec_id, p.notes)
+        assert p.levels == levels
+        assert gap({n.key: n.point for n in p.nodes}) < 1e-9
+        for n in p.nodes:
+            if n.model == "none":
+                continue
+            assert {i.level for i in n.intervals} == set(levels), (p.spec_id, n.label)
+            assert len(n.point) == len(p.periods)
+            if n.fallback:
+                assert n.model == BASELINE
+                assert n.reason
+            else:
+                assert n.mase is not None
+                assert n.baseline_mase is not None
+                assert n.mase <= n.baseline_mase * (1 - settings.forecast.publish_margin)
+            if n.folds:
+                assert n.rmse is not None  # backtest error, in the metric's units
+            if n.model == "gbm":
+                assert n.widen > 1  # its own intervals were too narrow (backlog G8)
+
+    weekly = next(p for p in published if p.spec_id == "weekly-revenue")
+    total = weekly.node(())
+    assert total is not None
+    assert total.folds == settings.forecast.backtest_folds
+    monthly = next(p for p in published if p.spec_id == "monthly-revenue").node(())
+    assert monthly is not None
+    assert (monthly.model, monthly.fallback, monthly.reason) == (BASELINE, True, "a short series")
+
+
+async def test_a_scenario_on_the_seed_recomputes_and_still_adds_up() -> None:
+    """P8.6 on real forecasts: one state's revenue scaled up, one city's history trimmed."""
+    settings = _settings()
+    container = build_container(settings)
+    await container.stores.open()
+    try:
+        builder = container.series_builder
+        run = await container.forecaster.run_full(
+            builder.spec("weekly-revenue"), _certified(await container.semantic.model())
+        )
+    finally:
+        await container.stores.close()
+    states = [n for n in run.published.nodes if n.level == 1 and n.model != "none"]
+    state = max(states, key=lambda n: sum(n.point))  # the biggest state
+    ((dimension, value),) = state.key
+    city = max(
+        (n for n in run.published.nodes if n.level == 2 and n.key[:1] == state.key),
+        key=lambda n: sum(n.point),
+    )
+    out = container.scenarios.run(
+        run,
+        Scenario(
+            name="growth push",
+            adjustments=(
+                Adjustment(kind="scale", value=0.1, segment={dimension: value}),
+                Adjustment(
+                    kind="exclude_history",
+                    segment=dict(city.key),
+                    start=run.built.periods[-1],
+                ),
+            ),
+        ),
+    )
+    assert gap({n.key: n.point for n in out.published.nodes}) < 1e-9
+    total = out.delta(())
+    assert total is not None
+    assert total.total_delta != 0
+    assert {d.key for d in out.moved} >= {(), state.key}

@@ -607,6 +607,11 @@ class ForecastSettings(BaseModel):
     """Rolling-origin folds per series (P8.3); fewer when the history is short."""
     backtest_min_train: Annotated[int, Field(ge=3)]
     """Periods every backtest fold trains on at least."""
+    publish_margin: Annotated[float, Field(ge=0, lt=1)]
+    """A model is published only if its backtest MASE beats the baseline's by this share;
+    otherwise the baseline is published, flagged (P8.5)."""
+    scenario_max_adjustments: PositiveInt
+    """The most adjustments one scenario may make (P8.6)."""
     reconcile_method: Literal["wls_var", "structural", "ols", "bottom_up"]
     """How forecasts are made to add up the hierarchy (P8.4): wls_var moves the forecasts
     with the largest backtest error most."""

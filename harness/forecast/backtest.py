@@ -221,6 +221,16 @@ class Backtester:
             nonnegative=nonnegative,
         )
 
+    def forecast_with(
+        self, name: str, history: Sequence[float | None], *, season: int, horizon: int
+    ) -> Forecast:
+        """One named model fitted on the whole of ``history`` (gaps filled), no backtest."""
+        model = next((m for m in self.models.models if m.name == name), None)
+        if model is None:
+            raise ValueError(f"no forecast model {name!r} in the set")
+        values, _ = prepare(history)
+        return self._forecast(model, values, season, horizon, min(values) >= 0)
+
     def select(
         self, history: Sequence[float | None], *, season: int, horizon: int, short: bool = False
     ) -> Selection:

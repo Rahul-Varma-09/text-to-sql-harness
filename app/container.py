@@ -33,9 +33,12 @@ from harness.core import (
 )
 from harness.forecast import (
     Backtester,
+    ForecastPipeline,
     ModelOptions,
     ModelSet,
+    Publisher,
     Reconciler,
+    ScenarioRunner,
     SeriesBuilder,
     build_models,
     load_series,
@@ -455,6 +458,33 @@ class Container:
         """Hierarchical reconciliation (P8.4) by FORECAST_RECONCILE_METHOD."""
         return Reconciler(
             self.settings.forecast.reconcile_method,
+            tracer=Tracer("forecast", self.telemetry.provider),
+        )
+
+    @cached_property
+    def publisher(self) -> Publisher:
+        """Publish gate and intervals (P8.5), reconciling after the gate."""
+        f = self.settings.forecast
+        return Publisher(
+            self.reconciler,
+            self.clock,
+            margin=f.publish_margin,
+            levels=f.intervals,
+            tracer=Tracer("forecast", self.telemetry.provider),
+        )
+
+    @cached_property
+    def forecaster(self) -> ForecastPipeline:
+        """Every forecast series built, backtested, gated, reconciled and published."""
+        return ForecastPipeline(self.series_builder, self.backtester, self.publisher)
+
+    @cached_property
+    def scenarios(self) -> ScenarioRunner:
+        """Forecast scenarios (P8.6), recomputed from a stored pipeline run."""
+        return ScenarioRunner(
+            self.backtester,
+            self.publisher,
+            max_adjustments=self.settings.forecast.scenario_max_adjustments,
             tracer=Tracer("forecast", self.telemetry.provider),
         )
 

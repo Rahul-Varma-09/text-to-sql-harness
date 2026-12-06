@@ -1,6 +1,6 @@
 """Forecasting of certified metrics: series builder (P8.1), model set (P8.2), backtests and
-selection (P8.3), reconciliation (P8.4); publish gate, scenarios and explanations follow
-(P8.5-P8.7)."""
+selection (P8.3), reconciliation (P8.4), publish gate and intervals (P8.5), scenarios (P8.6);
+explanations follow (P8.7)."""
 
 from harness.forecast.backtest import (
     BASELINE,
@@ -32,12 +32,31 @@ from harness.forecast.models import (
     least_squares,
     prepare,
 )
+from harness.forecast.publish import (
+    ForecastPipeline,
+    ForecastRun,
+    GateDecision,
+    PublishedForecast,
+    PublishedNode,
+    Publisher,
+    backtest_rmse,
+    decide,
+    widen,
+)
 from harness.forecast.reconcile import (
     ReconciledNode,
     ReconciledSet,
     Reconciler,
     gap,
     reconcile_step,
+)
+from harness.forecast.scenario import (
+    Adjustment,
+    NodeDelta,
+    Scenario,
+    ScenarioError,
+    ScenarioResult,
+    ScenarioRunner,
 )
 from harness.forecast.series import (
     ForecastError,
@@ -57,6 +76,7 @@ from harness.forecast.series import (
 
 __all__ = [
     "BASELINE",
+    "Adjustment",
     "Arima",
     "Backtester",
     "Ets",
@@ -65,6 +85,9 @@ __all__ = [
     "Forecast",
     "ForecastError",
     "ForecastModel",
+    "ForecastPipeline",
+    "ForecastRun",
+    "GateDecision",
     "GradientBoosting",
     "Interval",
     "Level",
@@ -72,12 +95,20 @@ __all__ = [
     "ModelRun",
     "ModelScore",
     "ModelSet",
+    "NodeDelta",
     "NodeForecast",
     "NodeKey",
     "NotEnoughHistoryError",
+    "PublishedForecast",
+    "PublishedNode",
+    "Publisher",
     "ReconciledNode",
     "ReconciledSet",
     "Reconciler",
+    "Scenario",
+    "ScenarioError",
+    "ScenarioResult",
+    "ScenarioRunner",
     "SeasonalNaive",
     "Selection",
     "SeriesBuilder",
@@ -88,7 +119,9 @@ __all__ = [
     "SeriesSpec",
     "SetForecast",
     "assemble",
+    "backtest_rmse",
     "build_models",
+    "decide",
     "effective_season",
     "fit",
     "gap",
@@ -100,4 +133,5 @@ __all__ = [
     "origins",
     "prepare",
     "reconcile_step",
+    "widen",
 ]

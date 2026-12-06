@@ -2,7 +2,7 @@
 
 Series builder, `ForecastModel` port and model set, rolling-origin backtests, hierarchical reconciliation, the publish gate against seasonal-naive, scenarios and explanations.
 
-**Delivered in:** P8.1 (series builder), P8.2 (model set), P8.3 (backtests and selection), P8.4 (reconciliation); P8.5–P8.7 follow.
+**Delivered in:** P8.1 (series builder), P8.2 (model set), P8.3 (backtests and selection), P8.4 (reconciliation), P8.5 (publish gate and intervals), P8.6 (scenarios); P8.7 follows.
 
 ## Public interface
 
@@ -36,6 +36,23 @@ Other modules import only `harness.forecast` (names re-exported from `__init__.p
   shifted `intervals`, `weight`, `adjustment`, `fixed_at_zero`; `incoherence_before`,
   `incoherence_after`, `notes`); one span `forecast.reconcile`. The maths alone:
   `reconcile_step(base, weights)` and `gap(values)`.
+- `Publisher(reconciler, clock, margin=, levels=, tracer=)` (`Container.publisher`):
+  `gate(SetForecast) -> (gated set, decisions)`, `publish(SetForecast, spec) ->
+  PublishedForecast` (`published_at`, `periods`, `levels`, `reconcile_method`, `flagged`, a
+  `PublishedNode` per node: `model`, `label_model`, `fallback`, `reason`, `point`,
+  `intervals`, `mase`, `baseline_mase`, `rmse`, `coverage`, `folds`, `widen`,
+  `intervals_from`, `adjustment`); one span `forecast.publish`. `decide(selection, margin)
+  -> GateDecision`, `widen(forecast, rmse, levels, nonnegative=)`, `backtest_rmse`.
+- `ForecastPipeline(builder, backtester, publisher)` (`Container.forecaster`):
+  `run(model) -> [PublishedForecast]`, `run_one(spec, model)`: build, backtest, gate,
+  reconcile, publish; `run_full(spec, model) -> ForecastRun` (`built`, `selected`,
+  `published`) keeps every stage for scenarios. `Publisher.publish(..., force=)` publishes a
+  named model for given nodes past the gate; `Backtester.forecast_with(name, history, ...)`.
+- `ScenarioRunner(backtester, publisher, max_adjustments=, tracer=)` (`Container.scenarios`):
+  `run(ForecastRun, Scenario) -> ScenarioResult` (the scenario's `published` forecast and a
+  `NodeDelta` per series: `base`, `scenario`, `delta` per period, `total_delta`, `change`,
+  `model`, `base_model`; `moved`, `notes`); one span `forecast.scenario`. `Scenario`
+  (`name`, `adjustments`), `Adjustment`, `ScenarioError`.
 - The port `SeriesRunner` (`run(ir) -> SeriesRows`: `keys`, `result`). In the app,
   `app/forecast.py` (`ForecastQueries`) plans, compiles, validates (EXPLAIN) and executes like
   chat does, as the service principal `forecast-runner` under `FORECAST_DB_ROLE`.
@@ -197,3 +214,67 @@ after; the total moves 7% (105,533 to 97,995 for the first week), states a media
 cities move most and 12 are held at 0: the seed has about 4 orders a week across 41 cities,
 so most city-weeks are 0 and a city forecast that copies last week overstates the sum. City
 level needs intermittent-demand models (backlog G9).
+
+## Publish gate and intervals (P8.5)
+
+**The gate**, per node: the backtest winner publishes only if its mean MASE is at most the
+baseline's × (1 − `FORECAST_PUBLISH_MARGIN`) (0.05). Otherwise the **baseline publishes,
+flagged**, with the reason: "no model beat the baseline in backtests", "<model> beat the
+baseline by less than 5%", "a short series" or "too little history to backtest".
+
+**Intervals** at the `FORECAST_INTERVALS` levels. Each published forecast's intervals are
+widened by its backtest RMSE over its in-sample residual spread (`widen`; never narrowed),
+because in-sample residuals flatter a model that overfits. A model with no in-sample error
+gets ±z·RMSE instead (`intervals_from: backtest`). A forecast that wasn't backtested keeps
+its own (`model`).
+
+**Order**: build → backtest and select → **gate and widen** → reconcile → publish. The gate
+runs first so that swapping a node to its baseline can't break the totals.
+
+Each published node carries its backtest error: MASE (and the baseline's), RMSE in the
+metric's units, fold count and the coverage its own intervals had before widening.
+
+**On the seed** (nightly T4, Phase 8's exit gate): every series publishes with 80% and 95%
+intervals and adds up. Weekly revenue's total publishes ETS (MASE 0.87 against the
+baseline's 1.06; first week 97,995, 80% interval 23,578 to 182,213); weekly orders' total
+publishes ARIMA. 34 of 47 revenue series publish the baseline, flagged, almost all cities:
+28 had no model beat it, 6 were too short. Gradient boosting's intervals are widened 1.2 to
+3 times. Monthly revenue publishes the baseline, flagged as a short series.
+
+Published forecasts are returned, not yet stored, and nothing runs them on a schedule:
+the forecast store, the `forecast` queue job on `FORECAST_SCHEDULE_CRON` and the API come
+with the explorer (P8.8).
+
+## Scenarios (P8.6)
+
+A `Scenario` is a list of `Adjustment`s, each naming a series by its segment from the top of
+the hierarchy (`{}` the total, `{customers.state: KA}`, `{customers.state: KA,
+customers.city: Bengaluru}`) and optionally the periods it covers (`start`, `end`: period
+start dates). At most `FORECAST_SCENARIO_MAX_ADJUSTMENTS`.
+
+| Kind | What it does | How |
+| --- | --- | --- |
+| `scale` | × (1 + `value`) | applied to the published numbers |
+| `shift` | + `value` per period | applied |
+| `trend` | grows by `value` per period, compounding from `start` | applied |
+| `exclude_history` | treats `start`–`end` of the series' history as missing (an outlier) | recomputed: model selected again |
+| `model` | publishes `model`, fitted on the whole history, past the gate | recomputed |
+
+**Recomputed** adjustments change what a model sees, so the whole set is gated and reconciled
+again, from the stored run (`ForecastPipeline.run_full`): the warehouse isn't queried.
+`exclude_history` applies to the series named only; name its parents to exclude the period
+there too.
+
+**Applied** adjustments change the published numbers coherently: the change is added to the
+series and every series above it, and split among the series below by their share, so totals
+still add up and siblings don't move ("Bengaluru +10%" raises Karnataka and the total by the
+same amount and leaves Mysuru alone). Intervals move with the point. Adjustments apply in
+order, recomputed ones first.
+
+A scenario never changes the base run. Unknown dimensions, a segment that skips a level, a
+series the forecast doesn't have, a date that doesn't start a period, an unknown model or too
+many adjustments are refused (`ScenarioError`).
+
+On the seed, scaling the largest state's weekly revenue by 10% takes about 1 ms and moves the
+13-week total by 4.7%; forcing ARIMA on the total recomputes and re-reconciles all 47 series
+in about 120 ms.
