@@ -600,6 +600,22 @@ class ForecastSettings(BaseModel):
     """Depth of each tree."""
     gbm_learning_rate: Annotated[float, Field(gt=0, le=1)]
     """How much of each tree's correction is kept."""
+    horizon_days: PositiveInt
+    """How far ahead to forecast, in days; turned into whole periods per series (90: 13
+    weeks, 3 months)."""
+    backtest_folds: PositiveInt
+    """Rolling-origin folds per series (P8.3); fewer when the history is short."""
+    backtest_min_train: Annotated[int, Field(ge=3)]
+    """Periods every backtest fold trains on at least."""
+    reconcile_method: Literal["wls_var", "structural", "ols", "bottom_up"]
+    """How forecasts are made to add up the hierarchy (P8.4): wls_var moves the forecasts
+    with the largest backtest error most."""
+
+    @model_validator(mode="after")
+    def _baseline_in_set(self) -> Self:
+        if "seasonal_naive" not in self.models:
+            raise ValueError("FORECAST_MODELS must include seasonal_naive, the baseline")
+        return self
 
 
 class DeliverySettings(BaseModel):

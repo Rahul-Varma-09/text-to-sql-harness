@@ -31,7 +31,15 @@ from harness.core import (
     UserStore,
     VectorStore,
 )
-from harness.forecast import ModelOptions, ModelSet, SeriesBuilder, build_models, load_series
+from harness.forecast import (
+    Backtester,
+    ModelOptions,
+    ModelSet,
+    Reconciler,
+    SeriesBuilder,
+    build_models,
+    load_series,
+)
 from harness.governance import (
     ApprovalService,
     BudgetLedger,
@@ -428,6 +436,26 @@ class Container:
             levels=f.intervals,
             simulations=f.simulations,
             seed=f.seed,
+        )
+
+    @cached_property
+    def backtester(self) -> Backtester:
+        """Rolling-origin backtests and model selection (P8.3)."""
+        f = self.settings.forecast
+        return Backtester(
+            self.forecast_models,
+            folds=f.backtest_folds,
+            min_train=f.backtest_min_train,
+            horizon_days=f.horizon_days,
+            tracer=Tracer("forecast", self.telemetry.provider),
+        )
+
+    @cached_property
+    def reconciler(self) -> Reconciler:
+        """Hierarchical reconciliation (P8.4) by FORECAST_RECONCILE_METHOD."""
+        return Reconciler(
+            self.settings.forecast.reconcile_method,
+            tracer=Tracer("forecast", self.telemetry.provider),
         )
 
     @cached_property

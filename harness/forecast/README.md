@@ -2,7 +2,7 @@
 
 Series builder, `ForecastModel` port and model set, rolling-origin backtests, hierarchical reconciliation, the publish gate against seasonal-naive, scenarios and explanations.
 
-**Delivered in:** P8.1 (series builder), P8.2 (model set); P8.3–P8.7 follow.
+**Delivered in:** P8.1 (series builder), P8.2 (model set), P8.3 (backtests and selection), P8.4 (reconciliation); P8.5–P8.7 follow.
 
 ## Public interface
 
@@ -25,6 +25,17 @@ Other modules import only `harness.forecast` (names re-exported from `__init__.p
   results `Forecast` (`family`, `label`, `season`, `point`, `intervals`, `residual_sd`,
   `params`, `notes`, `interval(level)`) and `Interval`; `prepare`, `effective_season`,
   `least_squares`, `NotEnoughHistoryError`.
+- `Backtester(models, folds=, min_train=, horizon_days=, tracer=)` (`Container.backtester`):
+  `select(history, season=, horizon=, short=) -> Selection` (`chosen`, `backtested`, `folds`,
+  `test_horizon`, ranked `scores` of `ModelScore` with per-fold `FoldScore`s, `forecast`,
+  `baseline`, `notes`), `run(SeriesSet) -> SetForecast` (`periods`, `horizon`, a
+  `NodeForecast` per node); one span `forecast.backtest` per set. `horizon_periods`,
+  `origins`, `mase_scale`, `BASELINE`.
+- `Reconciler(method, tracer=)` (`Container.reconciler`): `reconcile(SetForecast) ->
+  ReconciledSet` (`method`, a `ReconciledNode` per node with `base`, coherent `point`,
+  shifted `intervals`, `weight`, `adjustment`, `fixed_at_zero`; `incoherence_before`,
+  `incoherence_after`, `notes`); one span `forecast.reconcile`. The maths alone:
+  `reconcile_step(base, weights)` and `gap(values)`.
 - The port `SeriesRunner` (`run(ir) -> SeriesRows`: `keys`, `result`). In the app,
   `app/forecast.py` (`ForecastQueries`) plans, compiles, validates (EXPLAIN) and executes like
   chat does, as the service principal `forecast-runner` under `FORECAST_DB_ROLE`.
@@ -122,3 +133,67 @@ has a clear trend and season). A library-backed model can sit behind the same po
 
 On the seed warehouse, weekly revenue's 45 forecastable nodes run all four models in about
 2 s; with 48 weeks of data the yearly season (52) isn't used, and every forecast says so.
+
+## Backtests and selection (P8.3)
+
+**Horizon**: `FORECAST_HORIZON_DAYS` in whole periods of the series (90 days: 13 weeks,
+3 months, 1 quarter).
+
+**Folds**: `FORECAST_BACKTEST_FOLDS` rolling origins. The latest ends at the last period; each
+earlier one starts a whole horizon before the next, so test windows don't overlap. On a
+short history the origins move closer (down to one period apart), then there are fewer
+folds; every fold trains on at least `FORECAST_BACKTEST_MIN_TRAIN` periods, and when even one
+full horizon doesn't fit, the folds test a shorter one (noted).
+
+**Errors** per fold: MAE, RMSE, **MASE** (MAE over the training window's own one-step
+seasonal-naive error: below 1 beats copying last season one step ahead; comparable across
+series of any size) and **coverage** (share of actuals inside each interval). Gaps in the
+actuals aren't scored.
+
+**Selection**: a model must complete every fold to be ranked; one that can't fit the
+earliest, shortest window is left out with the reason. Lowest mean MASE wins; a tie goes to
+the model listed first in `FORECAST_MODELS`. The winner and the baseline are refitted on the
+whole history: `forecast` is kept, `baseline` is what the publish gate (P8.5) falls back to.
+Short series and histories too short for a fold get the baseline without a backtest.
+
+`run(SeriesSet)` does this for every node and adds the forecast periods' start dates.
+
+**On the seed** (`tests/phase/p8/test_nightly_backtest.py`, nightly T4, the two metrics certified in
+memory): both weekly totals get 4 folds of 13 weeks. Weekly revenue picks ETS (MASE 0.87
+against the baseline's 1.06; its 80% and 95% intervals cover 87% and 94% of actuals); weekly
+orders picks ARIMA (1.00 against 1.12). Most city series are small and noisy, and the
+baseline wins about three quarters of them. Gradient boosting's intervals cover only about
+half the actuals at 80%: P8.5 should widen intervals by backtest error. Monthly revenue
+(11 months) is short and keeps the baseline.
+
+`FORECAST_BACKTEST_MIN_TRAIN` is 16: at 12 the earliest weekly fold trained on 14 weeks,
+too few for gradient boosting (15), which then could never be ranked.
+
+## Reconciliation (P8.4)
+
+Forecasts made node by node don't add up. `FORECAST_RECONCILE_METHOD` makes every parent
+equal the sum of its children by **weighted least squares**: the coherent numbers closest to
+the forecasts, where moving node *i* by *d* costs d²/wᵢ (MinT with diagonal weights). On a
+tree it is exact in two passes, nothing inverted:
+
+1. **Up**: a node's estimate of its total fuses its own forecast with its children's summed
+   estimates, each weighted by the inverse of its variance.
+2. **Down**: the root keeps its estimate; each parent's value is split among its children,
+   each moving by its share of their variance times the gap. Tight forecasts barely move.
+
+| Method | Weight wᵢ |
+| --- | --- |
+| `wls_var` (default) | the chosen model's backtest MSE (mean fold RMSE²); residual variance for a node that wasn't backtested |
+| `structural` | bottom-level series under the node |
+| `ols` | 1 |
+| `bottom_up` | the bottom level is fixed; parents are the sums |
+
+A node with no data is a fixed 0. When the series can't go negative, a node pushed below 0 is
+held at 0 and the period solved again until none is (`fixed_at_zero`). Intervals keep their
+width and move with the point; P8.5 widens them from backtest error.
+
+**On the seed** (nightly T4): weekly revenue's levels disagree by up to 93% before and 0
+after; the total moves 7% (105,533 to 97,995 for the first week), states a median 35%. The
+cities move most and 12 are held at 0: the seed has about 4 orders a week across 41 cities,
+so most city-weeks are 0 and a city forecast that copies last week overstates the sum. City
+level needs intermittent-demand models (backlog G9).

@@ -1,6 +1,19 @@
-"""Forecasting of certified metrics: series builder (P8.1), model set (P8.2); backtests,
-reconciliation, publish gate, scenarios and explanations follow (P8.3-P8.7)."""
+"""Forecasting of certified metrics: series builder (P8.1), model set (P8.2), backtests and
+selection (P8.3), reconciliation (P8.4); publish gate, scenarios and explanations follow
+(P8.5-P8.7)."""
 
+from harness.forecast.backtest import (
+    BASELINE,
+    Backtester,
+    FoldScore,
+    ModelScore,
+    NodeForecast,
+    Selection,
+    SetForecast,
+    horizon_periods,
+    mase_scale,
+    origins,
+)
 from harness.forecast.models import (
     Arima,
     Ets,
@@ -19,6 +32,13 @@ from harness.forecast.models import (
     least_squares,
     prepare,
 )
+from harness.forecast.reconcile import (
+    ReconciledNode,
+    ReconciledSet,
+    Reconciler,
+    gap,
+    reconcile_step,
+)
 from harness.forecast.series import (
     ForecastError,
     Level,
@@ -36,9 +56,12 @@ from harness.forecast.series import (
 )
 
 __all__ = [
+    "BASELINE",
     "Arima",
+    "Backtester",
     "Ets",
     "Fitted",
+    "FoldScore",
     "Forecast",
     "ForecastError",
     "ForecastModel",
@@ -47,22 +70,34 @@ __all__ = [
     "Level",
     "ModelOptions",
     "ModelRun",
+    "ModelScore",
     "ModelSet",
+    "NodeForecast",
     "NodeKey",
     "NotEnoughHistoryError",
+    "ReconciledNode",
+    "ReconciledSet",
+    "Reconciler",
     "SeasonalNaive",
+    "Selection",
     "SeriesBuilder",
     "SeriesNode",
     "SeriesRows",
     "SeriesRunner",
     "SeriesSet",
     "SeriesSpec",
+    "SetForecast",
     "assemble",
     "build_models",
     "effective_season",
     "fit",
+    "gap",
+    "horizon_periods",
     "incoherence",
     "least_squares",
     "load_series",
+    "mase_scale",
+    "origins",
     "prepare",
+    "reconcile_step",
 ]

@@ -1,6 +1,6 @@
 # Backlog
 
-Open items as of 2026-12-06 (built through P8.1). Each has a short fix. Priority: **P1** do
+Open items as of 2026-12-07 (built through P8.4). Each has a short fix. Priority: **P1** do
 next, **P2** before the next release gate, **P3** when convenient.
 
 ## Owner actions (only you can do these)
@@ -37,6 +37,8 @@ next, **P2** before the next release gate, **P3** when convenient.
 | G5 | `UI_TABLE_VIRTUALIZE_AFTER` is unused (tables page instead) | P3 | Either remove the setting from all env files and the runtime config, or virtualise the table block (TanStack Virtual) above that many rows when paging is off. |
 | G6 | `.env.test` logs a number-format mismatch warning at every container build | P3 | Align `.env.test` (`QUERY_NUMBER_GROUPING=indian`) and update the composer tests' expected strings, or set `UI_DEFAULT_LOCALE` to an international-grouping locale in `.env.test`. |
 | G7 | Value lists in retrieval exist only after an index rebuild in the same process | P3 | Persist each dimension's known values with the value index (vector store metadata or the catalog), so a worker or second process sees them without rebuilding. |
+| G8 | Gradient boosting's prediction intervals are too narrow (80% covers ~50% of actuals in the seed backtest) | P2 | In P8.5, widen each model's intervals from its backtest errors (or calibrate by backtest coverage) before publishing. |
+| G9 | City-level forecasts are intermittent (most weeks 0 on the seed), so they are weak and reconciliation moves them a lot | P3 | Add an intermittent-demand model (Croston or SBA) behind the `ForecastModel` port and let backtests pick it; or forecast the city level monthly. Re-check on real data first: the seed's ~4 orders a week is the cause. |
 
 ## Golden set and evals
 
