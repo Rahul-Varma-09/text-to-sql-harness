@@ -37,7 +37,8 @@ from harness.insights import (
     score,
     theil_sen,
 )
-from harness.insights.anomaly import period_end, period_label
+from harness.insights.anomaly import period_label
+from harness.query import period_end
 from harness.semantic import YamlSemanticStore
 from testkit.contracts.findings import HALF_LIFE_H, NOW
 

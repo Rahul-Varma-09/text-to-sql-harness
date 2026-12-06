@@ -52,7 +52,15 @@ from harness.query.numbers import (
     iso_dates,
     supported,
 )
-from harness.query.plan import PlanError, Planner, period_start, resolve_period
+from harness.query.plan import (
+    PlanError,
+    Planner,
+    next_period,
+    period_end,
+    period_start,
+    periods,
+    resolve_period,
+)
 from harness.query.retrieval import (
     Retrieval,
     Retriever,
@@ -156,8 +164,11 @@ __all__ = [
     "join_plan",
     "member_label",
     "mentioned",
+    "next_period",
     "parse_ir",
+    "period_end",
     "period_start",
+    "periods",
     "pick_chart",
     "previous_members",
     "reach",

@@ -11,6 +11,7 @@ from app.caches import build_cache
 from app.capabilities import build_capabilities
 from app.compilers import build_compiler
 from app.delivery import build_delivery
+from app.forecast import ForecastQueries
 from app.insights import LayaReviewer, SweepQueries
 from app.llm import build_llm
 from app.orchestrators import Lane, build_orchestrators
@@ -30,6 +31,7 @@ from harness.core import (
     UserStore,
     VectorStore,
 )
+from harness.forecast import ModelOptions, ModelSet, SeriesBuilder, build_models, load_series
 from harness.governance import (
     ApprovalService,
     BudgetLedger,
@@ -394,6 +396,38 @@ class Container:
             self.insights,
             self.stores.audit,
             self.clock,
+        )
+
+    @cached_property
+    def series_builder(self) -> SeriesBuilder:
+        """Forecast series (P8.1) from FORECAST_SERIES_FILE; a bad file fails here."""
+        version, specs = load_series(Path(self.settings.forecast.series_file))
+        return SeriesBuilder(
+            specs,
+            version,
+            ForecastQueries(self),
+            today=self.planner.today,
+            max_rows=self.settings.query.max_rows,
+            max_series=self.settings.forecast.max_series,
+            tolerance=self.settings.forecast.coherence_tolerance,
+            tracer=Tracer("forecast", self.telemetry.provider),
+        )
+
+    @cached_property
+    def forecast_models(self) -> ModelSet:
+        """The forecast model set (P8.2) from FORECAST_MODELS and its options."""
+        f = self.settings.forecast
+        options = ModelOptions(
+            arima_max_order=f.arima_max_order,
+            gbm_rounds=f.gbm_rounds,
+            gbm_depth=f.gbm_depth,
+            gbm_learning_rate=f.gbm_learning_rate,
+        )
+        return ModelSet(
+            build_models(f.models, options),
+            levels=f.intervals,
+            simulations=f.simulations,
+            seed=f.seed,
         )
 
     @cached_property

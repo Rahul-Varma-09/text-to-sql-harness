@@ -50,6 +50,35 @@ def period_start(today: date, unit: Granularity) -> date:
             return date(today.year, 1, 1)
 
 
+def next_period(start: date, unit: Granularity) -> date:
+    """The first day of the ``unit`` after the one starting at ``start``."""
+    match unit:
+        case Granularity.DAY:
+            return start + timedelta(days=1)
+        case Granularity.WEEK:
+            return start + timedelta(days=7)
+        case Granularity.MONTH:
+            return _months_back(start, -1)
+        case Granularity.QUARTER:
+            return _months_back(start, -3)
+        case Granularity.YEAR:
+            return date(start.year + 1, 1, 1)
+
+
+def periods(start: date, end: date, unit: Granularity) -> list[date]:
+    """The start of every ``unit`` from ``start``'s to ``end``'s, in order."""
+    found, at = [], period_start(start, unit)
+    while at <= end:
+        found.append(at)
+        at = next_period(at, unit)
+    return found
+
+
+def period_end(start: date, unit: Granularity) -> date:
+    """The last day of the ``unit`` starting at ``start``."""
+    return next_period(start, unit) - timedelta(days=1)
+
+
 def _step_back(start: date, unit: Granularity, count: int) -> date:
     match unit:
         case Granularity.DAY:

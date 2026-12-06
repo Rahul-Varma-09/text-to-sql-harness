@@ -563,6 +563,45 @@ class InsightsSettings(BaseModel):
     """Growth detectors (P7.5): peer benchmarks, basket affinity, cohort and channel shifts."""
 
 
+class ForecastSettings(BaseModel):
+    """Forecasts of certified metrics (P8)."""
+
+    model_config = section("FORECAST_")
+
+    series_file: Annotated[str, Field(min_length=1)]
+    """What is forecast (P8.1): each certified metric, its grain, history and hierarchy."""
+    db_role: Annotated[str, Field(min_length=1)]
+    """The database role the forecast runner's queries run under."""
+    max_series: PositiveInt
+    """The most series (nodes across every level) one spec may build; a level past it is
+    left out with the deeper ones."""
+    coherence_tolerance: Annotated[float, Field(ge=0, lt=1)]
+    """Levels whose children's sum differs from their parent by more than this share in a
+    period are noted (reconciliation, P8.4, will move them)."""
+    models: Annotated[
+        tuple[Literal["seasonal_naive", "ets", "arima", "gbm"], ...],
+        BeforeValidator(_split_csv),
+        Field(min_length=1),
+    ]
+    """The model set (P8.2), in order; seasonal_naive is the baseline the others must beat."""
+    intervals: Annotated[
+        tuple[Annotated[int, Field(gt=0, lt=100)], ...], BeforeValidator(_split_csv)
+    ]
+    """Prediction interval levels in percent, e.g. 80,95."""
+    simulations: NonNegativeInt
+    """Simulated paths behind each model's intervals (0: no intervals)."""
+    seed: int
+    """Seeds the simulations, so the same history always gives the same intervals."""
+    arima_max_order: Annotated[int, Field(ge=0, le=4)]
+    """Largest AR and MA order ARIMA tries."""
+    gbm_rounds: PositiveInt
+    """Trees in the gradient-boosting model."""
+    gbm_depth: Annotated[int, Field(ge=1, le=6)]
+    """Depth of each tree."""
+    gbm_learning_rate: Annotated[float, Field(gt=0, le=1)]
+    """How much of each tree's correction is kept."""
+
+
 class DeliverySettings(BaseModel):
     """Where approved insights go (P7.9): digests to people, findings to the tracker."""
 
@@ -830,6 +869,7 @@ class Settings(BaseModel):
     orchestration: OrchestrationSettings
     insights: InsightsSettings
     laya: LayaSettings
+    forecast: ForecastSettings
     delivery: DeliverySettings
     skills: SkillsSettings
     observability: ObservabilitySettings

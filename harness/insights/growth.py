@@ -70,13 +70,11 @@ from harness.insights.anomaly import (
     MAD_TO_SD,
     _bucket,
     confidence,
-    period_end,
     period_label,
-    periods,
     theil_sen,
 )
 from harness.insights.rules import QueryRunner, Recorder, RuleRows
-from harness.query import period_start, resolve_period, validate_ir
+from harness.query import period_end, period_start, periods, resolve_period, validate_ir
 
 DETECTOR = "growth"
 FLOOR = 0.01

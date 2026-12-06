@@ -38,7 +38,7 @@ import json
 import statistics
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Literal, Self
@@ -68,7 +68,7 @@ from harness.core import (
     TimeWindow,
 )
 from harness.insights.rules import QueryRunner, Recorder
-from harness.query import period_start, resolve_period, validate_ir
+from harness.query import period_end, periods, resolve_period, validate_ir
 
 DETECTOR = "anomaly"
 MAD_TO_SD = 1.4826
@@ -165,31 +165,6 @@ def confidence(z: float, threshold: float) -> float:
 
 
 # ------------------------------------------------------------------ periods
-
-
-def next_period(start: date, unit: Granularity) -> date:
-    match unit:
-        case Granularity.DAY:
-            return start + timedelta(days=1)
-        case Granularity.WEEK:
-            return start + timedelta(days=7)
-        case Granularity.MONTH | Granularity.QUARTER | Granularity.YEAR:
-            months = {Granularity.MONTH: 1, Granularity.QUARTER: 3, Granularity.YEAR: 12}[unit]
-            month = start.month - 1 + months
-            return date(start.year + month // 12, month % 12 + 1, 1)
-
-
-def periods(start: date, end: date, unit: Granularity) -> list[date]:
-    """The start of every ``unit`` from ``start``'s to ``end``'s, in order."""
-    found, at = [], period_start(start, unit)
-    while at <= end:
-        found.append(at)
-        at = next_period(at, unit)
-    return found
-
-
-def period_end(start: date, unit: Granularity) -> date:
-    return next_period(start, unit) - timedelta(days=1)
 
 
 def period_label(start: date, unit: Granularity) -> str:

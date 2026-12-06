@@ -11,7 +11,6 @@ from harness.insights.anomaly import (
     confidence,
     detect,
     load_monitors,
-    periods,
     score,
     theil_sen,
 )
@@ -102,6 +101,7 @@ from harness.insights.rules import (
 )
 from harness.insights.service import InsightsService
 from harness.insights.sweep import StageReport, Sweep, SweepReport
+from harness.query import periods
 
 __all__ = [
     "DETECTOR",

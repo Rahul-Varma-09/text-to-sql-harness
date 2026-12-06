@@ -28,7 +28,8 @@ Other modules import only `harness.query` (names re-exported from `__init__.py`)
   model, today=, previous=, principal=, session_id=) -> Generation`: the QueryIR for a
   question (`ok`), or why not (`cannot_answer`, `invalid`, `failed`).
 - `Planner(source_engines, clock, *, max_rows, timezone).plan(ir, model) -> QueryPlan`;
-  `resolve_period(period, today)`, `period_start(today, unit)`.
+  `resolve_period(period, today)`, `period_start(today, unit)`, `next_period(start, unit)`,
+  `periods(start, end, unit)` (every period start in a range), `period_end(start, unit)`.
 - `SqlValidator(source_roles, *, max_rows_scanned, tracer)`: `check(compiled, plan, model,
   principal) -> [SqlIssue]` (static checks and role policy, no I/O) and `validate(...,
   source) -> SqlValidation` (then EXPLAIN as the user). `check_statement(sql, dialect,

@@ -1,0 +1,45 @@
+# Forecast series (P8.1): what is forecast. Each series is a certified metric as a time
+# series, at every level of its hierarchy (the total, then each dimension from coarse to
+# fine), so forecasts can be reconciled to add up (P8.4).
+#
+#   metric / time / granularity   the certified metric, its date, and the period length
+#   lookback                      complete periods of history read (the current is excluded)
+#   hierarchy                     dimensions, coarse to fine; needs a sum or count metric
+#   season                        periods per cycle: 52 for weekly data with a yearly pattern
+#   min_history                   periods a segment needs from its first data to be modelled
+#   filters                       optional QueryIR filters applied at every level
+#
+# A metric that isn't certified is skipped until its Domain Head certifies it.
+# Bump `version` when you change a series: forecasts record the version that made them.
+version: 1
+
+series:
+  - id: weekly-revenue
+    title: Weekly revenue
+    domain: sales
+    metric: orders.revenue
+    time: orders.order_date
+    granularity: week
+    lookback: 104
+    season: 52
+    hierarchy: [customers.state, customers.city]
+
+  - id: weekly-orders
+    title: Weekly orders
+    domain: sales
+    metric: orders.order_count
+    time: orders.order_date
+    granularity: week
+    lookback: 104
+    season: 52
+    hierarchy: [customers.state, customers.city]
+
+  - id: monthly-revenue
+    title: Monthly revenue
+    domain: sales
+    metric: orders.revenue
+    time: orders.order_date
+    granularity: month
+    lookback: 36
+    season: 12
+    min_history: 12

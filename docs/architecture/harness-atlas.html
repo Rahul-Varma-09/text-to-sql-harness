@@ -1,0 +1,1136 @@
+<title>Harness Architecture Atlas</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: a working atlas. Sticky toolbar, the system map beside a detail panel, then deep-dive sections that read top to bottom. */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --sunk: #eef0f4; --fg: #141a24; --muted: #5b6474; --line: #d5dae3;
+  --accent: #2d5bd7; --accent-soft: #e3eafc; --ok: #1d7a4c; --ok-soft: #dcf1e6; --plan: #8a5a00; --plan-soft: #fbefd6; --def: #6b6f7a; --def-soft: #e9eaee;
+  --l-callers: #3b6fe0; --l-api: #6a4fd6; --l-query: #0f8aa8; --l-gov: #c8323b; --l-orch: #d0611c; --l-ins: #a87a00; --l-fc: #8b3fb0; --l-know: #18855a; --l-mem: #4352c9; --l-adapt: #55606f;
+  --edge: #8f98a8;
+  --display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --body: "IBM Plex Sans", -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f131a; --surface: #161b24; --sunk: #1c2230; --fg: #e6e9ef; --muted: #98a1b2; --line: #2b3342;
+  --accent: #7ea2ff; --accent-soft: #1d2a4a; --ok: #5fd09a; --ok-soft: #133426; --plan: #f0be5c; --plan-soft: #3a2c10; --def: #a2a7b3; --def-soft: #262b36;
+  --l-callers: #7ea2ff; --l-api: #a892ff; --l-query: #4cc6e2; --l-gov: #ff7a80; --l-orch: #ff9d5c; --l-ins: #e3b840; --l-fc: #cf8cf0; --l-know: #52cf94; --l-mem: #8d99ff; --l-adapt: #a5afbd;
+  --edge: #6d778a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f131a; --surface: #161b24; --sunk: #1c2230; --fg: #e6e9ef; --muted: #98a1b2; --line: #2b3342;
+  --accent: #7ea2ff; --accent-soft: #1d2a4a; --ok: #5fd09a; --ok-soft: #133426; --plan: #f0be5c; --plan-soft: #3a2c10; --def: #a2a7b3; --def-soft: #262b36;
+  --l-callers: #7ea2ff; --l-api: #a892ff; --l-query: #4cc6e2; --l-gov: #ff7a80; --l-orch: #ff9d5c; --l-ins: #e3b840; --l-fc: #cf8cf0; --l-know: #52cf94; --l-mem: #8d99ff; --l-adapt: #a5afbd;
+  --edge: #6d778a; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+.wrap { max-width: 1680px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; letter-spacing: -0.01em; margin: 0; }
+h1 { font-size: clamp(1.7rem, 3vw, 2.4rem); font-weight: 700; }
+h2 { font-size: 1.6rem; font-weight: 600; }
+h3 { font-size: 1.08rem; font-weight: 600; }
+p { margin: 0; }
+code, .mono { font-family: var(--mono); font-size: 0.9em; }
+a { color: var(--accent); }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+header.top { padding-block: 28px 18px; display: grid; gap: 14px; }
+.lede { color: var(--muted); max-width: 80ch; }
+.stats { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 0.9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stats b { color: var(--fg); font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px; font-size: 0.78rem; font-weight: 500; letter-spacing: 0.02em; white-space: nowrap; }
+.pill.built { background: var(--ok-soft); color: var(--ok); }
+.pill.planned { background: var(--plan-soft); color: var(--plan); }
+.pill.deferred { background: var(--def-soft); color: var(--def); }
+
+nav.toc { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--surface); border-block: 1px solid var(--line); }
+nav.toc .wrap { display: flex; gap: 4px; overflow-x: auto; padding-block: 8px; }
+nav.toc a { text-decoration: none; color: var(--muted); padding: 6px 12px; border-radius: 8px; font-size: 0.9rem; white-space: nowrap; }
+nav.toc a:hover { background: var(--sunk); color: var(--fg); }
+
+section { padding-block: 40px 8px; display: grid; gap: 18px; }
+.eyebrow { text-transform: uppercase; letter-spacing: 0.09em; font-size: 0.72rem; font-weight: 600; color: var(--muted); }
+.section-head { display: grid; gap: 6px; }
+.section-head p { color: var(--muted); max-width: 85ch; }
+
+/* map */
+.controls { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.seg { display: inline-flex; background: var(--sunk); border-radius: 10px; padding: 3px; }
+.seg button { border: 0; background: transparent; padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 0.9rem; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--fg); box-shadow: 0 1px 2px rgb(0 0 0 / 0.12); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 3px 11px; font-size: 0.82rem; cursor: pointer; font-family: var(--mono); }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+input[type="search"] { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 0.9rem; min-width: 0; width: 220px; max-width: 100%; }
+select { border: 1px solid var(--line); background: var(--surface); color: var(--fg); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 0.9rem; max-width: 100%; }
+
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+@media (max-width: 1150px) { .stage { grid-template-columns: minmax(0, 1fr); } }
+.mapbox { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: auto; max-height: 82vh; }
+#map { display: block; width: 1640px; max-width: none; height: auto; }
+#map .lane-label { font-family: var(--display); font-size: 13px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+#map .lane-band { opacity: 0.05; }
+#map .node { cursor: pointer; }
+#map .node rect { stroke-width: 1.6; transition: opacity 0.15s; }
+#map .node text { font-size: 12.5px; fill: var(--fg); pointer-events: none; }
+#map .node text.sub { font-size: 10.5px; fill: var(--muted); font-family: var(--mono); }
+#map .node.dim { opacity: 0.18; }
+#map .node.sel rect { stroke-width: 3; }
+#map .edge { fill: none; stroke: var(--edge); stroke-width: 1; opacity: 0.16; }
+#map .edge.on { opacity: 0.95; stroke: var(--accent); stroke-width: 1.8; }
+#map .edge.in { opacity: 0.85; stroke: var(--l-orch); stroke-width: 1.6; }
+#map .edge.step { opacity: 1; stroke: var(--accent); stroke-width: 3; stroke-dasharray: 8 6; animation: flow 0.8s linear infinite; }
+#map .edge.done { opacity: 0.7; stroke: var(--accent); stroke-width: 2; }
+#map .elabel { font-size: 11px; font-family: var(--mono); fill: var(--fg); pointer-events: none; }
+#map .labels { pointer-events: none; }
+@keyframes flow { to { stroke-dashoffset: -14; } }
+@media (prefers-reduced-motion: reduce) { #map .edge.step { animation: none; } }
+.maphint { font-size: 0.82rem; color: var(--muted); }
+
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 14px; position: sticky; top: calc(env(safe-area-inset-top, 0px) + 64px); max-height: calc(82vh); overflow: auto; min-width: 0; }
+@media (max-width: 1150px) { .panel { position: static; max-height: none; } }
+.panel .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.panel .lane-tag { font-size: 0.78rem; color: var(--muted); }
+.panel ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.panel li { min-width: 0; }
+.link { border: 0; background: var(--sunk); border-radius: 8px; padding: 7px 10px; text-align: left; width: 100%; cursor: pointer; display: grid; gap: 2px; }
+.link:hover { background: var(--accent-soft); }
+.link .t { font-weight: 600; font-size: 0.9rem; }
+.link .d { color: var(--muted); font-size: 0.84rem; }
+.link .l { font-family: var(--mono); font-size: 0.78rem; color: var(--accent); }
+.steps li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 8px; padding: 8px; border-radius: 8px; cursor: pointer; }
+.steps li.cur { background: var(--accent-soft); }
+.steps li .n { font-family: var(--mono); font-size: 0.8rem; color: var(--muted); padding-top: 2px; }
+.steps li .h { font-weight: 600; font-size: 0.88rem; }
+.steps li .x { color: var(--muted); font-size: 0.84rem; }
+.btnrow { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 0.88rem; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.small { font-size: 0.85rem; color: var(--muted); }
+
+/* deep dives */
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 980px) { .grid2, .grid3 { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+pre { margin: 0; background: var(--sunk); border-radius: 10px; padding: 14px; overflow-x: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.5; }
+.kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; font-size: 0.9rem; }
+.kv dt { font-family: var(--mono); font-size: 0.85rem; color: var(--accent); }
+.kv dd { margin: 0; color: var(--fg); }
+figure { margin: 0; display: grid; gap: 8px; }
+figcaption { color: var(--muted); font-size: 0.86rem; }
+.figbox { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px; overflow-x: auto; }
+.figbox svg { display: block; width: 100%; min-width: 760px; height: auto; color: var(--fg); }
+.figbox svg text { font-family: var(--body); }
+.tablebox { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); font-weight: 600; background: var(--sunk); }
+tr:last-child td { border-bottom: 0; }
+td code { white-space: nowrap; }
+ol.checks { margin: 0; padding-left: 1.3em; display: grid; gap: 6px; }
+ol.checks li::marker { font-family: var(--mono); color: var(--muted); }
+details.phase { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+details.phase summary { cursor: pointer; padding: 14px 18px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; list-style: none; }
+details.phase summary::-webkit-details-marker { display: none; }
+details.phase summary .pid { font-family: var(--mono); font-weight: 500; color: var(--accent); }
+details.phase summary .pt { font-family: var(--display); font-weight: 600; font-size: 1.05rem; }
+details.phase summary .pc { margin-left: auto; font-size: 0.82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+details.phase .inner { padding: 0 18px 16px; display: grid; gap: 10px; }
+details.phase .gate { color: var(--muted); font-size: 0.9rem; }
+.bar { height: 6px; border-radius: 3px; background: var(--sunk); overflow: hidden; width: 120px; display: inline-block; vertical-align: middle; }
+.bar i { display: block; height: 100%; background: var(--ok); }
+footer { padding-block: 40px; color: var(--muted); font-size: 0.85rem; }
+</style>
+
+<header class="wrap top">
+  <div class="eyebrow">Text-to-SQL agentic harness · plan P0–P10 · built through P8.1</div>
+  <h1>Harness Architecture Atlas</h1>
+  <p class="lede">Every component the plan delivers, phase by phase, and how each one talks to the others. Click a component on the map to see its connections and what travels over each one, or trace a request end to end. The sections below open up the QueryIR, memory, adapters and agent orchestration.</p>
+  <div class="stats" id="stats"></div>
+  <div class="legend"><span class="pill built">● built</span><span class="pill planned">◌ planned</span><span class="pill deferred">◌ deferred</span><span class="small">Dashed outline on the map = not built yet.</span></div>
+</header>
+
+<nav class="toc" aria-label="Sections"><div class="wrap">
+  <a href="#map-section">System map</a><a href="#ir">QueryIR</a><a href="#memory">Memory</a><a href="#adapters">Ports and adapters</a><a href="#agents">Agent orchestration</a><a href="#phases">All phases</a>
+</div></nav>
+
+<main class="wrap">
+<section id="map-section" aria-labelledby="map-h">
+  <div class="section-head">
+    <div class="eyebrow">Explore</div>
+    <h2 id="map-h">System map</h2>
+    <p>Ten layers, top to bottom: who calls in, the API, the query plane, governance, orchestration and agents, insights, forecasting, knowledge, the memory and state ports, and the adapters with the engines behind them.</p>
+  </div>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Mode">
+      <button id="mode-explore" aria-pressed="true">Explore components</button>
+      <button id="mode-flow" aria-pressed="false">Trace a flow</button>
+    </div>
+    <label class="small" for="flow-pick" id="flow-pick-label" hidden>Flow</label>
+    <select id="flow-pick" hidden></select>
+    <input type="search" id="search" placeholder="Find a component" aria-label="Find a component">
+  </div>
+  <div class="controls"><span class="small">Delivered in phase</span><div class="chips" id="phase-chips"></div></div>
+  <div class="stage">
+    <div>
+      <div class="mapbox" id="mapbox"><svg id="map" role="img" aria-label="System map of the harness: ten layers of components joined by labelled connections"></svg></div>
+      <p class="maphint">Scroll the map sideways on narrow screens. Blue lines leave the selected component; orange lines arrive at it.</p>
+    </div>
+    <aside class="panel" id="panel" aria-live="polite"></aside>
+  </div>
+</section>
+
+<section id="ir" aria-labelledby="ir-h">
+  <div class="section-head">
+    <div class="eyebrow">P3.1 · P3.4 · P3.5 · P3.9</div>
+    <h2 id="ir-h">The QueryIR</h2>
+    <p>The small model never writes SQL on the main path. It writes a QueryIR: an engine-neutral question that names semantic-layer members (<code>entity.member</code>), never tables. Everything after it is deterministic code, so every stage can be checked and cached.</p>
+  </div>
+  <figure>
+    <div class="figbox">
+      <svg viewBox="0 0 1200 250" role="img" aria-label="QueryIR lifecycle: question, IR generation, validate_ir, semantic cache, planner, compiler, SQL validator, result cache, executor, composer">
+        <defs><marker id="ar1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+        <g font-size="12.5" fill="currentColor">
+          <g id="irs">
+            <rect x="10" y="40" width="100" height="56" rx="8" fill="none" stroke="currentColor"/><text x="60" y="64" text-anchor="middle" font-weight="600">Question</text><text x="60" y="82" text-anchor="middle" font-size="11" opacity="0.7">text</text>
+            <rect x="140" y="40" width="118" height="56" rx="8" fill="none" stroke="var(--l-query)" stroke-width="2"/><text x="199" y="64" text-anchor="middle" font-weight="600">IR generator</text><text x="199" y="82" text-anchor="middle" font-size="11" opacity="0.7">small model</text>
+            <rect x="288" y="40" width="110" height="56" rx="8" fill="none" stroke="currentColor"/><text x="343" y="64" text-anchor="middle" font-weight="600">validate_ir</text><text x="343" y="82" text-anchor="middle" font-size="11" opacity="0.7">vs semantic store</text>
+            <rect x="428" y="40" width="110" height="56" rx="8" fill="none" stroke="currentColor"/><text x="483" y="64" text-anchor="middle" font-weight="600">Planner</text><text x="483" y="82" text-anchor="middle" font-size="11" opacity="0.7">dates, source</text>
+            <rect x="568" y="40" width="120" height="56" rx="8" fill="none" stroke="currentColor"/><text x="628" y="64" text-anchor="middle" font-weight="600">Cube compiler</text><text x="628" y="82" text-anchor="middle" font-size="11" opacity="0.7">IR → Cube query</text>
+            <rect x="718" y="40" width="118" height="56" rx="8" fill="none" stroke="var(--l-gov)" stroke-width="2"/><text x="777" y="64" text-anchor="middle" font-weight="600">SQL validator</text><text x="777" y="82" text-anchor="middle" font-size="11" opacity="0.7">AST + EXPLAIN</text>
+            <rect x="866" y="40" width="110" height="56" rx="8" fill="none" stroke="currentColor"/><text x="921" y="64" text-anchor="middle" font-weight="600">Executor</text><text x="921" y="82" text-anchor="middle" font-size="11" opacity="0.7">user's DB role</text>
+            <rect x="1006" y="40" width="120" height="56" rx="8" fill="none" stroke="var(--l-query)" stroke-width="2"/><text x="1066" y="64" text-anchor="middle" font-weight="600">Composer</text><text x="1066" y="82" text-anchor="middle" font-size="11" opacity="0.7">numbers checked</text>
+          </g>
+          <g stroke="currentColor" stroke-width="1.4" marker-end="url(#ar1)">
+            <line x1="110" y1="68" x2="138" y2="68"/><line x1="258" y1="68" x2="286" y2="68"/><line x1="398" y1="68" x2="426" y2="68"/><line x1="538" y1="68" x2="566" y2="68"/><line x1="688" y1="68" x2="716" y2="68"/><line x1="836" y1="68" x2="864" y2="68"/><line x1="976" y1="68" x2="1004" y2="68"/>
+          </g>
+          <path d="M343,40 C343,10 199,10 199,38" fill="none" stroke="var(--l-gov)" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#ar1)"/>
+          <text x="271" y="16" text-anchor="middle" font-size="11" fill="var(--l-gov)">errors sent back as repair turns (≤ QUERY_REPAIR_MAX)</text>
+          <rect x="400" y="150" width="120" height="44" rx="8" fill="none" stroke="var(--l-mem)" stroke-dasharray="4 3"/><text x="460" y="176" text-anchor="middle">Semantic cache</text>
+          <rect x="770" y="150" width="120" height="44" rx="8" fill="none" stroke="var(--l-mem)" stroke-dasharray="4 3"/><text x="830" y="176" text-anchor="middle">Result cache</text>
+          <path d="M398,80 C398,130 440,130 448,148" fill="none" stroke="var(--l-mem)" stroke-width="1.3" marker-end="url(#ar1)"/>
+          <text x="330" y="140" font-size="11" fill="var(--l-mem)">key: plan + model version + role</text>
+          <path d="M836,80 C836,120 830,130 830,148" fill="none" stroke="var(--l-mem)" stroke-width="1.3" marker-end="url(#ar1)"/>
+          <text x="846" y="140" font-size="11" fill="var(--l-mem)">key: SQL + params + role</text>
+          <path d="M520,172 C760,230 1000,220 1060,98" fill="none" stroke="var(--l-mem)" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#ar1)"/>
+          <text x="760" y="236" text-anchor="middle" font-size="11" fill="var(--l-mem)">hit: cached answer, no compile or execute</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption>One L1 question: the model writes the IR once; validation, planning, compilation, SQL checks and execution are code. A validation error goes back to the model as a repair turn; a cache hit skips everything after it.</figcaption>
+  </figure>
+  <div class="grid3">
+    <div class="card">
+      <h3>Fields</h3>
+      <dl class="kv">
+        <dt>metrics</dt><dd>Members to aggregate, e.g. <code>orders.revenue</code>.</dd>
+        <dt>dimensions</dt><dd>Members to group by; each is a column of the result.</dd>
+        <dt>filters</dt><dd><code>member, op, values</code>. Ops: equals, in, gt, between, contains, is_set, is_not_set and their negations.</dd>
+        <dt>time</dt><dd>Time dimension, a period (absolute dates, or N whole units back with optional current), and an optional granularity.</dd>
+        <dt>order_by</dt><dd>Selected members only, asc or desc.</dd>
+        <dt>limit</dt><dd>At most <code>QUERY_MAX_ROWS</code>; none means the cap, fetched one row over so a cut is visible.</dd>
+      </dl>
+    </div>
+    <div class="card">
+      <h3>A real IR</h3>
+      <p class="small">"Top 10 cities by revenue over the last three months, by month, excluding cancelled orders."</p>
+<pre>{
+  "version": 1,
+  "metrics": ["orders.revenue"],
+  "dimensions": ["customers.city"],
+  "filters": [{"member": "orders.order_status",
+               "op": "not_equals", "values": ["cancelled"]}],
+  "time": {"dimension": "orders.order_date",
+           "period": {"kind": "relative", "unit": "month", "count": 3},
+           "granularity": "month"},
+  "order_by": [{"member": "orders.revenue", "direction": "desc"}],
+  "limit": 10
+}</pre>
+    </div>
+    <div class="card">
+      <h3>What the planner and compiler make of it</h3>
+      <p class="small">On 6 Dec 2026 "3 months back" resolves to whole months before the current one. Cube receives:</p>
+<pre>{
+  "measures": ["orders.revenue"],
+  "dimensions": ["customers.city"],
+  "timeDimensions": [{"dimension": "orders.order_date",
+    "granularity": "month",
+    "dateRange": ["2026-09-01", "2026-11-30"]}],
+  "filters": [{"member": "orders.order_status",
+    "operator": "notEquals", "values": ["cancelled"]}],
+  "order": {"orders.revenue": "desc"},
+  "limit": 10
+}</pre>
+      <p class="small">The JWT carries the user's <code>db_role</code> and domain groups, so Cube runs it as that role. Cube's generated SQL is fetched and checked before anything executes.</p>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>validate_ir: what it refuses</h3>
+      <p class="small">Every member is checked against the semantic store before planning. Errors block; warnings ride along to the answer.</p>
+      <div class="tablebox"><table>
+        <thead><tr><th>Code</th><th>Means</th></tr></thead>
+        <tbody>
+          <tr><td><code>unknown_member</code></td><td>Not in the model; up to 3 suggestions are offered.</td></tr>
+          <tr><td><code>not_a_metric</code> / <code>not_a_dimension</code></td><td>Member used in the wrong role.</td></tr>
+          <tr><td><code>not_a_time_dimension</code></td><td>The time window names a non-time member.</td></tr>
+          <tr><td><code>operator_type</code> / <code>value_type</code></td><td>Operator or value doesn't fit the member's type.</td></tr>
+          <tr><td><code>cross_source</code></td><td>Members from two sources (federation is P5.6).</td></tr>
+          <tr><td><code>not_joinable</code></td><td>No directed join path from one root entity.</td></tr>
+          <tr><td><code>limit_too_high</code></td><td>Above <code>QUERY_MAX_ROWS</code>.</td></tr>
+          <tr><td><code>uncertified_metric</code></td><td>Warning: the answer says the metric isn't certified yet.</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div class="card">
+      <h3>Follow-ups change the IR, not the question</h3>
+      <p class="small">On L0 the delta generator writes an <code>IRDelta</code> against the previous turn's IR (the working set's <code>base</code>). <code>merge</code> applies it in code; the merged IR goes through the same validation and planning.</p>
+<pre>// "Only Bengaluru, and weekly"
+{
+  "set_filters": [{"member": "customers.city",
+                   "op": "equals", "values": ["Bengaluru"]}],
+  "remove_dimensions": ["customers.city"],
+  "granularity": "week"
+}</pre>
+      <p class="small">Delta fields: replace, add or remove metrics and dimensions; <code>set_filters</code> (replaces a filter on the same member), <code>remove_filters</code>; <code>time</code>, <code>period</code>, <code>granularity</code> or clear them; <code>order_by</code>; <code>limit</code> or <code>clear_limit</code>. Contradictions are refused when the delta is parsed.</p>
+    </div>
+  </div>
+</section>
+
+<section id="memory" aria-labelledby="mem-h">
+  <div class="section-head">
+    <div class="eyebrow">P3.9 · P3.10 · P6.9 · P7.1</div>
+    <h2 id="mem-h">How memory is managed</h2>
+    <p>Conversations and tasks are append-only event streams; what the app reads is a projection folded from them. Everything else that persists is a store behind a port: findings, audit, catalog, caches and vectors.</p>
+  </div>
+  <figure>
+    <div class="figbox">
+      <svg viewBox="0 0 1200 330" role="img" aria-label="Writers append to event streams in the EventStore; projections fold them into the working set and the task board; other state lives in dedicated stores">
+        <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+        <g font-size="12.5" fill="currentColor">
+          <text x="20" y="24" font-weight="600" font-size="12" opacity="0.7">WRITERS</text>
+          <text x="430" y="24" font-weight="600" font-size="12" opacity="0.7">EVENTSTORE (append-only)</text>
+          <text x="860" y="24" font-weight="600" font-size="12" opacity="0.7">PROJECTIONS (pure folds)</text>
+          <rect x="20" y="40" width="190" height="44" rx="8" fill="none" stroke="currentColor"/><text x="115" y="67" text-anchor="middle">Ask pipeline (each turn)</text>
+          <rect x="20" y="104" width="190" height="44" rx="8" fill="none" stroke="currentColor"/><text x="115" y="131" text-anchor="middle">Orchestrator adapters</text>
+          <rect x="20" y="168" width="190" height="44" rx="8" fill="none" stroke="currentColor"/><text x="115" y="195" text-anchor="middle">Laya thresholds, approvals</text>
+          <rect x="430" y="40" width="300" height="44" rx="8" fill="none" stroke="var(--l-mem)" stroke-width="2"/><text x="580" y="60" text-anchor="middle" class="mono" font-family="IBM Plex Mono, monospace">session:&lt;id&gt;</text><text x="580" y="76" text-anchor="middle" font-size="11" opacity="0.7">started · asked · routed · ir · answered · failed</text>
+          <rect x="430" y="104" width="300" height="44" rx="8" fill="none" stroke="var(--l-mem)" stroke-width="2"/><text x="580" y="124" text-anchor="middle" font-family="IBM Plex Mono, monospace">task:&lt;id&gt; + tasks:index</text><text x="580" y="140" text-anchor="middle" font-size="11" opacity="0.7">submitted · started · tool_called · noted · final</text>
+          <rect x="430" y="168" width="300" height="44" rx="8" fill="none" stroke="var(--l-mem)" stroke-width="2"/><text x="580" y="195" text-anchor="middle">other streams (thresholds, approvals)</text>
+          <rect x="860" y="40" width="300" height="44" rx="8" fill="none" stroke="var(--l-mem)" stroke-dasharray="4 3"/><text x="1010" y="60" text-anchor="middle">WorkingSet</text><text x="1010" y="76" text-anchor="middle" font-size="11" opacity="0.7">turns, open turn, base IR, last_seq</text>
+          <rect x="860" y="104" width="300" height="44" rx="8" fill="none" stroke="var(--l-mem)" stroke-dasharray="4 3"/><text x="1010" y="124" text-anchor="middle">Task board</text><text x="1010" y="140" text-anchor="middle" font-size="11" opacity="0.7">newest ORCH_BOARD_SIZE tasks, steps, notes</text>
+          <g stroke="currentColor" stroke-width="1.4" marker-end="url(#ar2)" fill="none">
+            <line x1="210" y1="62" x2="428" y2="62"/><line x1="210" y1="126" x2="428" y2="126"/><line x1="210" y1="190" x2="428" y2="190"/>
+            <line x1="730" y1="62" x2="858" y2="62"/><line x1="730" y1="126" x2="858" y2="126"/>
+          </g>
+          <text x="320" y="56" text-anchor="middle" font-size="11" fill="var(--l-mem)">append with expected_last_seq</text>
+          <text x="794" y="56" text-anchor="middle" font-size="11" fill="var(--l-mem)">fold / replay to seq</text>
+          <text x="794" y="120" text-anchor="middle" font-size="11" fill="var(--l-mem)">LISTEN/NOTIFY</text>
+          <path d="M1010,148 C1010,180 1010,180 1010,206" stroke="currentColor" stroke-width="1.4" fill="none" marker-end="url(#ar2)"/>
+          <rect x="860" y="208" width="300" height="40" rx="8" fill="none" stroke="currentColor"/><text x="1010" y="233" text-anchor="middle">Task monitor, scoped agent views</text>
+          <line x1="20" y1="272" x2="1160" y2="272" stroke="currentColor" opacity="0.25"/>
+          <text x="20" y="298" font-size="12" font-weight="600" opacity="0.7">ALSO PERSISTED</text>
+          <text x="150" y="298" font-size="12">Findings (upsert by fingerprint) · Audit log (append-only) · Catalog + semantic store · Semantic and result caches · Budgets (atomic incr) · Cards and value index (vectors)</text>
+          <text x="150" y="318" font-size="11" opacity="0.7">Postgres for events, findings, audit, catalog · Redis for caches and budgets · Qdrant for cards · YAML files for the semantic store</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption>State is never edited in place for sessions and tasks: writers append events, and the working set and task board are rebuilt by folding them. A stale writer's append fails on its expected sequence number.</figcaption>
+  </figure>
+  <div class="grid3">
+    <div class="card">
+      <h3>Session memory</h3>
+      <p>Each conversation is the stream <code>session:&lt;id&gt;</code>. The working set is a pure fold, so any past state can be rebuilt with <code>load(upto_seq=…)</code>. Only the owner (or an agent acting for them) can read or write it.</p>
+      <p>The <b>base</b> for a follow-up is the latest answered turn that has an IR. An abandoned open turn is closed as failed on the next question.</p>
+    </div>
+    <div class="card">
+      <h3>Task board</h3>
+      <p>Every orchestrator adapter writes <code>task:&lt;id&gt;</code> events and one <code>task.listed</code> on <code>tasks:index</code>. The board rebuilds from them at start and refreshes a task when Postgres notifies.</p>
+      <p>Agents read it through scoped views (only their own and their children's tasks). The UI's Task monitor subscribes to it.</p>
+    </div>
+    <div class="card">
+      <h3>Caches and stores</h3>
+      <dl class="kv">
+        <dt>semantic</dt><dd>Plan minus today, semantic-model version, role and domains, answer style. Invalidated on any model change.</dd>
+        <dt>result</dt><dd>Engine, SQL, params, db role, limit; with a freshness age. Fallback answers never stored.</dd>
+        <dt>findings</dt><dd>One row per fingerprint; a re-found issue keeps its id, verdict and disposition.</dd>
+        <dt>audit</dt><dd>Append-only by trigger: gateway decisions, certifications, approvals.</dd>
+      </dl>
+    </div>
+  </div>
+  <div class="tablebox"><table>
+    <thead><tr><th>Session event</th><th>Payload</th><th>Effect on the working set</th></tr></thead>
+    <tbody>
+      <tr><td><code>session.started</code></td><td>owner</td><td>Who may read and write the session.</td></tr>
+      <tr><td><code>question.asked</code></td><td>question</td><td>Opens turn <i>n</i>.</td></tr>
+      <tr><td><code>route.decided</code></td><td>turn, route, reason</td><td>The lane: L0, L1, L2, L3, clarify, out of scope, refused.</td></tr>
+      <tr><td><code>ir.resolved</code></td><td>turn, ir, via (generated or merged), changes</td><td>The query the turn settled on; becomes the next base.</td></tr>
+      <tr><td><code>answer.given</code></td><td>turn, headline, rows, truncated, fallback, chart</td><td>The turn is answered.</td></tr>
+      <tr><td><code>turn.failed</code></td><td>turn, stage, reason</td><td>The turn failed at that stage.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="adapters" aria-labelledby="ad-h">
+  <div class="section-head">
+    <div class="eyebrow">P0.3 · P0.4 · every adapter task</div>
+    <h2 id="ad-h">How the ports and adapters work</h2>
+    <p>The harness only knows ports (Python Protocols in <code>harness.core</code>). Each adapter is its own package implementing one port, found through an entry point and chosen by a setting in <code>.env</code>. The harness never imports an adapter.</p>
+  </div>
+  <figure>
+    <div class="figbox">
+      <svg viewBox="0 0 1200 240" role="img" aria-label="A setting in .env names an adapter; the entry-point group resolves it to a factory; the factory builds an object that satisfies the port; the same contract suite runs against the fake and the real engine">
+        <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+        <g font-size="12.5" fill="currentColor">
+          <rect x="20" y="50" width="200" height="60" rx="8" fill="none" stroke="currentColor"/><text x="120" y="74" text-anchor="middle" font-weight="600">.env → Settings</text><text x="120" y="94" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11">VECTOR_ADAPTER=qdrant</text>
+          <rect x="270" y="50" width="200" height="60" rx="8" fill="none" stroke="currentColor"/><text x="370" y="74" text-anchor="middle" font-weight="600">Entry-point group</text><text x="370" y="94" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11">t2s.vectors["qdrant"]</text>
+          <rect x="520" y="50" width="200" height="60" rx="8" fill="none" stroke="currentColor"/><text x="620" y="74" text-anchor="middle" font-weight="600">Factory</text><text x="620" y="94" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="11">(settings, clock) → adapter</text>
+          <rect x="770" y="50" width="200" height="60" rx="8" fill="none" stroke="var(--l-adapt)" stroke-width="2"/><text x="870" y="74" text-anchor="middle" font-weight="600">adapter_vector_qdrant</text><text x="870" y="94" text-anchor="middle" font-size="11" opacity="0.7">own package, own deps</text>
+          <rect x="1010" y="50" width="170" height="60" rx="8" fill="none" stroke="var(--l-mem)" stroke-width="2"/><text x="1095" y="74" text-anchor="middle" font-weight="600">VectorStore port</text><text x="1095" y="94" text-anchor="middle" font-size="11" opacity="0.7">what the harness calls</text>
+          <g stroke="currentColor" stroke-width="1.4" marker-end="url(#ar3)"><line x1="220" y1="80" x2="268" y2="80"/><line x1="470" y1="80" x2="518" y2="80"/><line x1="720" y1="80" x2="768" y2="80"/><line x1="970" y1="80" x2="1008" y2="80"/></g>
+          <text x="989" y="70" text-anchor="middle" font-size="11">satisfies</text>
+          <rect x="520" y="160" width="450" height="56" rx="8" fill="none" stroke="var(--ok)" stroke-dasharray="4 3"/><text x="745" y="183" text-anchor="middle" font-weight="600">Contract suite (testkit.contracts)</text><text x="745" y="202" text-anchor="middle" font-size="11" opacity="0.8">same tests: in-memory fake in T2, the real engine in T3</text>
+          <path d="M870,110 L870,158" stroke="var(--ok)" stroke-width="1.4" marker-end="url(#ar3)" fill="none"/>
+          <path d="M1095,110 C1095,190 1060,190 972,188" stroke="var(--ok)" stroke-width="1.4" marker-end="url(#ar3)" fill="none"/>
+          <text x="1110" y="150" font-size="11" fill="var(--ok)">defines</text>
+          <text x="20" y="150" font-size="11.5" opacity="0.8">Every port ships with an in-memory fake (P0.4),</text>
+          <text x="20" y="168" font-size="11.5" opacity="0.8">so features are built and unit-tested on fakes</text>
+          <text x="20" y="186" font-size="11.5" opacity="0.8">first; real engines only run in the integration tier.</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption>Swapping an engine is a settings change: the setting picks an entry point, the factory builds the adapter, and the contract suite proves it behaves like the fake the rest of the code was tested against.</figcaption>
+  </figure>
+  <div class="tablebox"><table>
+    <thead><tr><th>Port</th><th>Chosen by</th><th>Entry point</th><th>Built</th><th>Planned</th><th>Used by</th></tr></thead>
+    <tbody id="ports-body"></tbody>
+  </table></div>
+</section>
+
+<section id="agents" aria-labelledby="ag-h">
+  <div class="section-head">
+    <div class="eyebrow">P6 · P9 · P10</div>
+    <h2 id="ag-h">Agent orchestration</h2>
+    <p>Agents are the only LLM loops in the system, and they come after governance so nothing runs ungoverned. A task is a <code>TaskEnvelope</code>; whoever runs it, every tool call goes through the gateway with that task's own scoped token.</p>
+  </div>
+  <figure>
+    <div class="figbox">
+      <svg viewBox="0 0 1200 380" role="img" aria-label="Sequence of an L3 investigation: router hands off to the governed wrapper, which issues a scoped token and submits to an orchestrator; the agent loop calls tools only through the gateway; events feed the task board">
+        <defs><marker id="ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+        <g font-size="12.5" fill="currentColor">
+          <g font-weight="600" text-anchor="middle">
+            <rect x="20" y="14" width="130" height="36" rx="8" fill="none" stroke="var(--l-query)" stroke-width="2"/><text x="85" y="37">Router (L3)</text>
+            <rect x="190" y="14" width="160" height="36" rx="8" fill="none" stroke="var(--l-orch)" stroke-width="2"/><text x="270" y="37">Governed wrapper</text>
+            <rect x="390" y="14" width="160" height="36" rx="8" fill="none" stroke="var(--l-orch)" stroke-width="2"/><text x="470" y="37">Orchestrator</text>
+            <rect x="590" y="14" width="160" height="36" rx="8" fill="none" stroke="var(--l-orch)" stroke-width="2" stroke-dasharray="4 3"/><text x="670" y="37">Agent runtime</text>
+            <rect x="790" y="14" width="160" height="36" rx="8" fill="none" stroke="var(--l-gov)" stroke-width="2"/><text x="870" y="37">Tool gateway</text>
+            <rect x="990" y="14" width="180" height="36" rx="8" fill="none" stroke="var(--l-mem)" stroke-width="2"/><text x="1080" y="37">Events → task board</text>
+          </g>
+          <g stroke="currentColor" opacity="0.25"><line x1="85" y1="50" x2="85" y2="370"/><line x1="270" y1="50" x2="270" y2="370"/><line x1="470" y1="50" x2="470" y2="370"/><line x1="670" y1="50" x2="670" y2="370"/><line x1="870" y1="50" x2="870" y2="370"/><line x1="1080" y1="50" x2="1080" y2="370"/></g>
+          <g stroke="currentColor" stroke-width="1.4" marker-end="url(#ar4)" fill="none">
+            <line x1="85" y1="80" x2="268" y2="80"/>
+            <line x1="270" y1="120" x2="468" y2="120"/>
+            <line x1="470" y1="160" x2="1078" y2="160"/>
+            <line x1="470" y1="196" x2="668" y2="196"/>
+            <line x1="670" y1="236" x2="868" y2="236"/>
+            <line x1="870" y1="276" x2="672" y2="276"/>
+            <line x1="670" y1="316" x2="1078" y2="316"/>
+            <line x1="670" y1="352" x2="88" y2="352"/>
+          </g>
+          <text x="177" y="74" text-anchor="middle" font-size="11.5">TaskEnvelope: kind, principal, inputs</text>
+          <text x="370" y="114" text-anchor="middle" font-size="11.5">issues scoped token (scopes, budget, TTL)</text>
+          <text x="775" y="154" text-anchor="middle" font-size="11.5">task.submitted, task.started → task:&lt;id&gt;</text>
+          <text x="570" y="190" text-anchor="middle" font-size="11.5">in-process · Hermes (dev) · Scion (prod)</text>
+          <text x="770" y="230" text-anchor="middle" font-size="11.5">tool call + token</text>
+          <text x="770" y="270" text-anchor="middle" font-size="11.5">result or denial (7 checks)</text>
+          <text x="875" y="310" text-anchor="middle" font-size="11.5">tool_called, noted; then succeeded / failed / cancelled</text>
+          <text x="380" y="346" text-anchor="middle" font-size="11.5">answer, or a partial answer when a budget runs out</text>
+          <path d="M670,236 C640,256 640,286 668,290" stroke="var(--l-orch)" fill="none" stroke-dasharray="4 3"/>
+          <text x="600" y="268" text-anchor="end" font-size="11" fill="var(--l-orch)">loop: plan, call, observe</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption>An L3 investigation. The wrapper mints the token, never the adapter; the agent never touches a tool except through the gateway; every step lands on the task's event stream, which the board and the UI read.</figcaption>
+  </figure>
+  <div class="grid3">
+    <div class="card">
+      <h3>TaskEnvelope</h3>
+      <dl class="kv">
+        <dt>kind</dt><dd><code>agent.analyst</code>, <code>insights.sweep</code>, <code>forecast.run</code>…</dd>
+        <dt>principal</dt><dd>Who it runs for; agents act on behalf of a user.</dd>
+        <dt>scopes</dt><dd>Tool names (or <code>module.*</code>) the task may call.</dd>
+        <dt>budget</dt><dd>max_steps, input and output tokens, tool units, deadline.</dd>
+        <dt>parent_task_id</dt><dd>Set for delegated children; depth must match.</dd>
+        <dt>trace_id</dt><dd>Joins the task to the request's trace.</dd>
+      </dl>
+      <p class="small">States: queued → running → succeeded, failed or cancelled.</p>
+    </div>
+    <div class="card">
+      <h3>The gateway's checks, in order</h3>
+      <ol class="checks">
+        <li><b>Token</b>: known, not revoked, not expired; the kill switch revokes all.</li>
+        <li><b>Allow-list</b>: tool registered and in the token's scopes (a shell attempt fails here).</li>
+        <li><b>Delegation</b>: chain ≤ <code>GOV_DELEGATION_MAX_DEPTH</code>; each link only narrows.</li>
+        <li><b>Arguments</b>: the tool's Pydantic input contract.</li>
+        <li><b>Role policy</b>: spec roles, then the YAML policy on the arguments (deny by default).</li>
+        <li><b>Budget</b>: units charged before the call, atomically.</li>
+        <li><b>Approval</b>: side-effect tools are held; Laya's verdict is attached for the approver.</li>
+      </ol>
+      <p class="small">Output outside the contract is dropped; sensitive fields are masked; every decision is audited.</p>
+    </div>
+    <div class="card">
+      <h3>The agents</h3>
+      <dl class="kv">
+        <dt>Analyst</dt><dd>L3 questions and background investigations; skill <code>root-cause-analysis</code>; drills down with <code>insights.explain_change</code>.</dd>
+        <dt>Growth Advisor</dt><dd>Skill <code>growth-playbooks</code>; never suggests without a test design.</dd>
+        <dt>Metadata Steward</dt><dd>Optional; proposes catalog fixes, never applies them.</dd>
+        <dt>Laya</dt><dd>Not an LLM loop: rule-based verdicts on findings and held calls; money never auto-approves.</dd>
+      </dl>
+      <p class="small">Skills load by progressive disclosure (<code>list_skills</code>, then <code>load_skill</code>), only active versions, hash-checked.</p>
+    </div>
+  </div>
+</section>
+
+<section id="phases" aria-labelledby="ph-h">
+  <div class="section-head">
+    <div class="eyebrow">P0–P10 · 4 releases</div>
+    <h2 id="ph-h">Every phase and task</h2>
+    <p>Each phase ends in a demoable slice with an exit gate. Status reflects the repository on 6 Dec 2026.</p>
+  </div>
+  <div id="phase-list" style="display:grid;gap:10px"></div>
+</section>
+</main>
+<footer class="wrap">Built from the development plan and the repository's module READMEs. Planned components follow the plan as written and may change when they are built.</footer>
+
+<script>
+(() => {
+"use strict";
+const LANES = [
+  { id: "callers", name: "Callers", rows: [0], c: "--l-callers" },
+  { id: "api", name: "API and auth", rows: [1], c: "--l-api" },
+  { id: "query", name: "Query plane", rows: [2, 3], c: "--l-query" },
+  { id: "gov", name: "Governance", rows: [4], c: "--l-gov" },
+  { id: "orch", name: "Orchestration and agents", rows: [5], c: "--l-orch" },
+  { id: "ins", name: "Insights and Laya", rows: [6], c: "--l-ins" },
+  { id: "fc", name: "Forecasting", rows: [7], c: "--l-fc" },
+  { id: "know", name: "Knowledge and semantics", rows: [8, 9], c: "--l-know" },
+  { id: "mem", name: "Memory and state (ports)", rows: [10], c: "--l-mem" },
+  { id: "adapt", name: "Adapters and engines", rows: [11, 12], c: "--l-adapt" },
+];
+// [id, lane, row, col, label, sub, status, tasks, description]
+const N = [
+  ["web","callers",0,1,"Web app","P0.10 · P4 · React","built","P0.10 P0.12 P1.10 P2.10 P4.1 P4.2 P4.3 P4.4 P4.5 P4.6 P6.10 P7.11 P8.8 P9.9 P10.8","React + Vite app driven by runtime config: chat with answer blocks, sources, catalog, review queue, insights inbox, approvals, admin. Forecast explorer (P8.8), agent views (P9.9) and cost pages (P10.8) are still to come."],
+  ["mcpc","callers",0,3,"MCP clients","outside agents","planned","P6.6","Outside agents and tools that speak MCP. They see the capability registry, and every call still goes through the gateway with a scoped token."],
+  ["beat","callers",0,5,"Celery Beat","cron schedules","built","P1.9 P7.10","Schedules from INGEST_SCHEDULE_CRON, INSIGHTS_SCHEDULE_CRON and (planned) FORECAST_SCHEDULE_CRON put jobs on their queues."],
+  ["evalr","callers",0,7,"Eval runner","P3.12 · golden set","built","P3.12 P9.8","Runs the golden set (110 ClickHouse questions) in oracle, replay, record or live mode, each case in a fresh session, and reports accuracy, tokens and cost per answer."],
+  ["app","api",1,0,"FastAPI app","P0.7 · routers","built","P0.7","App factory: every router mounted at a path from settings; health and runtime-config endpoints; the auth dependency turns a token into a Principal."],
+  ["auth","api",1,1,"Auth service","P0.11 · argon2","built","P0.11","In-house users and roles: login, refresh, logout, lockout, rate limits, bootstrap admin. Maps app roles to database roles, so queries run as the user's role."],
+  ["askapi","api",1,2,"Ask stream","ROUTE_ASK · SSE","built","P3.11","POST a question, get server-sent events: session, status per stage, lane, query, cache, result, answer, error, done. Ties the whole query plane together."],
+  ["featapi","api",1,3,"Feature APIs","sources … admin","built","P1.2 P2.3 P2.5 P2.7 P6.10 P7.11","REST routes for sources, catalog, review, semantic model and certification, insights, approvals, tokens and audit. Forecast routes come with P8.8."],
+  ["mcps","api",1,4,"MCP server","ROUTE_MCP","planned","P6.6","Exposes the capability registry over MCP. It adds no rights: it hands each call to the gateway."],
+  ["jobs","api",1,5,"Job queue","inline or Celery","built","P1.9","InlineJobs in dev and tests, CeleryJobs when CELERY_BROKER_URL is set. Queues: ingest, insights, forecast, agents."],
+  ["celery","api",1,6,"Celery workers","CELERY_QUEUES","built","P1.9 P7.10","Run ingestion and sweeps on their queues; the same handlers run eagerly in tests."],
+  ["settings","api",1,8,"Settings","one typed object","built","P0.2 P10.4","Every value comes from .env through one typed Settings object: paths, hosts, model IDs, thresholds, budgets, routes. A checker fails CI on hardcoded literals."],
+  ["guard","query",2,0,"Input guard","P3.2","built","P3.2","Normalises the text and refuses empty, too-long, injection-like or write-SQL input before any model sees it."],
+  ["router","query",2,1,"Router","small model","built","P3.2","One small-model call picks the lane: L0 follow-up, L1 metrics, L2 raw SQL, L3 investigation, clarify, out of scope or refused. Falls back to L1 if the call fails."],
+  ["retrieval","query",2,2,"Retrieval","P3.3 · budgets","built","P3.3","Domain, entity and member cards searched in stages with a token budget each, fused with lexical matches; adds value hints and the join plan. L0 adds the previous query's members."],
+  ["irgen","query",2,3,"IR generator","L1 · P3.4","built","P3.4","Small model with the query-ir-generation skill writes the QueryIR from the pruned schema; validation errors come back as repair turns."],
+  ["delta","query",2,4,"Delta generator","L0 · P3.9","built","P3.9","For follow-ups: writes an IRDelta against the previous turn's IR, merged in code. If it's really a new question, the turn falls back to L1."],
+  ["l2","query",2,5,"L2 SQL fallback","frontier · P5.1","planned","P5.1 P5.2","Questions the semantic layer can't express: the frontier model writes SQL over the pruned schema; fixes in code first, then a few LLM repair attempts. Same validator."],
+  ["fedplan","query",2,6,"Cross-engine planner","P5.6","planned","P5.6","Splits a question across engines and joins the parts: DuckDB below FEDERATION_ROW_CAP, Trino above it."],
+  ["skills","query",2,7,"Skills","SKILL.md · pinned","built","P3.4 P7.8 P8.7","Prompts as versioned skills in SKILLS_DIR, pinned by version and content hash: query-ir-generation, query-ir-delta, answer-composition, insight-narration."],
+  ["validateir","query",3,0,"validate_ir","P3.1","built","P3.1","Checks every member against the semantic store: types, operators, values, joinability, one source, limit. Errors block; uncertified metrics warn."],
+  ["semcache","query",3,1,"Semantic cache","IR hash · P3.10","built","P3.10","Keyed by the plan (minus today), the semantic-model version, role and domains, and answer style. A hit returns the stored answer."],
+  ["planner","query",3,2,"Planner","P3.5","built","P3.5","Resolves the window to dates in QUERY_TIMEZONE, picks the source and dialect, sets limits (one row over the cap so a cut shows). Output: a QueryPlan."],
+  ["compiler","query",3,3,"QueryCompiler","port · P3.5","built","P3.5 P5.3 P5.4","Port that turns a QueryPlan into a query and runs it. Today: the Cube compiler (JWT carries db_role and domains). Planned: Postgres via Cube, MongoDB's own pipeline compiler."],
+  ["sqlval","query",3,4,"SQL validator","AST · EXPLAIN","built","P3.6","Parses the generated SQL: one SELECT, allow-listed tables, denied functions, LIMIT within the plan, role policy; then EXPLAIN refuses queries that would scan too much."],
+  ["rescache","query",3,5,"Result cache","query hash","built","P3.10","Keyed by engine, SQL, params, db role and limit, with a freshness age; skips execution on a hit."],
+  ["executor","query",3,6,"Executor","role · summary","built","P3.7","Executes as the user's database role through the compiler, then summarises (totals, top and bottom, change) and picks a chart spec."],
+  ["composer","query",3,7,"Composer","output guard","built","P3.8","Small model writes the answer from a fact sheet; every number in it must be supported by the facts, or it is repaired or replaced by a template."],
+  ["registry","gov",4,0,"Capability registry","P6.1","built","P6.1","Typed contract for every agent-facing tool: name, version, effect, roles, input and output models, approval need, budget units, masked fields."],
+  ["gateway","gov",4,1,"Tool gateway","P6.2 · 7 checks","built","P6.2","The only way an agent or MCP client reaches a tool. Token, allow-list, delegation, arguments, role policy, budget, approval; masks output and audits every decision."],
+  ["policy","gov",4,2,"Policy evaluator","YAML · deny default","built","P6.3","Versioned YAML rules decide on validated arguments; anything not allowed is denied. OPA or Cedar can sit behind it."],
+  ["tokens","gov",4,3,"Token service","TTL · kill switch","built","P6.4","Issues scoped capability tokens with a TTL; verify, revoke, and a kill switch that revokes everything."],
+  ["budgets","gov",4,4,"Budget ledger","atomic units","built","P6.2","Charges tool units before each call on the cache store's atomic incr, so every process sees one total."],
+  ["approvals","gov",4,5,"Approval service","P6.5","built","P6.5","Holds side-effect calls until an approver decides; never their own or their agent's. Laya's verdict is attached as advice."],
+  ["audit","gov",4,6,"Audit log","append-only","built","P2.7 P6.2","Every gateway decision, certification and approval, append-only by database trigger."],
+  ["orch","orch",5,0,"Orchestrator port","P6.7","built","P6.7","Runs a TaskEnvelope somewhere and reports how it went. ORCH_INTERACTIVE and ORCH_BACKGROUND choose the adapter; in-process today."],
+  ["wrapper","orch",5,1,"Governed wrapper","task tokens","built","P6.7","Issues the task's scoped token from its scopes and budget and hands it to the adapter; adapters never mint tokens."],
+  ["runtime","orch",5,2,"Agent runtime","P9.3 · loop","planned","P9.3 P9.6","The agent loop: scoped reads of the board, step and token budgets, circuit breaker, partial answers, and delegation that only narrows rights."],
+  ["analyst","orch",5,3,"Analyst","L3 · P9.4","planned","P9.4","Answers L3 questions and runs investigations with the root-cause-analysis skill, drilling down with explain_change."],
+  ["growthadv","orch",5,4,"Growth Advisor","P9.5","planned","P9.5","Turns growth findings into suggestions with growth-playbooks; every suggestion carries a test design."],
+  ["steward","orch",5,5,"Metadata Steward","optional · P9.7","planned","P9.7","Only if ingestion leftovers stay large: proposes catalog fixes into the review queue, never applies them."],
+  ["skillsreg","orch",5,6,"Skills registry","P9.1 · P9.2","planned","P9.1 P9.2","Versions, content hash, status and eval scores per skill; promote and roll back; agents load skills by progressive disclosure."],
+  ["agentevals","orch",5,7,"Agent evals","P9.8","planned","P9.8","L3 golden cases, trajectory checks (tool order, budget, final answer) and cost per answer, replayed by default."],
+  ["rules","ins",6,0,"Invariant rules","P7.2","built","P7.2","Business rules as versioned YAML checks over QueryIR results; each breach becomes a finding with evidence narrowed to its segment."],
+  ["anomaly","ins",6,1,"Anomaly detection","P7.3","built","P7.3","Theil-Sen trend, seasonal medians and robust z per metric and segment; an outlying period becomes a finding."],
+  ["contrib","ins",6,2,"explain_change","P7.4 · tool","built","P7.4","Splits a metric's change by dimensions so parts add up to the whole (mix and rate for ratios). Exposed to agents as a governed tool."],
+  ["growth","ins",6,3,"Growth detectors","P7.5","built","P7.5","Peer benchmarking, basket affinity, cohort and channel shifts; growth opportunities sized in money."],
+  ["evidence","ins",6,4,"Evidence check","P7.6","built","P7.6","Re-runs each finding's evidence query independently; tampered or drifted evidence fails."],
+  ["laya","ins",6,5,"Laya","verdicts · P7.7","built","P7.7","Rule-based verdicts (approve, hold, reject) on findings and held calls; per-domain thresholds only the Domain Head changes; money never auto-approves."],
+  ["narrator","ins",6,6,"Narrator","P7.8","built","P7.8","Small model writes headline, what happened, why it matters and next step; numbers checked against the fact sheet."],
+  ["delivery","ins",6,7,"Digests and delivery","P7.9","built","P7.9","Builds ranked digests; send_digest and create_ticket are tools held for approval, then go to the delivery adapter."],
+  ["sweep","ins",6,8,"Insights sweep","P7.10","built","P7.10","The nightly job: run each detector, re-validate evidence, get Laya's verdicts, report per stage."],
+  ["series","fc",7,0,"Series builder","P8.1","built","P8.1","Certified metrics as time series at every level of their hierarchy, one query per level, with gaps, short series and coherence noted."],
+  ["models","fc",7,1,"Forecast models","P8.2 · port","planned","P8.2","A ForecastModel port with seasonal-naive, ETS, ARIMA and gradient boosting."],
+  ["backtest","fc",7,2,"Backtests","P8.3","planned","P8.3","Rolling-origin backtests (FORECAST_BACKTEST_FOLDS) pick the best model per series."],
+  ["reconcile","fc",7,3,"Reconciliation","P8.4","planned","P8.4","Makes children sum to parents across the hierarchy."],
+  ["publish","fc",7,4,"Publish gate","P8.5","planned","P8.5","Publishes with FORECAST_INTERVALS only if the model beats seasonal-naive; otherwise publishes the baseline, flagged."],
+  ["scenario","fc",7,5,"Scenario runner","P8.6","planned","P8.6","Changes parameters and recomputes, showing the deltas."],
+  ["fexplain","fc",7,6,"Forecast explainer","P8.7","planned","P8.7","The forecast-explainer skill describes a forecast; intervals are always mentioned."],
+  ["srcreg","know",8,0,"Source registry","P1.2","built","P1.2","register_source and test_connection; secrets are never echoed."],
+  ["ingest","know",8,1,"Ingestion","P1.3 · P1.5","built","P1.3 P1.4 P1.5","Introspects, profiles and reads query logs through the source adapter; schema hashes make runs incremental; test, backup and temp tables excluded."],
+  ["groups","know",8,2,"Groups and joins","P1.6 · P1.7","built","P1.6 P1.7","Rules group columns (id, money, status, datetime…); relationships inferred from keys, names, value overlap and query-log joins, each with evidence."],
+  ["enrich","know",8,3,"LLM enrichment","P1.8 · hash-gated","built","P1.8","Batched descriptions and leftover groups; no call when an object's hash hasn't changed."],
+  ["scoring","know",8,4,"Scoring and tiers","P2.1 · P2.2","built","P2.1 P2.2 P2.4","Confidence from evidence, impact from the dependency graph; auto-accept, provisional, review or hidden by env thresholds; spot-check sampling."],
+  ["review","know",8,5,"Review queue","P2.3","built","P2.3","Ranked by impact × uncertainty, with bulk actions and diff-only re-review."],
+  ["drafting","know",8,6,"Metric drafting","P2.6","deferred","P2.6","Drafts metrics from query logs; drafts are never auto-certified. Deferred to R2."],
+  ["semstore","know",9,0,"Semantic store","P2.5 · YAML","built","P2.5","The source of truth: entities, dimensions, metrics, joins, synonyms and owning domain, validated against the catalog."],
+  ["certify","know",9,1,"Certification","Domain Head · P2.7","built","P2.7 P2.11","Only the owning Domain Head certifies a metric; a change to its definition lapses it; every change is audited."],
+  ["cubegen","know",9,2,"Cube model gen","P2.13","built","P2.13","Compiles the semantic store into Cube YAML in CUBE_MODEL_DIR on every change, with access policies per domain."],
+  ["cards","know",9,3,"Cards index","P2.8 · hybrid","built","P2.8","Domain, entity and member cards in the vector store, searched with hybrid dense and sparse ranking."],
+  ["values","know",9,4,"Value index","P2.9","built","P2.9","Known values of low-cardinality columns, so 'Pune' resolves to the right column."],
+  ["events","mem",10,0,"EventStore","port · P3.9","built","P3.9","Append-only streams with per-stream sequence numbers and optimistic concurrency: sessions, tasks, thresholds, approvals."],
+  ["session","mem",10,1,"Session memory","working set","built","P3.9","Turns as events; the working set folded from them; the base IR for follow-ups; owner-only."],
+  ["taskboard","mem",10,2,"Task board","P6.9 · NOTIFY","built","P6.9","Projection of task streams kept live by Postgres LISTEN/NOTIFY; scoped views for agents; the Task monitor reads it."],
+  ["catalogstore","mem",10,3,"Metadata store","P1.1","built","P1.1","Sources, objects, columns, profiles, artifacts, evidence and versions."],
+  ["findings","mem",10,4,"Finding store","P7.1 · ranked","built","P7.1","One finding per fingerprint, ranked by |impact| × confidence × freshness; dispositions and verdicts kept."],
+  ["cacheport","mem",10,5,"CacheStore","port · P3.10","built","P3.10","get, set with TTL, delete, prefix delete, atomic incr. Semantic and result caches and budgets use it."],
+  ["vectorport","mem",10,6,"VectorStore","port · P2.8","built","P2.8","Upsert and hybrid search of cards and values."],
+  ["llmport","mem",10,7,"LLM client","live · replay · fake","built","P0.5","One client for every model call: live, replay from recorded cassettes, or fake; records usage and cost per purpose."],
+  ["obs","mem",10,8,"Tracing and cost","P0.6 · OTLP","built","P0.6 P10.5","One span per stage with standard attributes; usage and cost recorder; OTLP exporter switched by env."],
+  ["pg","adapt",11,0,"Postgres (meta)","store_postgres","built","P1.1 P3.9 P7.1","Store bundle on Postgres: catalog, events (append-only), findings, audit, users. Migrations 0001–0007."],
+  ["redis","adapt",11,1,"Redis","cache_redis","built","P3.10","Caches and budget counters under CACHE_KEY_PREFIX; also the Celery broker."],
+  ["qdrant","adapt",11,2,"Qdrant","vector_qdrant","built","P2.8","Card and value collections with hybrid search, fused client-side for stable order."],
+  ["cube","adapt",11,3,"Cube","compiler_cube","built","P2.12 P2.13 P3.5","Semantic layer engine: per-role orchestrators, row policies by db role, generated SQL fetched for validation."],
+  ["ch","adapt",11,4,"ClickHouse","src_clickhouse","built","P1.3","The first warehouse: introspection, sketch profiling, sort and partition keys, query log; executes Cube's SQL per role."],
+  ["llmapi","adapt",11,5,"Claude API","adapter_llm","built","P0.5","Small model (Haiku) for router, IR, delta, composition and narration; frontier model (Sonnet) for L2 SQL and agents."],
+  ["outbox","adapt",11,6,"Delivery adapters","outbox · memory","built","P7.9","Digests and tickets as files (dev) or in memory (tests); email and tracker adapters still to pick."],
+  ["srcpg","adapt",12,0,"Postgres source","src_postgres","deferred","P1.4 P5.3","Introspection, profiling, declared keys and pg_stat_statements; served through Cube with row-level security. Deferred to R3."],
+  ["mongo","adapt",12,1,"MongoDB","src_mongodb","planned","P5.4","Schema inference and its own pipeline compiler with a stage allow-list."],
+  ["cass","adapt",12,2,"Cassandra","src_cassandra","planned","P5.5","Metadata, supported query patterns, partition-key check; unsupported questions rerouted."],
+  ["trino","adapt",12,3,"Trino + DuckDB","fed_trino","planned","P5.6","Federation: DuckDB joins small results in process; Trino above the row cap."],
+  ["hermes","adapt",12,4,"Hermes","orch_hermes · dev","planned","P6.8","Dev and staging orchestrator with no native tools and a sandbox profile; refused when APP_ENV=prod."],
+  ["scion","adapt",12,5,"Scion","orch_scion · prod","planned","P10.1 P10.2 P10.3","Production background runner if the spike approves it; MCP config with a scoped token, results only via submit_result."],
+];
+// [from, to, label, how it works]
+const E = [
+  ["web","askapi","POST question (SSE)","The chat page streams the answer: stage events, lane, query, result rows and the composed answer."],
+  ["web","featapi","REST calls","Catalog, review, semantic edits, insights, approvals and admin pages."],
+  ["web","auth","login, refresh","Short-lived access tokens refreshed silently; role decides which pages show."],
+  ["mcpc","mcps","MCP tool call","An outside agent calls a tool by name with arguments and its token."],
+  ["mcps","gateway","call + token","The MCP server adds no rights: each call is a gateway call."],
+  ["beat","jobs","cron trigger","Each schedule enqueues its job on its queue."],
+  ["jobs","celery","enqueue","Named queues: ingest, insights, forecast, agents."],
+  ["celery","orch","background task","Scheduled work runs as a task through the background orchestrator."],
+  ["evalr","guard","golden question","Each case runs the real pipeline in a fresh session with caches off."],
+  ["askapi","auth","token → Principal","Every request resolves to a Principal with roles, domains and db role."],
+  ["featapi","auth","token → Principal","Role checks per route."],
+  ["settings","app","typed Settings","Routes, adapters and limits all come from .env through one object."],
+  ["askapi","session","append turn events","question.asked, route.decided, ir.resolved, answer.given or turn.failed."],
+  ["askapi","guard","question text","First stage of every turn."],
+  ["guard","router","clean text","Refused input never reaches a model."],
+  ["router","llmport","route call","One small-model call with a strict JSON schema."],
+  ["router","retrieval","L1 / L0","Lane decided; retrieval prunes the schema for it."],
+  ["router","l2","L2 fallback","When the semantic layer can't express the question (planned)."],
+  ["router","orch","L3 TaskEnvelope","Investigations become an agent task (planned)."],
+  ["session","delta","base IR","The working set's last answered IR is what a follow-up changes."],
+  ["retrieval","cards","staged search","Domains, then entities and members, each within its token budget."],
+  ["retrieval","values","value hints","Exact values like a city name point at their column."],
+  ["retrieval","irgen","pruned schema","Compact text: entities, members, values, join plan."],
+  ["retrieval","delta","schema + previous members","L0 retrieval includes the previous query's members."],
+  ["skills","irgen","pinned skill","query-ir-generation at a pinned version and hash."],
+  ["skills","composer","pinned skill","answer-composition."],
+  ["irgen","llmport","IR call","Structured output; validation errors become repair turns."],
+  ["irgen","validateir","QueryIR","Parsed and checked before anything runs."],
+  ["delta","validateir","merged IR","merge(base, delta) in code, then the same checks."],
+  ["delta","llmport","delta call","query-ir-delta skill."],
+  ["semstore","validateir","the model","Members, types and joins come from the semantic store."],
+  ["validateir","semcache","valid IR","Looked up before compiling."],
+  ["semcache","askapi","hit: answer","A hit skips planning, compiling and executing."],
+  ["semcache","cacheport","get / set","Stored with a TTL; unreadable entries are misses."],
+  ["validateir","planner","IR","Planned only once valid."],
+  ["planner","compiler","QueryPlan","Dates, source, dialect, member types, limits."],
+  ["planner","fedplan","multi-engine plan","Split across engines (planned)."],
+  ["compiler","cube","Cube query + JWT","Security context carries db_role and domain groups."],
+  ["compiler","sqlval","generated SQL","Cube's SQL is fetched for checking before execution."],
+  ["compiler","mongo","pipeline","MongoDB's own compiler (planned)."],
+  ["l2","sqlval","raw SQL","The same validator applies to model-written SQL."],
+  ["l2","llmport","frontier SQL","sql-fallback skills; repairs in code first."],
+  ["sqlval","ch","EXPLAIN","Run as the source's service role; refuses costly scans."],
+  ["sqlval","rescache","validated query","Only validated statements are cached or run."],
+  ["rescache","cacheport","get / set","Keyed by SQL, params, role and limit."],
+  ["rescache","executor","miss → run","Fresh results only."],
+  ["executor","compiler","execute as user","The user's role, so row policies apply."],
+  ["executor","composer","rows, summary, chart","Facts the answer may use."],
+  ["composer","llmport","compose call","Numbers checked; template fallback."],
+  ["composer","askapi","answer + blocks","Narrative, table, chart and query blocks."],
+  ["fedplan","trino","federated query","Trino above the row cap, DuckDB below."],
+  ["cube","ch","SQL per role","Cube runs the generated SQL as the user's ClickHouse role."],
+  ["cube","srcpg","Postgres data source","With row-level security (planned)."],
+  ["gateway","tokens","verify token","Known, unrevoked, unexpired."],
+  ["gateway","registry","tool contract","Exists, in scope, input and output models."],
+  ["gateway","policy","decide on args","Deny by default; versioned decisions."],
+  ["gateway","budgets","charge units","Before the call; a failing call still costs."],
+  ["gateway","approvals","hold side effects","needs_approval tools wait for an approver."],
+  ["gateway","audit","every decision","Allowed, denied or held, with reason."],
+  ["gateway","contrib","explain_change","A governed tool, run as the caller."],
+  ["gateway","delivery","send / ticket","Only after approval."],
+  ["budgets","cacheport","atomic incr","One total across processes."],
+  ["approvals","laya","verdict as advice","The worst verdict over the findings a call would send."],
+  ["featapi","approvals","approve / reject","Approvers decide; never their own call."],
+  ["featapi","semstore","edit model","Every change validated against the catalog and audited."],
+  ["featapi","certify","certify metric","Domain Heads of the owning domain only."],
+  ["featapi","findings","inbox, accept, dismiss","Ranked pages with filters."],
+  ["featapi","tokens","revoke, kill switch","Admin pages."],
+  ["featapi","srcreg","register, test","Sources page."],
+  ["featapi","review","approve, bulk","Review queue page."],
+  ["wrapper","tokens","issue scoped token","Scopes and budget from the envelope; TTL."],
+  ["wrapper","orch","envelope + token","The adapter never mints a token."],
+  ["orch","events","task:<id> events","submitted, started, tool_called, noted, final status."],
+  ["orch","runtime","agent.* tasks","Agent kinds run in the loop (planned)."],
+  ["orch","sweep","insights.sweep","Background handler."],
+  ["orch","series","forecast run","Background handler (scheduled run planned)."],
+  ["orch","hermes","dev adapter","Hermes in dev and staging (planned)."],
+  ["orch","scion","prod adapter","Scion for production background jobs (planned)."],
+  ["runtime","gateway","every tool call","With the task's token; no native tools."],
+  ["runtime","llmport","agent loop","Frontier model; step and token budgets."],
+  ["runtime","taskboard","scoped reads","Own and child tasks only."],
+  ["runtime","orch","delegate child","Narrower scopes and budget; depth capped."],
+  ["runtime","analyst","run","L3 investigations."],
+  ["runtime","growthadv","run","Growth suggestions."],
+  ["runtime","steward","run","Catalog proposals."],
+  ["analyst","skillsreg","load skill","root-cause-analysis."],
+  ["growthadv","skillsreg","load skill","growth-playbooks."],
+  ["steward","review","proposals","Into the review queue, never applied."],
+  ["agentevals","runtime","replay trajectories","Tool order, budget, final answer."],
+  ["sweep","rules","run","Invariant rules."],
+  ["sweep","anomaly","run","Anomaly monitors."],
+  ["sweep","growth","run","Growth detectors."],
+  ["sweep","evidence","re-validate","Every open finding's evidence."],
+  ["sweep","laya","judge","Verdict per finding."],
+  ["rules","planner","IR as sweep principal","SweepQueries: plan, compile, validate, execute as insights-sweep."],
+  ["anomaly","planner","IR as sweep principal","One query per monitor."],
+  ["growth","planner","IR as sweep principal","One or two queries per detector."],
+  ["contrib","planner","IR as caller","Two queries per dimension plus totals."],
+  ["evidence","planner","re-run evidence","Independently, pinned to the finding's dates."],
+  ["rules","findings","record","Upsert by fingerprint."],
+  ["anomaly","findings","record","One finding per anomalous period."],
+  ["growth","findings","record","Growth opportunities."],
+  ["evidence","findings","validation","Kept and audited."],
+  ["laya","findings","verdict","Approve, hold or reject with facts."],
+  ["laya","events","thresholds","Per-domain overrides as events."],
+  ["narrator","llmport","narrate","insight-narration skill; numbers checked."],
+  ["delivery","narrator","narrate items","Each digest item."],
+  ["delivery","findings","select ranked","Top findings by impact."],
+  ["delivery","outbox","send / create","Delivery adapter."],
+  ["series","semstore","certified? additive?","Uncertified metrics are skipped."],
+  ["series","planner","one query per level","As forecast-runner under FORECAST_DB_ROLE."],
+  ["series","models","series set","Nodes per level, gaps marked (planned next)."],
+  ["models","backtest","candidates","Rolling-origin folds."],
+  ["backtest","reconcile","chosen forecasts","Per node."],
+  ["reconcile","publish","coherent forecasts","Children add to parents."],
+  ["publish","fexplain","published forecast","Explained with intervals."],
+  ["publish","featapi","forecast API","For the explorer and chat block (planned)."],
+  ["scenario","models","recompute","With changed parameters."],
+  ["fexplain","llmport","explain","forecast-explainer skill."],
+  ["jobs","ingest","ingest run","Per source, on the ingest queue."],
+  ["ingest","srcreg","source settings","Adapter and connection from SOURCE__<ID>__*."],
+  ["ingest","ch","introspect, profile","Through the source adapter."],
+  ["ingest","srcpg","introspect","Postgres source (deferred)."],
+  ["ingest","catalogstore","objects, profiles","Changed objects only."],
+  ["ingest","groups","schema","Rules first."],
+  ["groups","enrich","leftovers","Only what rules can't group."],
+  ["enrich","llmport","batched call","Skipped when the hash is unchanged."],
+  ["groups","scoring","evidence","Every artifact with its evidence."],
+  ["scoring","review","low confidence","Only uncertain or high-impact items."],
+  ["drafting","semstore","metric drafts","Never auto-certified (deferred)."],
+  ["semstore","catalogstore","validate vs catalog","Unknown tables or columns are errors."],
+  ["certify","semstore","certified flag","Lapses when the definition changes."],
+  ["certify","audit","audited","Who certified what, when."],
+  ["semstore","cubegen","on change","Regenerates the Cube model."],
+  ["cubegen","cube","model YAML","Written to CUBE_MODEL_DIR; Cube reloads."],
+  ["semstore","cards","rebuild cards","Cards and values refreshed."],
+  ["semstore","semcache","new version","Changes the cache key, so old answers miss."],
+  ["cards","vectorport","upsert, search","Hybrid search."],
+  ["values","vectorport","upsert, search","Value collection."],
+  ["session","events","append session:<id>","With expected_last_seq."],
+  ["events","taskboard","fold + NOTIFY","Rebuilt from streams."],
+  ["taskboard","featapi","task monitor","Live updates."],
+  ["events","pg","events table","Append-only by trigger."],
+  ["catalogstore","pg","catalog tables","Migrations."],
+  ["findings","pg","findings table","Ranking in SQL."],
+  ["audit","pg","audit_log","Append-only."],
+  ["cacheport","redis","keys","t2s:cache: prefix."],
+  ["vectorport","qdrant","collections","Per environment prefix."],
+  ["llmport","llmapi","live / replay","Cassettes in replay; usage recorded."],
+  ["llmport","obs","usage, cost","Per purpose and model."],
+];
+// flows: [id, title, summary, steps: [from, to, heading, text]]
+const FLOWS = [
+  ["l1","L1 metric question","A question the semantic layer can answer: two or three small-model calls, then code.",[
+    ["web","askapi","Ask","The chat page POSTs the question and opens the event stream."],
+    ["askapi","auth","Who is asking","The token becomes a Principal with roles, domains and a database role."],
+    ["askapi","session","Open a turn","question.asked is appended to session:<id>."],
+    ["askapi","guard","Guard","The text is cleaned; injections and write-SQL are refused."],
+    ["guard","router","Route","The small model picks L1; route.decided is appended."],
+    ["router","retrieval","Retrieve","Staged card search within token budgets, plus value hints and the join plan."],
+    ["retrieval","irgen","Generate the IR","The small model writes a QueryIR from the pruned schema."],
+    ["irgen","validateir","Validate","Members, types and joins checked; errors go back as repair turns."],
+    ["validateir","semcache","Semantic cache","Plan, model version and role; a hit returns the stored answer."],
+    ["validateir","planner","Plan","Dates resolved, source and limits set."],
+    ["planner","compiler","Compile","IR becomes a Cube query; the JWT carries the db role."],
+    ["compiler","sqlval","Check the SQL","Cube's SQL: AST, allow-list, LIMIT, role, then EXPLAIN."],
+    ["sqlval","rescache","Result cache","A fresh hit skips execution."],
+    ["rescache","executor","Execute","As the user's role through Cube, so row policies apply."],
+    ["executor","composer","Compose","Facts and chart spec; the model writes, every number is checked."],
+    ["composer","askapi","Answer","answer.given is appended; blocks stream to the page."],
+  ]],
+  ["l0","L0 follow-up","\"Only Bengaluru, weekly\": the previous IR is changed, not rewritten.",[
+    ["web","askapi","Ask again","Same session id."],
+    ["askapi","session","Load the working set","Fold of the session's events; the base is the last answered IR."],
+    ["guard","router","Route","The router sees a previous turn and picks L0."],
+    ["router","retrieval","Retrieve","Includes the previous query's members."],
+    ["session","delta","Base IR","What the follow-up changes."],
+    ["retrieval","delta","Write a delta","The small model writes an IRDelta; a new question falls back to L1."],
+    ["delta","validateir","Merge and validate","merge(base, delta) in code; ir.resolved via merged."],
+    ["validateir","planner","Plan and run","The rest is the L1 path."],
+    ["executor","composer","Compose","Same output guard."],
+  ]],
+  ["l2","L2 fallback (planned)","A question the semantic layer can't express gets model-written SQL, still validated.",[
+    ["guard","router","Route","The router picks L2."],
+    ["router","l2","Frontier SQL","Over the pruned schema with sql-fallback skills."],
+    ["l2","llmport","Model call","Repairs in code first, then at most QUERY_REPAIR_MAX attempts."],
+    ["l2","sqlval","Validate","The same allow-list, role and EXPLAIN checks."],
+    ["sqlval","rescache","Cache","Keyed by the statement."],
+    ["rescache","executor","Execute","As the user's role."],
+    ["executor","composer","Compose","Same output guard."],
+  ]],
+  ["l3","L3 investigation (planned)","\"Why did cancellations rise in Bengaluru?\" becomes an Analyst task, fully governed.",[
+    ["guard","router","Route","The router picks L3."],
+    ["router","orch","TaskEnvelope","kind agent.analyst, principal, scopes, budget."],
+    ["wrapper","tokens","Scoped token","Issued for this task only; TTL and budget."],
+    ["wrapper","orch","Submit","The adapter receives the envelope and token."],
+    ["orch","events","Task events","task.submitted, task.started on task:<id>."],
+    ["orch","runtime","Run the loop","Step and token budgets; circuit breaker."],
+    ["runtime","analyst","Analyst","Plans the investigation."],
+    ["analyst","skillsreg","Load skill","root-cause-analysis, by progressive disclosure."],
+    ["runtime","gateway","Call a tool","explain_change with the task's token."],
+    ["gateway","policy","Checks","Token, allow-list, delegation, arguments, role policy, budget."],
+    ["gateway","contrib","Run the tool","As the caller; output masked; decision audited."],
+    ["contrib","planner","Queries","Totals and splits through the query plane."],
+    ["runtime","orch","Delegate a drill-down","Child task with narrower rights."],
+    ["events","taskboard","Progress","The board and the L3 progress view update live."],
+    ["runtime","llmport","Finish","Final answer, or a partial one if a budget runs out."],
+  ]],
+  ["mcp","MCP tool call (planned)","An outside agent uses a harness tool.",[
+    ["mcpc","mcps","Call","Tool name, arguments and token."],
+    ["mcps","gateway","Gateway","No shortcut around it."],
+    ["gateway","tokens","Token","Known, unrevoked, unexpired."],
+    ["gateway","registry","Allow-list","Registered and in scope."],
+    ["gateway","policy","Policy","Deny by default."],
+    ["gateway","budgets","Budget","Units charged first."],
+    ["gateway","approvals","Approval","Side effects are held for a person."],
+    ["approvals","laya","Laya advises","Verdict attached for the approver."],
+    ["gateway","audit","Audit","Every decision recorded."],
+  ]],
+  ["sweep","Nightly insights sweep","Detect, re-validate, judge, deliver behind approval.",[
+    ["beat","jobs","Schedule","INSIGHTS_SCHEDULE_CRON."],
+    ["jobs","celery","Queue","The insights queue."],
+    ["celery","orch","Task","insights.sweep as a background task."],
+    ["orch","sweep","Sweep","Runs each stage and reports."],
+    ["sweep","rules","Rules","Business invariants."],
+    ["rules","planner","Queries","As the insights-sweep principal."],
+    ["rules","findings","Record","Upsert by fingerprint."],
+    ["sweep","anomaly","Anomalies","Robust z per segment."],
+    ["sweep","growth","Growth","Peers, baskets, cohorts, channels."],
+    ["sweep","evidence","Re-validate","Evidence re-run independently."],
+    ["sweep","laya","Verdicts","Approve, hold or reject per finding."],
+    ["delivery","findings","Digest","Top findings by rank."],
+    ["delivery","narrator","Narrate","Numbers checked."],
+    ["gateway","delivery","Send after approval","send_digest is held until approved."],
+    ["delivery","outbox","Deliver","Through the delivery adapter."],
+  ]],
+  ["forecast","Forecast run","Certified metrics to published forecasts (P8.1 built, rest planned).",[
+    ["orch","series","Run","Forecast handler on the forecast queue."],
+    ["series","semstore","Fit","Certified, additive for a hierarchy, members valid."],
+    ["series","planner","Read history","One query per level as forecast-runner."],
+    ["series","models","Model","Seasonal-naive, ETS, ARIMA, boosting."],
+    ["models","backtest","Backtest","Rolling-origin folds pick a model."],
+    ["backtest","reconcile","Reconcile","Children sum to parents."],
+    ["reconcile","publish","Gate","Beat seasonal-naive or publish the baseline, flagged."],
+    ["publish","fexplain","Explain","Intervals always mentioned."],
+    ["publish","featapi","Serve","Forecast explorer and chat block."],
+  ]],
+  ["ingest","Ingestion run","A source becomes a catalog, then a semantic layer and searchable cards.",[
+    ["featapi","srcreg","Register","Adapter and connection from settings."],
+    ["jobs","ingest","Run","On the ingest queue."],
+    ["ingest","ch","Introspect","Objects, columns, profiles, keys, query log."],
+    ["ingest","catalogstore","Store","Only changed objects (schema hash)."],
+    ["ingest","groups","Group and join","Rules and evidence."],
+    ["groups","enrich","Enrich","LLM only for leftovers, hash-gated."],
+    ["groups","scoring","Score","Confidence and impact; tiered."],
+    ["scoring","review","Review","Only what needs a person."],
+    ["semstore","catalogstore","Model","Entities and metrics validated against the catalog."],
+    ["semstore","cubegen","Generate","Cube model YAML."],
+    ["semstore","cards","Index","Cards and values to the vector store."],
+  ]],
+  ["certify","Certification","A Domain Head certifies a metric; everything downstream follows.",[
+    ["web","featapi","Certify","From the semantic editor."],
+    ["featapi","certify","Owner check","Only a Domain Head of the entity's domain."],
+    ["certify","semstore","Mark certified","Valid only while the definition holds."],
+    ["certify","audit","Audit","The definition vouched for."],
+    ["semstore","cubegen","Regenerate","meta.certified in Cube."],
+    ["semstore","semcache","Invalidate","New model version, new cache keys."],
+    ["series","semstore","Forecastable","The series builder now accepts it."],
+  ]],
+];
+
+const BYID = Object.fromEntries(N.map(n => [n[0], n]));
+const PHASES = [
+  ["P0","Foundations","make test under 2 minutes; API and web shell boot from .env alone.",[
+    ["P0.1","Monorepo scaffold, uv workspaces, Makefile, pre-commit","built"],["P0.2","Settings, .env files, parity test, hardcode checker","built"],["P0.3","Ports and shared models: QueryIR, Finding, Event, TaskEnvelope, Principal","built"],["P0.4","In-memory fakes and contract suites for every port","built"],["P0.5","LLM adapter: live, replay, fake; recorder; usage","built"],["P0.6","Tracing, usage and cost recorder, OTLP exporter","built"],["P0.7","FastAPI app factory, health and config, auth dependency","built"],["P0.8","Seed dataset and compose stack","built"],["P0.9","CI tiers, affected-module selection, budgets","built"],["P0.10","Web shell: runtime config, routes, feature flags, tokens","built"],["P0.11","In-house auth: users, roles, argon2, lockout, role mapping","built"],["P0.12","UI: login, refresh, route guards, users admin","built"]]],
+  ["P1","Knowledge ingestion","Seed ClickHouse registered, ingested and browsable; a rerun with no change makes zero LLM calls.",[
+    ["P1.1","Metadata store schema and migrations","built"],["P1.2","Source registry; register and test connection","built"],["P1.3","ClickHouse adapter","built"],["P1.4","Postgres adapter (R3)","deferred"],["P1.5","Schema-hash change detection, incremental runs","built"],["P1.6","Rules-based column grouping","built"],["P1.7","Relationship inference with evidence","built"],["P1.8","Batched, hash-gated LLM enrichment","built"],["P1.9","Celery workers and Beat schedule","built"],["P1.10","UI: Sources and Catalog","built"]]],
+  ["P2","Semantic layer, scoring, review","Review queue holds only uncertain or high-impact items; ~10 metrics certified; card recall; Cube spike passes.",[
+    ["P2.1","Confidence and impact scoring","built"],["P2.2","Tiering by env thresholds","built"],["P2.3","Review queue service","built"],["P2.4","Spot-check sampler and recalibration","built"],["P2.5","Semantic store","built"],["P2.6","Metric drafting from query logs","deferred"],["P2.7","Certification by the owning Domain Head","built"],["P2.8","Cards and Qdrant hybrid search","built"],["P2.9","Value index","built"],["P2.10","UI: Review queue","built"],["P2.11","UI: Semantic catalog editor","deferred"],["P2.12","Cube spike","built"],["P2.13","Cube model generator","built"]]],
+  ["P3","Query plane L0/L1 and memory","Golden set v1 runs; accuracy and tokens recorded against Architecture 1.",[
+    ["P3.1","QueryIR schema and validate_ir","built"],["P3.2","Router and input guard","built"],["P3.3","Hierarchical retrieval with token budgets","built"],["P3.4","IR generation with the skill","built"],["P3.5","Planner and Cube compiler","built"],["P3.6","SQL validator","built"],["P3.7","Executor, summariser, chart picker","built"],["P3.8","Composer and output guard","built"],["P3.9","Memory: events, working set, IR delta","built"],["P3.10","Semantic and result caches","built"],["P3.11","Streaming ask endpoint","built"],["P3.12","Golden set and eval runner","built"]]],
+  ["P4","Web app: chat","Browser journeys pass in replay: ask, stream, follow-up, show query, feedback.",[
+    ["P4.1","Chat page, streaming, stop and retry","built"],["P4.2","Answer-block registry: narrative, table, chart, query","built"],["P4.3","Sessions and follow-up chips","built"],["P4.4","Feedback","built"],["P4.5","Empty, loading, error, partial, abstain states","built"],["P4.6","Accessibility, responsive, locale formatting","built"],["P4.7","Browser smoke journeys","built"]]],
+  ["P5","Multi-engine","Contract suites green on all real engines; golden set section per engine.",[
+    ["P5.1","L2 lane: frontier SQL generation","planned"],["P5.2","Repair loop","planned"],["P5.3","Postgres through Cube with RLS","planned"],["P5.4","MongoDB adapter and pipeline compiler","planned"],["P5.5","Cassandra adapter and rerouting","planned"],["P5.6","Cross-engine planner: DuckDB and Trino","planned"],["P5.7","Engines in the integration stack","planned"],["P5.8","UI: engine badge, reroute note, per-dialect query panel","planned"]]],
+  ["P6","Governance, MCP, orchestration","The eight gateway scenarios pass.",[
+    ["P6.1","Capability registry","built"],["P6.2","Tool gateway","built"],["P6.3","Policy file and evaluator","built"],["P6.4","Token service and kill switch","built"],["P6.5","Approval service with Laya verdict","built"],["P6.6","MCP server","planned"],["P6.7","Orchestrator port, TaskEnvelope, governed wrapper","built"],["P6.8","Hermes adapter","planned"],["P6.9","Task board with live notifications","built"],["P6.10","UI: approvals, admin, audit, task monitor","built"]]],
+  ["P7","Insights, Laya, delivery","Detector backtests meet recall; Laya verdicts audited.",[
+    ["P7.1","Finding schema, store, ranking","built"],["P7.2","Invariant rules","built"],["P7.3","Anomaly detection","built"],["P7.4","Contribution analysis (explain_change)","built"],["P7.5","Growth detectors","built"],["P7.6","Evidence re-validation","built"],["P7.7","Laya v2","built"],["P7.8","Narration","built"],["P7.9","Digests and delivery behind approvals","built"],["P7.10","Celery Beat sweeps","built"],["P7.11","UI: Insights inbox and threshold editor","built"]]],
+  ["P8","Forecasting","Certified metrics publish with intervals and backtest error; baseline published when not beaten.",[
+    ["P8.1","Series builder over certified metrics and hierarchy","built"],["P8.2","ForecastModel port and model set","planned"],["P8.3","Backtests and model selection","planned"],["P8.4","Hierarchical reconciliation","planned"],["P8.5","Publish gate and intervals","planned"],["P8.6","Scenario runner","planned"],["P8.7","Forecast explainer skill","planned"],["P8.8","UI: Forecast explorer and chat block","planned"]]],
+  ["P9","Agents and skills registry","L3 golden set passes in replay within budgets; Growth Advisor always gives a test design.",[
+    ["P9.1","Skills registry","planned"],["P9.2","Skill loader with progressive disclosure","planned"],["P9.3","Agent runtime loop","planned"],["P9.4","Analyst agent; L3 lane","planned"],["P9.5","Growth Advisor","planned"],["P9.6","Delegation with narrowing rights","planned"],["P9.7","Metadata Steward (optional)","planned"],["P9.8","Agent evals","planned"],["P9.9","UI: L3 progress, trace viewer, skills admin","planned"]]],
+  ["P10","Scion and production hardening","Governance review signed off; Scion versus in-process decided.",[
+    ["P10.1","Scion spike","planned"],["P10.2","Scion adapter","planned"],["P10.3","Background suites on both runners","planned"],["P10.4","Production profiles and secrets","planned"],["P10.5","Load and cost tests, budget alerts","planned"],["P10.6","Security review","planned"],["P10.7","Release gates","planned"],["P10.8","UI: observability, cost and evals pages","planned"]]],
+];
+const PORTS = [
+  ["SourceAdapter","SOURCE__&lt;ID&gt;__ADAPTER","t2s.sources","memory, clickhouse","postgres, mongodb, cassandra","Ingestion, SQL validator (EXPLAIN)"],
+  ["StoreBundle (catalog, events, findings, audit, users)","META_DB_ADAPTER","t2s.stores","memory, postgres","","Everything that persists"],
+  ["QueryCompiler","SEMANTIC_ENGINE","t2s.compilers","cube, native fake","Postgres via Cube, MongoDB pipeline","Planner → executor"],
+  ["VectorStore","VECTOR_ADAPTER","t2s.vectors","memory, qdrant","","Cards and value index"],
+  ["CacheStore","MEMORY_CACHE_URL","t2s.caches","memory, redis","","Semantic and result caches, budgets"],
+  ["Orchestrator","ORCH_INTERACTIVE, ORCH_BACKGROUND","t2s.orchestrators","in_process","hermes, scion","Governed wrapper, sweeps, agents"],
+  ["LLM client","LLM_MODE","adapter_llm","live, replay, fake","","Every model call"],
+  ["DigestSender, TicketSink","DELIVERY_ADAPTER","app.delivery","outbox, memory","email, tracker","Approved delivery"],
+  ["Federation","FEDERATION_ROW_CAP, TRINO_*","fed_trino","","duckdb, trino","Cross-engine planner"],
+  ["ForecastModel","(P8.2)","harness.forecast","","seasonal-naive, ETS, ARIMA, boosting","Backtests, publish gate"],
+];
+
+// ---------- layout
+const X0 = 40, PITCH = 176, W = 160, H = 46, ROWH = 76, LANEGAP = 30, TOP = 34;
+const rowY = {};
+let y = TOP;
+LANES.forEach(l => { y += LANEGAP; l.rows.forEach(r => { rowY[r] = y; y += ROWH; }); l.y0 = rowY[l.rows[0]] - LANEGAP + 6; l.y1 = y - 16; });
+const SVGW = X0 + 9 * PITCH, SVGH = y + 10;
+const pos = {};
+N.forEach(n => { pos[n[0]] = { x: X0 + n[3] * PITCH, y: rowY[n[2]], row: n[2] }; });
+const laneOf = id => LANES.find(l => l.id === BYID[id][1]);
+
+const svgNS = "http://www.w3.org/2000/svg";
+const map = document.getElementById("map");
+map.setAttribute("viewBox", `0 0 ${SVGW} ${SVGH}`);
+map.setAttribute("width", SVGW);
+const el = (tag, attrs, parent) => { const e = document.createElementNS(svgNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const defs = el("defs", {}, map);
+[["arr","var(--edge)"],["arr-on","var(--accent)"],["arr-in","var(--l-orch)"]].forEach(([id, c]) => {
+  const m = el("marker", { id, viewBox: "0 0 10 10", refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: "auto-start-reverse" }, defs);
+  el("path", { d: "M0,0 L10,5 L0,10 z", style: `fill:${c}` }, m);
+});
+const gLanes = el("g", {}, map), gEdges = el("g", {}, map), gNodes = el("g", {}, map), gLabels = el("g", { class: "labels" }, map);
+LANES.forEach(l => {
+  el("rect", { x: 10, y: l.y0, width: SVGW - 20, height: l.y1 - l.y0, rx: 12, class: "lane-band", style: `fill:var(${l.c})` }, gLanes);
+  const t = el("text", { x: 24, y: l.y0 + 18, class: "lane-label", style: `fill:var(${l.c})` }, gLanes); t.textContent = l.name;
+});
+function geom(a, b) {
+  const A = pos[a], B = pos[b];
+  let sx, sy, tx, ty, d;
+  if (A.row === B.row) {
+    sx = A.x + W / 2; sy = A.y; tx = B.x + W / 2; ty = B.y;
+    const lift = Math.min(96, 22 + Math.abs(tx - sx) * 0.16);
+    d = `M${sx},${sy} C${sx},${sy - lift} ${tx},${ty - lift} ${tx},${ty}`;
+    return { d, mx: (sx + tx) / 2, my: sy - lift * 0.75 };
+  }
+  const down = B.row > A.row;
+  sx = A.x + W / 2; sy = down ? A.y + H : A.y; tx = B.x + W / 2; ty = down ? B.y : B.y + H;
+  const k = Math.max(24, Math.abs(ty - sy) * 0.45) * (down ? 1 : -1);
+  d = `M${sx},${sy} C${sx},${sy + k} ${tx},${ty - k} ${tx},${ty}`;
+  return { d, mx: (sx + tx) / 2, my: (sy + ty) / 2 };
+}
+const edgeEls = E.map((e, i) => {
+  const g = geom(e[0], e[1]);
+  const p = el("path", { d: g.d, class: "edge", "marker-end": "url(#arr)" }, gEdges);
+  return { e, p, g, i };
+});
+const nodeEls = {};
+N.forEach(n => {
+  const [id, , , , label, sub, status] = n; const P = pos[id]; const lane = laneOf(id);
+  const g = el("g", { class: "node", tabindex: 0, role: "button", "aria-label": `${label}, ${status}` }, gNodes);
+  const planned = status !== "built";
+  el("rect", { x: P.x, y: P.y, width: W, height: H, rx: 9, style: `fill:${planned ? "var(--surface)" : `color-mix(in srgb, var(${lane.c}) 13%, var(--surface))`};stroke:var(${lane.c})`, "stroke-dasharray": planned ? "5 4" : "none", opacity: status === "deferred" ? 0.75 : 1 }, g);
+  const t1 = el("text", { x: P.x + 10, y: P.y + 19, "font-weight": 600 }, g); t1.textContent = label;
+  const t2 = el("text", { x: P.x + 10, y: P.y + 36, class: "sub" }, g); t2.textContent = sub;
+  g.addEventListener("click", () => selectNode(id));
+  g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); selectNode(id); } });
+  nodeEls[id] = g;
+});
+
+// ---------- stats
+const built = N.filter(n => n[6] === "built").length;
+const tasks = PHASES.flatMap(p => p[3]); const tBuilt = tasks.filter(t => t[2] === "built").length;
+document.getElementById("stats").innerHTML = `<span><b>${N.length}</b> components</span><span><b>${E.length}</b> connections</span><span><b>${built}</b> built · <b>${N.length - built}</b> planned or deferred</span><span><b>${tBuilt}</b> of <b>${tasks.length}</b> tasks built</span><span><b>${FLOWS.length}</b> traceable flows</span>`;
+
+// ---------- state
+const panel = document.getElementById("panel");
+let mode = "explore", selected = null, phase = null, query = "", flow = null, stepIdx = -1, timer = null;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pill = s => `<span class="pill ${s}">${s === "built" ? "● built" : "◌ " + s}</span>`;
+function clearLabels() { gLabels.replaceChildren(); placed.length = 0; }
+const placed = [];
+function label(x, yy, text) {
+  const g = el("g", {}, gLabels);
+  const r = el("rect", { rx: 4, style: "fill:var(--surface);stroke:var(--line)" }, g);
+  const t = el("text", { x, y: yy, class: "elabel", "text-anchor": "middle" }, g); t.textContent = text;
+  let b = t.getBBox();
+  for (let k = 0; k < 8 && placed.some(p => b.x < p.x + p.width + 4 && p.x < b.x + b.width + 4 && b.y < p.y + p.height + 2 && p.y < b.y + b.height + 2); k++) {
+    t.setAttribute("y", +t.getAttribute("y") + 15); b = t.getBBox();
+  }
+  placed.push(b);
+  r.setAttribute("x", b.x - 4); r.setAttribute("y", b.y - 1); r.setAttribute("width", b.width + 8); r.setAttribute("height", b.height + 2);
+}
+function resetEdges() { edgeEls.forEach(o => { o.p.setAttribute("class", "edge"); o.p.setAttribute("marker-end", "url(#arr)"); }); gEdges.querySelectorAll(".tmp").forEach(p => p.remove()); }
+function matches(id) {
+  const n = BYID[id];
+  if (phase && !n[7].split(" ").some(t => t.split(".")[0] === phase)) return false;
+  if (query && !(n[4] + " " + n[5] + " " + n[8]).toLowerCase().includes(query)) return false;
+  return true;
+}
+function paintNodes(active) {
+  N.forEach(n => {
+    const id = n[0], g = nodeEls[id];
+    const on = active ? active.has(id) : matches(id);
+    g.classList.toggle("dim", !on);
+    g.classList.toggle("sel", id === selected);
+  });
+}
+function selectNode(id) {
+  if (mode !== "explore") setMode("explore");
+  selected = id; renderExplore();
+}
+function renderExplore() {
+  resetEdges(); clearLabels();
+  if (!selected) {
+    paintNodes(null);
+    panel.innerHTML = `<div class="eyebrow">Explore</div><h3>Pick a component</h3><p class="small">Click or tab to any box on the map. You'll see what it does, which phase delivers it, and every connection in and out with what travels over it.</p><p class="small">Or switch to <b>Trace a flow</b> to follow one request end to end.</p><div class="btnrow"><button class="btn" data-pick="askapi">Start at the Ask stream</button><button class="btn" data-pick="gateway">Start at the gateway</button><button class="btn" data-pick="orch">Start at the orchestrator</button></div>`;
+    panel.querySelectorAll("[data-pick]").forEach(b => b.addEventListener("click", () => selectNode(b.dataset.pick)));
+    return;
+  }
+  const n = BYID[selected]; const active = new Set([selected]);
+  const outs = [], ins = [];
+  edgeEls.forEach(o => {
+    if (o.e[0] === selected) { o.p.setAttribute("class", "edge on"); o.p.setAttribute("marker-end", "url(#arr-on)"); active.add(o.e[1]); outs.push(o); label(o.g.mx, o.g.my, o.e[2]); }
+    else if (o.e[1] === selected) { o.p.setAttribute("class", "edge in"); o.p.setAttribute("marker-end", "url(#arr-in)"); active.add(o.e[0]); ins.push(o); label(o.g.mx, o.g.my, o.e[2]); }
+  });
+  paintNodes(active);
+  const lane = laneOf(selected);
+  const li = (o, other) => { const m = BYID[other]; return `<li><button class="link" data-go="${other}"><span class="t">${esc(m[4])}</span><span class="l">${esc(o.e[2])}</span><span class="d">${esc(o.e[3])}</span></button></li>`; };
+  const flowsWith = FLOWS.filter(f => f[3].some(s => s[0] === selected || s[1] === selected));
+  panel.innerHTML = `<div class="meta">${pill(n[6])}<span class="lane-tag" style="color:var(${lane.c})">${esc(lane.name)}</span></div>
+    <h3>${esc(n[4])}</h3><p class="mono small">${esc(n[7])}</p><p>${esc(n[8])}</p>
+    <div><div class="eyebrow">Talks to (${outs.length})</div><ul>${outs.map(o => li(o, o.e[1])).join("") || '<li class="small">Nothing outgoing on the map.</li>'}</ul></div>
+    <div><div class="eyebrow">Called by (${ins.length})</div><ul>${ins.map(o => li(o, o.e[0])).join("") || '<li class="small">Nothing incoming on the map.</li>'}</ul></div>
+    ${flowsWith.length ? `<div><div class="eyebrow">Part of these flows</div><div class="btnrow">${flowsWith.map(f => `<button class="btn" data-flow="${f[0]}">${esc(f[1])}</button>`).join("")}</div></div>` : ""}
+    <div class="btnrow"><button class="btn" id="clear-sel">Clear selection</button></div>`;
+  panel.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => selectNode(b.dataset.go)));
+  panel.querySelectorAll("[data-flow]").forEach(b => b.addEventListener("click", () => { setMode("flow"); pickFlow(b.dataset.flow); }));
+  document.getElementById("clear-sel").addEventListener("click", () => { selected = null; renderExplore(); });
+  scrollIntoMap(selected);
+}
+function scrollIntoMap(id) {
+  const box = document.getElementById("mapbox"); const P = pos[id];
+  const scale = map.getBoundingClientRect().width / SVGW;
+  const x = P.x * scale, yy = P.y * scale;
+  if (x < box.scrollLeft || x + W * scale > box.scrollLeft + box.clientWidth) box.scrollTo({ left: Math.max(0, x - box.clientWidth / 2), behavior: "smooth" });
+  if (yy < box.scrollTop || yy + H * scale > box.scrollTop + box.clientHeight) box.scrollTo({ top: Math.max(0, yy - box.clientHeight / 2), behavior: "smooth" });
+}
+function edgeFor(a, b) {
+  const found = edgeEls.find(o => o.e[0] === a && o.e[1] === b);
+  if (found) return found;
+  const g = geom(a, b); const p = el("path", { d: g.d, class: "edge tmp", "marker-end": "url(#arr)" }, gEdges);
+  return { e: [a, b, "", ""], p, g };
+}
+function renderFlow() {
+  resetEdges(); clearLabels();
+  const f = FLOWS.find(x => x[0] === flow);
+  const active = new Set(); f[3].forEach(s => { active.add(s[0]); active.add(s[1]); });
+  selected = null; paintNodes(active);
+  f[3].forEach((s, i) => {
+    const o = edgeFor(s[0], s[1]);
+    if (stepIdx < 0 || i < stepIdx) { o.p.setAttribute("class", "edge done " + (o.p.classList.contains("tmp") ? "tmp" : "")); o.p.setAttribute("marker-end", "url(#arr-on)"); }
+    if (i === stepIdx) { o.p.setAttribute("class", "edge step " + (o.p.classList.contains("tmp") ? "tmp" : "")); o.p.setAttribute("marker-end", "url(#arr-on)"); label(o.g.mx, o.g.my, `${i + 1}. ${s[2]}`); scrollIntoMap(s[1]); }
+  });
+  panel.innerHTML = `<div class="eyebrow">Trace a flow</div><h3>${esc(f[1])}</h3><p class="small">${esc(f[2])}</p>
+    <div class="btnrow"><button class="btn primary" id="play">${timer ? "Pause" : "Play"}</button><button class="btn" id="prev">Back</button><button class="btn" id="next">Next</button><button class="btn" id="all">Show all</button></div>
+    <ol class="steps" style="list-style:none;margin:0;padding:0;display:grid;gap:2px">${f[3].map((s, i) => `<li data-i="${i}" class="${i === stepIdx ? "cur" : ""}"><span class="n">${i + 1}</span><span><span class="h">${esc(s[2])}</span> <span class="small">· ${esc(BYID[s[0]][4])} → ${esc(BYID[s[1]][4])}</span><br><span class="x">${esc(s[3])}</span></span></li>`).join("")}</ol>`;
+  panel.querySelectorAll(".steps li").forEach(li => li.addEventListener("click", () => { stop(); stepIdx = +li.dataset.i; renderFlow(); }));
+  document.getElementById("play").addEventListener("click", () => { if (timer) { stop(); renderFlow(); } else play(); });
+  document.getElementById("prev").addEventListener("click", () => { stop(); stepIdx = Math.max(0, stepIdx - 1); renderFlow(); });
+  document.getElementById("next").addEventListener("click", () => { stop(); stepIdx = Math.min(f[3].length - 1, stepIdx + 1); renderFlow(); });
+  document.getElementById("all").addEventListener("click", () => { stop(); stepIdx = -1; renderFlow(); });
+  const cur = panel.querySelector(".steps li.cur"); if (cur && panel.scrollHeight > panel.clientHeight) cur.scrollIntoView({ block: "nearest" });
+}
+function play() {
+  const f = FLOWS.find(x => x[0] === flow);
+  if (stepIdx >= f[3].length - 1 || stepIdx < 0) stepIdx = 0;
+  timer = setInterval(() => { stepIdx++; if (stepIdx >= f[3].length) { stepIdx = f[3].length - 1; stop(); } renderFlow(); }, 1700);
+  renderFlow();
+}
+function stop() { if (timer) { clearInterval(timer); timer = null; } }
+function pickFlow(id) { stop(); flow = id; stepIdx = 0; document.getElementById("flow-pick").value = id; renderFlow(); }
+function setMode(m) {
+  stop(); mode = m;
+  document.getElementById("mode-explore").setAttribute("aria-pressed", m === "explore");
+  document.getElementById("mode-flow").setAttribute("aria-pressed", m === "flow");
+  document.getElementById("flow-pick").hidden = m !== "flow";
+  document.getElementById("flow-pick-label").hidden = m !== "flow";
+  if (m === "flow") { if (!flow) { flow = FLOWS[0][0]; stepIdx = 0; } renderFlow(); } else renderExplore();
+}
+const fp = document.getElementById("flow-pick");
+fp.innerHTML = FLOWS.map(f => `<option value="${f[0]}">${esc(f[1])}</option>`).join("");
+fp.addEventListener("change", () => pickFlow(fp.value));
+document.getElementById("mode-explore").addEventListener("click", () => setMode("explore"));
+document.getElementById("mode-flow").addEventListener("click", () => setMode("flow"));
+document.getElementById("search").addEventListener("input", ev => { query = ev.target.value.trim().toLowerCase(); if (mode === "explore") { const keep = selected; selected = null; renderExplore(); if (keep && !query) { selected = keep; renderExplore(); } } });
+const chips = document.getElementById("phase-chips");
+["All", ...PHASES.map(p => p[0])].forEach(p => {
+  const b = document.createElement("button"); b.className = "chip"; b.textContent = p; b.setAttribute("aria-pressed", p === "All");
+  b.addEventListener("click", () => { phase = p === "All" ? null : p; chips.querySelectorAll(".chip").forEach(c => c.setAttribute("aria-pressed", c === b)); if (mode !== "explore") setMode("explore"); else { selected = null; renderExplore(); } });
+  chips.appendChild(b);
+});
+
+// ---------- tables
+document.getElementById("ports-body").innerHTML = PORTS.map(p => `<tr><td><b>${p[0]}</b></td><td><code>${p[1]}</code></td><td><code>${p[2]}</code></td><td>${p[3] ? p[3].split(", ").map(x => `<span class="pill built">${x}</span>`).join(" ") : "—"}</td><td>${p[4] ? p[4].split(", ").map(x => `<span class="pill planned">${x}</span>`).join(" ") : "—"}</td><td>${p[5]}</td></tr>`).join("");
+document.getElementById("phase-list").innerHTML = PHASES.map((p, i) => {
+  const b = p[3].filter(t => t[2] === "built").length, pct = Math.round(100 * b / p[3].length);
+  return `<details class="phase"${i === 8 ? " open" : ""}><summary><span class="pid">${p[0]}</span><span class="pt">${esc(p[1])}</span><span class="pc"><span class="bar" aria-hidden="true"><i style="width:${pct}%"></i></span> ${b} of ${p[3].length} built</span></summary>
+  <div class="inner"><p class="gate"><b>Exit gate:</b> ${esc(p[2])}</p><div class="tablebox"><table><thead><tr><th>Task</th><th>What</th><th>Status</th><th>On the map</th></tr></thead><tbody>${p[3].map(t => { const on = N.filter(n => n[7].split(" ").includes(t[0])); return `<tr><td><code>${t[0]}</code></td><td>${esc(t[1])}</td><td>${pill(t[2])}</td><td>${on.map(n => `<button class="chip" data-show="${n[0]}">${esc(n[4])}</button>`).join(" ") || "—"}</td></tr>`; }).join("")}</tbody></table></div></div></details>`;
+}).join("");
+document.querySelectorAll("[data-show]").forEach(b => b.addEventListener("click", () => { document.getElementById("map-section").scrollIntoView({ behavior: "smooth" }); selectNode(b.dataset.show); }));
+
+renderExplore();
+})();
+</script>

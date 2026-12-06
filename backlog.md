@@ -1,6 +1,6 @@
 # Backlog
 
-Open items as of 2026-12-04 (built through P7.2). Each has a short fix. Priority: **P1** do
+Open items as of 2026-12-06 (built through P8.1). Each has a short fix. Priority: **P1** do
 next, **P2** before the next release gate, **P3** when convenient.
 
 ## Owner actions (only you can do these)
@@ -8,10 +8,12 @@ next, **P2** before the next release gate, **P3** when convenient.
 | # | Item | Priority | Fix |
 |---|---|---|---|
 | O1 | Unpushed commits | P1 | `git push` — everything since the last push is only on this machine. |
-| O2 | No metric is certified (0 of 18); every answer says "not certified yet" | P1 | A Domain Head certifies the first ~10 (proposed list in `spikes/cube/REPORT.md`) through the semantic API's certification endpoint. Answers drop the caveat; eval reports start counting certified coverage. |
+| O2 | No metric is certified (0 of 18); every answer says "not certified yet" | P1 | A Domain Head certifies the first ~10 (proposed list in `spikes/cube/REPORT.md`) through the semantic API's certification endpoint. Answers drop the caveat; eval reports start counting certified coverage. Forecasts need it too: every series in `forecast/series.yaml` is skipped until `orders.revenue` and `orders.order_count` are certified. |
 | O3 | Architecture 1 baseline is empty | P1 | Run the 110 golden questions through Architecture 1 and fill `evals/baselines/architecture1.yaml` (accuracy, tokens, cost per answer, cases, date). Eval reports then compare against it — this closes the Phase 3 exit gate. |
 | O4 | 12 glossary meanings unconfirmed | P2 | Review `semantic/column_glossary.yaml`, correct the meanings, re-run ingestion enrichment for the affected columns. |
 | O5 | Warehouse schema in a personal repo | P2 | Confirm with your company that `testkit/seed/bronze_silver_schema.sql` (real DDL, generated data) may live in `Rahul-Varma-09/text-to-sql-harness` (private); if not, move it to a company repo or replace it with a sanitised schema. |
+| O8 | Delivery has only the outbox and memory adapters | P2 | Pick the team's email (SMTP or a provider) and tracker (Jira, Linear...) and add `DigestSender` / `TicketSink` adapters behind `DELIVERY_ADAPTER`; set `DELIVERY_RECIPIENT_DOMAINS` to the company's domains. |
+| O7 | Growth detector thresholds are placeholders | P2 | A Domain Head confirms `insights/growth.yaml` (peer min volume 5 flags Hyderabad on 6 orders in the seed; benchmark quantile, z thresholds, basket support, cohort sizes, channel min shift). |
 | O6 | Starter invariant rules use placeholder thresholds | P2 | Review `insights/rules/starter.yaml` (discounts ≤ 20% of gross, cancellations ≤ 10%, billed ≥ 95% of booked, average order value ≥ 100, `min_sample` 5); set the real policy numbers, bump `version`, add your own rules. Findings record the rule version that found them. |
 
 ## Environment and operations
@@ -22,7 +24,7 @@ next, **P2** before the next release gate, **P3** when convenient.
 | E2 | Dev and test share the `t2s_meta` Postgres catalog, so dev ingestion can invalidate golden-set replay recordings (prompts include catalog table cards) | P2 | Give the test stack its own metadata database (or seed eval runs from `seed_catalog` in memory, as the P4.7 journeys already do), so recordings depend only on the seed. |
 | E3 | Test ClickHouse creeps to its 3.44 GiB memory limit after many runs ("memory limit exceeded", flaky execute failures) | P2 | Short term: `docker restart t2s-int-clickhouse-1`. Fix: raise the container's memory limit or set `max_server_memory_usage_to_ram_ratio` / per-query `max_memory_usage` in the test compose config. |
 | E4 | Running API doesn't pick up backend changes | P3 | Restart it after pulls or backend edits (`make dev-api`); the web dev server hot-reloads on its own. Optional: run uvicorn with `--reload` in dev. |
-| E5 | Recordings go stale when prompts, skills or the semantic model change | P3 | `make record` (test recordings) and `make eval-record` (golden set), a few cents each; then commit the new cassettes and recorded marker. |
+| E5 | Recordings go stale when prompts, skills or the semantic model change | P3 | `make record` (test recordings) and `make eval-record` (golden set), a few cents each; then commit the new cassettes and recorded marker. Due now: P7.5 added the `items` entity, so every IR prompt changed and the golden-set replay (`make test-phases`, P3) misses; the P4.7 journeys were re-keyed by hand and pass. |
 | E6 | Background jobs run inside the request without a broker | P3 | Set `CELERY_BROKER_URL` (Redis) and start `make worker` for ingestion and, later, insight sweeps. |
 
 ## Product gaps

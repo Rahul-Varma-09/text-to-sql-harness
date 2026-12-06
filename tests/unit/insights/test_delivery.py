@@ -31,6 +31,7 @@ from harness.governance import ApprovalStatus, Decision, Reason
 from harness.insights import DigestError
 from harness.insights.narration import PURPOSE
 from harness.observability import Telemetry
+from harness.query import format_date
 from testkit.narration import BILLING, NOW, PEER
 
 PLAIN = json.dumps(
@@ -224,7 +225,8 @@ async def test_the_digest_reads_well(rig: Rig) -> None:
     peer, billing = await rig.record(PEER, BILLING)
     digest = await rig.container.digests.build([peer.id, billing.id], domain="sales")
     lines = digest.markdown.splitlines()
-    assert lines[0] == "# Insights digest: sales findings for 5 Dec 2026"
+    today = format_date(rig.container.clock.now().date())
+    assert lines[0] == f"# Insights digest: sales findings for {today}"
     assert lines[2] == "2 findings, with an estimated ₹114,440.56 at stake."
     assert "## 1. Worth a look this week." in lines
     assert "**Next step:** Check it with the owning team." in lines

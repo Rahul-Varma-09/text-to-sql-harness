@@ -1,0 +1,211 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2680" height="1490" viewBox="0 0 2680 1490" font-family="-apple-system, Helvetica Neue, Helvetica, Arial, sans-serif">
+<rect width="100%" height="100%" fill="#ffffff"/>
+<defs><filter id="sh" x="-5%" y="-5%" width="110%" height="120%"><feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#0f172a" flood-opacity="0.08"/></filter></defs>
+<text x="1340.0" y="70" text-anchor="middle" font-size="44" font-weight="700" fill="#0f172a">Agentic architecture — Text-to-SQL Harness</text>
+<text x="1340.0" y="112" text-anchor="middle" font-size="24" fill="#64748b">Modules talk through ports · nothing hardcoded · agents run only on the governed path</text>
+<path d="M1110.0,595.0 C1110.0,514.5 350.0,514.5 350.0,434" fill="none" stroke="#2563eb" stroke-width="5" stroke-linecap="round" opacity="0.55"/>
+<circle cx="350.0" cy="434" r="9" fill="#2563eb"/>
+<path d="M1158.5,595.0 C1158.5,532.5 1010.0,532.5 1010.0,470" fill="none" stroke="#7c3aed" stroke-width="5" stroke-linecap="round" opacity="0.55"/>
+<circle cx="1010.0" cy="470" r="9" fill="#7c3aed"/>
+<path d="M1521.5,595.0 C1521.5,532.5 1670.0,532.5 1670.0,470" fill="none" stroke="#db2777" stroke-width="7" stroke-linecap="round" opacity="0.55"/>
+<circle cx="1670.0" cy="470" r="9" fill="#db2777"/>
+<path d="M1570.0,595.0 C1570.0,532.5 2330.0,532.5 2330.0,470" fill="none" stroke="#dc2626" stroke-width="7" stroke-linecap="round" opacity="0.55"/>
+<circle cx="2330.0" cy="470" r="9" fill="#dc2626"/>
+<path d="M960.0,720.0 C810.0,720.0 810.0,720.0 660,720.0" fill="none" stroke="#0891b2" stroke-width="5" stroke-linecap="round" opacity="0.55"/>
+<circle cx="660" cy="720.0" r="9" fill="#0891b2"/>
+<path d="M1720.0,720.0 C1870.0,720.0 1870.0,702.0 2020,702.0" fill="none" stroke="#ea580c" stroke-width="5" stroke-linecap="round" opacity="0.55"/>
+<circle cx="2020" cy="702.0" r="9" fill="#ea580c"/>
+<path d="M1110.0,845.0 C1110.0,907.5 350.0,907.5 350.0,970" fill="none" stroke="#059669" stroke-width="5" stroke-linecap="round" opacity="0.55"/>
+<circle cx="350.0" cy="970" r="9" fill="#059669"/>
+<path d="M1158.5,845.0 C1158.5,907.5 1010.0,907.5 1010.0,970" fill="none" stroke="#4f46e5" stroke-width="5" stroke-linecap="round" opacity="0.55"/>
+<circle cx="1010.0" cy="970" r="9" fill="#4f46e5"/>
+<path d="M1521.5,845.0 C1521.5,907.5 1670.0,907.5 1670.0,970" fill="none" stroke="#ca8a04" stroke-width="5" stroke-linecap="round" opacity="0.55"/>
+<circle cx="1670.0" cy="970" r="9" fill="#ca8a04"/>
+<path d="M1570.0,845.0 C1570.0,907.5 2330.0,907.5 2330.0,970" fill="none" stroke="#475569" stroke-width="5" stroke-linecap="round" opacity="0.55"/>
+<circle cx="2330.0" cy="970" r="9" fill="#475569"/>
+<g filter="url(#sh)"><rect x="40" y="150" width="620" height="284" rx="22" fill="#eff6ff" stroke="#2563eb" stroke-width="2.5"/></g>
+<rect x="40" y="150" width="620" height="70" rx="22" fill="#2563eb"/>
+<rect x="40" y="198" width="620" height="22" fill="#2563eb"/>
+<text x="66" y="194" font-size="30" font-weight="700" fill="#ffffff">Entry points</text>
+<text x="636" y="193" text-anchor="end" font-size="19" fill="#ffffff" opacity="0.9">how work arrives</text>
+<circle cx="72" cy="249" r="5" fill="#2563eb"/>
+<text x="90" y="256" font-size="22" fill="#1e293b">Web app: chat, insights, forecasts, approvals</text>
+<circle cx="72" cy="285" r="5" fill="#2563eb"/>
+<text x="90" y="292" font-size="22" fill="#1e293b">Streaming ask API (lane + status events)</text>
+<circle cx="72" cy="321" r="5" fill="#2563eb"/>
+<text x="90" y="328" font-size="22" fill="#1e293b">MCP server: tools exposed through the gateway</text>
+<circle cx="72" cy="357" r="5" fill="#2563eb"/>
+<text x="90" y="364" font-size="22" fill="#1e293b">Celery Beat: nightly insight and forecast sweeps</text>
+<circle cx="72" cy="393" r="5" fill="#2563eb"/>
+<text x="90" y="400" font-size="22" fill="#1e293b">Ingestion jobs per registered source</text>
+<g filter="url(#sh)"><rect x="700" y="150" width="620" height="320" rx="22" fill="#f5f3ff" stroke="#7c3aed" stroke-width="2.5"/></g>
+<rect x="700" y="150" width="620" height="70" rx="22" fill="#7c3aed"/>
+<rect x="700" y="198" width="620" height="22" fill="#7c3aed"/>
+<text x="726" y="194" font-size="30" font-weight="700" fill="#ffffff">Router and lanes</text>
+<text x="1296" y="193" text-anchor="end" font-size="19" fill="#ffffff" opacity="0.9">cheapest lane that can answer</text>
+<circle cx="732" cy="249" r="5" fill="#7c3aed"/>
+<text x="750" y="256" font-size="22" fill="#1e293b">Input guard + router (small model)</text>
+<circle cx="732" cy="285" r="5" fill="#7c3aed"/>
+<text x="750" y="292" font-size="22" fill="#1e293b">L0 follow-up: IR delta from session memory</text>
+<circle cx="732" cy="321" r="5" fill="#7c3aed"/>
+<text x="750" y="328" font-size="22" fill="#1e293b">L1 metrics: QueryIR on the Cube semantic layer</text>
+<circle cx="732" cy="357" r="5" fill="#7c3aed"/>
+<text x="750" y="364" font-size="22" fill="#1e293b">L2 fallback: frontier raw SQL + repair loop</text>
+<circle cx="732" cy="393" r="5" fill="#7c3aed"/>
+<text x="750" y="400" font-size="22" fill="#1e293b">L3 investigation: hands off to the Analyst</text>
+<circle cx="732" cy="429" r="5" fill="#7c3aed"/>
+<text x="750" y="436" font-size="22" fill="#1e293b">Or: clarify, out of scope, refused</text>
+<g filter="url(#sh)"><rect x="1360" y="150" width="620" height="320" rx="22" fill="#fdf2f8" stroke="#db2777" stroke-width="2.5"/></g>
+<rect x="1360" y="150" width="620" height="70" rx="22" fill="#db2777"/>
+<rect x="1360" y="198" width="620" height="22" fill="#db2777"/>
+<text x="1386" y="194" font-size="30" font-weight="700" fill="#ffffff">Agents</text>
+<text x="1956" y="193" text-anchor="end" font-size="19" fill="#ffffff" opacity="0.9">the only LLM loops in the system</text>
+<circle cx="1392" cy="249" r="5" fill="#db2777"/>
+<text x="1410" y="256" font-size="22" fill="#1e293b">Analyst: root-cause-analysis skill, L3 lane</text>
+<circle cx="1392" cy="285" r="5" fill="#db2777"/>
+<text x="1410" y="292" font-size="22" fill="#1e293b">Growth Advisor: growth-playbooks, test design</text>
+<circle cx="1392" cy="321" r="5" fill="#db2777"/>
+<text x="1410" y="328" font-size="22" fill="#1e293b">Laya: rule-based verdicts on findings, approvals</text>
+<circle cx="1392" cy="357" r="5" fill="#db2777"/>
+<text x="1410" y="364" font-size="22" fill="#1e293b">Metadata Steward (optional): proposals only</text>
+<circle cx="1392" cy="393" r="5" fill="#db2777"/>
+<text x="1410" y="400" font-size="22" fill="#1e293b">Runtime: step + token budgets, circuit breaker</text>
+<circle cx="1392" cy="429" r="5" fill="#db2777"/>
+<text x="1410" y="436" font-size="22" fill="#1e293b">Delegation only narrows rights; depth capped</text>
+<g filter="url(#sh)"><rect x="2020" y="150" width="620" height="320" rx="22" fill="#fef2f2" stroke="#dc2626" stroke-width="2.5"/></g>
+<rect x="2020" y="150" width="620" height="70" rx="22" fill="#dc2626"/>
+<rect x="2020" y="198" width="620" height="22" fill="#dc2626"/>
+<text x="2046" y="194" font-size="30" font-weight="700" fill="#ffffff">Governance gateway</text>
+<text x="2616" y="193" text-anchor="end" font-size="19" fill="#ffffff" opacity="0.9">every tool call passes here</text>
+<circle cx="2052" cy="249" r="5" fill="#dc2626"/>
+<text x="2070" y="256" font-size="22" fill="#1e293b">Capability registry: typed tool contracts</text>
+<circle cx="2052" cy="285" r="5" fill="#dc2626"/>
+<text x="2070" y="292" font-size="22" fill="#1e293b">Token, allow-list, role policy, arg checks</text>
+<circle cx="2052" cy="321" r="5" fill="#dc2626"/>
+<text x="2070" y="328" font-size="22" fill="#1e293b">Policy file, deny by default</text>
+<circle cx="2052" cy="357" r="5" fill="#dc2626"/>
+<text x="2070" y="364" font-size="22" fill="#1e293b">Scoped tokens: TTL, revoke, kill switch</text>
+<circle cx="2052" cy="393" r="5" fill="#dc2626"/>
+<text x="2070" y="400" font-size="22" fill="#1e293b">Side effects held for approval (Laya advises)</text>
+<circle cx="2052" cy="429" r="5" fill="#dc2626"/>
+<text x="2070" y="436" font-size="22" fill="#1e293b">Budgets, result masking, append-only audit</text>
+<g filter="url(#sh)"><rect x="40" y="560" width="620" height="320" rx="22" fill="#ecfeff" stroke="#0891b2" stroke-width="2.5"/></g>
+<rect x="40" y="560" width="620" height="70" rx="22" fill="#0891b2"/>
+<rect x="40" y="608" width="620" height="22" fill="#0891b2"/>
+<text x="66" y="604" font-size="30" font-weight="700" fill="#ffffff">Validated execution</text>
+<text x="636" y="603" text-anchor="end" font-size="19" fill="#ffffff" opacity="0.9">the deterministic query plane</text>
+<circle cx="72" cy="659" r="5" fill="#0891b2"/>
+<text x="90" y="666" font-size="22" fill="#1e293b">Hierarchical retrieval within token budgets</text>
+<circle cx="72" cy="695" r="5" fill="#0891b2"/>
+<text x="90" y="702" font-size="22" fill="#1e293b">IR generation (query-ir-generation skill)</text>
+<circle cx="72" cy="731" r="5" fill="#0891b2"/>
+<text x="90" y="738" font-size="22" fill="#1e293b">Planner + Cube compiler, user&#x27;s DB role</text>
+<circle cx="72" cy="767" r="5" fill="#0891b2"/>
+<text x="90" y="774" font-size="22" fill="#1e293b">SQL validator: AST, allow-list, EXPLAIN cost</text>
+<circle cx="72" cy="803" r="5" fill="#0891b2"/>
+<text x="90" y="810" font-size="22" fill="#1e293b">Executor, summariser, chart picker</text>
+<circle cx="72" cy="839" r="5" fill="#0891b2"/>
+<text x="90" y="846" font-size="22" fill="#1e293b">Composer + output guard: every number checked</text>
+<g filter="url(#sh)"><rect x="2020" y="560" width="620" height="284" rx="22" fill="#fff7ed" stroke="#ea580c" stroke-width="2.5"/></g>
+<rect x="2020" y="560" width="620" height="70" rx="22" fill="#ea580c"/>
+<rect x="2020" y="608" width="620" height="22" fill="#ea580c"/>
+<text x="2046" y="604" font-size="30" font-weight="700" fill="#ffffff">Orchestration</text>
+<text x="2616" y="603" text-anchor="end" font-size="19" fill="#ffffff" opacity="0.9">where tasks run</text>
+<circle cx="2052" cy="659" r="5" fill="#ea580c"/>
+<text x="2070" y="666" font-size="22" fill="#1e293b">Orchestrator port + TaskEnvelope</text>
+<circle cx="2052" cy="695" r="5" fill="#ea580c"/>
+<text x="2070" y="702" font-size="22" fill="#1e293b">In-process / Hermes (dev) / Scion (prod spike)</text>
+<circle cx="2052" cy="731" r="5" fill="#ea580c"/>
+<text x="2070" y="738" font-size="22" fill="#1e293b">Task board from events, live LISTEN/NOTIFY</text>
+<circle cx="2052" cy="767" r="5" fill="#ea580c"/>
+<text x="2070" y="774" font-size="22" fill="#1e293b">Queues: ingest, insights, forecast, agents</text>
+<circle cx="2052" cy="803" r="5" fill="#ea580c"/>
+<text x="2070" y="810" font-size="22" fill="#1e293b">Agents read scoped views of the board</text>
+<g filter="url(#sh)"><rect x="40" y="970" width="620" height="284" rx="22" fill="#ecfdf5" stroke="#059669" stroke-width="2.5"/></g>
+<rect x="40" y="970" width="620" height="70" rx="22" fill="#059669"/>
+<rect x="40" y="1018" width="620" height="22" fill="#059669"/>
+<text x="66" y="1014" font-size="30" font-weight="700" fill="#ffffff">Knowledge and semantics</text>
+<text x="636" y="1013" text-anchor="end" font-size="19" fill="#ffffff" opacity="0.9">what the data means</text>
+<circle cx="72" cy="1069" r="5" fill="#059669"/>
+<text x="90" y="1076" font-size="22" fill="#1e293b">Ingestion: introspect, profile, enrich, review</text>
+<circle cx="72" cy="1105" r="5" fill="#059669"/>
+<text x="90" y="1112" font-size="22" fill="#1e293b">Catalog + inferred relationships</text>
+<circle cx="72" cy="1141" r="5" fill="#059669"/>
+<text x="90" y="1148" font-size="22" fill="#1e293b">Semantic store: entities, metrics, joins</text>
+<circle cx="72" cy="1177" r="5" fill="#059669"/>
+<text x="90" y="1184" font-size="22" fill="#1e293b">Certified only by the owning Domain Head</text>
+<circle cx="72" cy="1213" r="5" fill="#059669"/>
+<text x="90" y="1220" font-size="22" fill="#1e293b">Cube model generated; Qdrant hybrid cards</text>
+<g filter="url(#sh)"><rect x="700" y="970" width="620" height="284" rx="22" fill="#eef2ff" stroke="#4f46e5" stroke-width="2.5"/></g>
+<rect x="700" y="970" width="620" height="70" rx="22" fill="#4f46e5"/>
+<rect x="700" y="1018" width="620" height="22" fill="#4f46e5"/>
+<text x="726" y="1014" font-size="30" font-weight="700" fill="#ffffff">Memory</text>
+<text x="1296" y="1013" text-anchor="end" font-size="19" fill="#ffffff" opacity="0.9">event-sourced state</text>
+<circle cx="732" cy="1069" r="5" fill="#4f46e5"/>
+<text x="750" y="1076" font-size="22" fill="#1e293b">Session event log, working-set projection</text>
+<circle cx="732" cy="1105" r="5" fill="#4f46e5"/>
+<text x="750" y="1112" font-size="22" fill="#1e293b">Follow-ups merge IR deltas</text>
+<circle cx="732" cy="1141" r="5" fill="#4f46e5"/>
+<text x="750" y="1148" font-size="22" fill="#1e293b">Task-board projection</text>
+<circle cx="732" cy="1177" r="5" fill="#4f46e5"/>
+<text x="750" y="1184" font-size="22" fill="#1e293b">Semantic cache (IR hash)</text>
+<circle cx="732" cy="1213" r="5" fill="#4f46e5"/>
+<text x="750" y="1220" font-size="22" fill="#1e293b">Result cache (query hash + freshness)</text>
+<g filter="url(#sh)"><rect x="1360" y="970" width="620" height="284" rx="22" fill="#fefce8" stroke="#ca8a04" stroke-width="2.5"/></g>
+<rect x="1360" y="970" width="620" height="70" rx="22" fill="#ca8a04"/>
+<rect x="1360" y="1018" width="620" height="22" fill="#ca8a04"/>
+<text x="1386" y="1014" font-size="30" font-weight="700" fill="#ffffff">Outputs</text>
+<text x="1956" y="1013" text-anchor="end" font-size="19" fill="#ffffff" opacity="0.9">insights and forecasts</text>
+<circle cx="1392" cy="1069" r="5" fill="#ca8a04"/>
+<text x="1410" y="1076" font-size="22" fill="#1e293b">Rules, anomalies, explain_change, growth</text>
+<circle cx="1392" cy="1105" r="5" fill="#ca8a04"/>
+<text x="1410" y="1112" font-size="22" fill="#1e293b">Evidence re-validated, then Laya&#x27;s verdict</text>
+<circle cx="1392" cy="1141" r="5" fill="#ca8a04"/>
+<text x="1410" y="1148" font-size="22" fill="#1e293b">Narration + digests, sent only when approved</text>
+<circle cx="1392" cy="1177" r="5" fill="#ca8a04"/>
+<text x="1410" y="1184" font-size="22" fill="#1e293b">Forecasts: series, models, backtests</text>
+<circle cx="1392" cy="1213" r="5" fill="#ca8a04"/>
+<text x="1410" y="1220" font-size="22" fill="#1e293b">Reconciled; published only if it beats naive</text>
+<g filter="url(#sh)"><rect x="2020" y="970" width="620" height="320" rx="22" fill="#f8fafc" stroke="#475569" stroke-width="2.5"/></g>
+<rect x="2020" y="970" width="620" height="70" rx="22" fill="#475569"/>
+<rect x="2020" y="1018" width="620" height="22" fill="#475569"/>
+<text x="2046" y="1014" font-size="30" font-weight="700" fill="#ffffff">Skills, evals, models</text>
+<text x="2616" y="1013" text-anchor="end" font-size="19" fill="#ffffff" opacity="0.9">what keeps it measurable</text>
+<circle cx="2052" cy="1069" r="5" fill="#475569"/>
+<text x="2070" y="1076" font-size="22" fill="#1e293b">Skills registry: version, hash, promote, rollback</text>
+<circle cx="2052" cy="1105" r="5" fill="#475569"/>
+<text x="2070" y="1112" font-size="22" fill="#1e293b">Progressive disclosure: list_skills, load_skill</text>
+<circle cx="2052" cy="1141" r="5" fill="#475569"/>
+<text x="2070" y="1148" font-size="22" fill="#1e293b">Golden set, replayed trajectories, cost per answer</text>
+<circle cx="2052" cy="1177" r="5" fill="#475569"/>
+<text x="2070" y="1184" font-size="22" fill="#1e293b">Small model: router, IR, narration</text>
+<circle cx="2052" cy="1213" r="5" fill="#475569"/>
+<text x="2070" y="1220" font-size="22" fill="#1e293b">Frontier model: L2 SQL, agents</text>
+<circle cx="2052" cy="1249" r="5" fill="#475569"/>
+<text x="2070" y="1256" font-size="22" fill="#1e293b">Engines: ClickHouse, PG, Mongo, Cassandra, Trino</text>
+<g filter="url(#sh)"><rect x="960.0" y="595.0" width="760" height="250" rx="125" fill="#0f172a"/></g>
+<text x="1340.0" y="682.0" text-anchor="middle" font-size="44" font-weight="800" fill="#ffffff">Agentic T2S Harness</text>
+<text x="1340.0" y="728.0" text-anchor="middle" font-size="24" fill="#cbd5e1">Governed answers · insights · forecasts · agents</text>
+<text x="1340.0" y="776.0" text-anchor="middle" font-size="21" fill="#94a3b8">question → router → lane → validated query → checked answer</text>
+<text x="1340.0" y="1394" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">The governed path every tool call takes</text>
+<rect x="122.0" y="1414" width="300" height="52" rx="26" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+<text x="272.0" y="1447" text-anchor="middle" font-size="21" fill="#7f1d1d">Agent or user</text>
+<path d="M430.0,1440 L470.0,1440" stroke="#dc2626" stroke-width="3"/><path d="M462.0,1432 L472.0,1440 L462.0,1448" fill="none" stroke="#dc2626" stroke-width="3"/>
+<rect x="478.0" y="1414" width="300" height="52" rx="26" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+<text x="628.0" y="1447" text-anchor="middle" font-size="21" fill="#7f1d1d">Scoped token</text>
+<path d="M786.0,1440 L826.0,1440" stroke="#dc2626" stroke-width="3"/><path d="M818.0,1432 L828.0,1440 L818.0,1448" fill="none" stroke="#dc2626" stroke-width="3"/>
+<rect x="834.0" y="1414" width="300" height="52" rx="26" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+<text x="984.0" y="1447" text-anchor="middle" font-size="21" fill="#7f1d1d">Gateway checks</text>
+<path d="M1142.0,1440 L1182.0,1440" stroke="#dc2626" stroke-width="3"/><path d="M1174.0,1432 L1184.0,1440 L1174.0,1448" fill="none" stroke="#dc2626" stroke-width="3"/>
+<rect x="1190.0" y="1414" width="300" height="52" rx="26" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+<text x="1340.0" y="1447" text-anchor="middle" font-size="21" fill="#7f1d1d">Policy (deny by default)</text>
+<path d="M1498.0,1440 L1538.0,1440" stroke="#dc2626" stroke-width="3"/><path d="M1530.0,1432 L1540.0,1440 L1530.0,1448" fill="none" stroke="#dc2626" stroke-width="3"/>
+<rect x="1546.0" y="1414" width="300" height="52" rx="26" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+<text x="1696.0" y="1447" text-anchor="middle" font-size="21" fill="#7f1d1d">Approval if side effect</text>
+<path d="M1854.0,1440 L1894.0,1440" stroke="#dc2626" stroke-width="3"/><path d="M1886.0,1432 L1896.0,1440 L1886.0,1448" fill="none" stroke="#dc2626" stroke-width="3"/>
+<rect x="1902.0" y="1414" width="300" height="52" rx="26" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+<text x="2052.0" y="1447" text-anchor="middle" font-size="21" fill="#7f1d1d">Tool runs</text>
+<path d="M2210.0,1440 L2250.0,1440" stroke="#dc2626" stroke-width="3"/><path d="M2242.0,1432 L2252.0,1440 L2242.0,1448" fill="none" stroke="#dc2626" stroke-width="3"/>
+<rect x="2258.0" y="1414" width="300" height="52" rx="26" fill="#fef2f2" stroke="#dc2626" stroke-width="2"/>
+<text x="2408.0" y="1447" text-anchor="middle" font-size="21" fill="#7f1d1d">Audit</text>
+</svg>

@@ -46,10 +46,10 @@ from harness.core import (
     Validation,
     ValidationStatus,
 )
-from harness.insights.anomaly import _bucket, periods, theil_sen
+from harness.insights.anomaly import _bucket, theil_sen
 from harness.insights.rules import QueryRunner, RuleRows
 from harness.insights.service import InsightsService
-from harness.query import resolve_period
+from harness.query import periods, resolve_period
 
 _WORST: tuple[ValidationStatus, ...] = ("failed", "mismatch", "unverifiable", "verified")
 
