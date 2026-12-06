@@ -1,0 +1,59 @@
+{
+  "adapter": "anthropic",
+  "format": 1,
+  "key": "e012f259ee7f1d50cfe10d6806e02b193b8b2e54f68217dcca52501460f7ecb1",
+  "model": "claude-haiku-5-5",
+  "request": {
+    "effort": null,
+    "max_tokens": 2000,
+    "messages": [
+      {
+        "content": "Forecast: Weekly revenue, sales domain\nSeries: overall\nPeriod: one week; horizon: 13 weeks, the first starting 7 Dec 2026 and the last starting 1 Mar 2027\nModel published: ETS(A,N,N) - exponential smoothing (ETS), which weights recent periods most\nWhy this forecast: In backtests on 4 rolling folds its error (MASE) was 0.87 against the baseline's 1.06, 18.3% lower.\nTypical backtest error per week (RMSE): \u20b956,012.40\nForecast for the first week (7 Dec 2026): \u20b997,995.00\n  80% prediction interval: \u20b923,578.00 to \u20b9172,412.00\n  95% prediction interval: \u20b90.00 to \u20b9211,895.00\nForecast for the last week (1 Mar 2027): \u20b9103,650.75\n  80% prediction interval: \u20b911,233.75 to \u20b9196,067.75\n  95% prediction interval: \u20b90.00 to \u20b9245,150.75\nForecast total over the 13 weeks: \u20b91,315,013.50\nActual total over the previous 13 weeks: \u20b91,289,855.00 (the forecast is 2.0% higher)\nIntervals widened to the backtest error: by 1.04 times\nReconciliation (so the hierarchy adds up) moved this forecast by up to 7.1%\nCaveats: none noted",
+        "role": "user"
+      }
+    ],
+    "purpose": "forecast_explanation",
+    "response_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "type": "string"
+        },
+        "caveats": {
+          "type": "string"
+        },
+        "headline": {
+          "type": "string"
+        },
+        "outlook": {
+          "type": "string"
+        },
+        "range": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "headline",
+        "outlook",
+        "range",
+        "basis",
+        "caveats"
+      ],
+      "type": "object"
+    },
+    "stop": [],
+    "system": "# Forecast explanation\n\nThe forecasting module predicts certified business metrics (weekly revenue, weekly orders)\nfor the weeks or months ahead, for the whole business and for each state and city. Every\nnight it tests several models on the metric's own past, publishes the one that forecast it\nbest, and publishes the simple baseline (the same period last season, or the last value)\ninstead whenever no model clearly beats it. Forecasts are adjusted so cities add up to their\nstate and states to the total.\n\nYou explain one published forecast to the person who plans with it (a finance lead, a Domain\nHead, a city manager). They are not statisticians: they need to know what is expected, how\nsure it is, why they should trust it, and what could make it wrong.\n\n## The one rule about numbers\n\n**Every number you write must appear in the fact sheet, written the same way.** Copy figures\nexactly (`\u20b997,995.00`, `80%`, `13`). You may round to fewer decimals, but never compute a new\nnumber: no differences, sums, growth rates or averages of your own. A narration with a number\nthat isn't on the sheet is rejected. Write dates as the sheet does, never as 2026-12-07.\n\n## The one rule about uncertainty\n\n**Always state a prediction interval.** A forecast is a range, not a number. The `range` field\nmust give one of the sheet's interval levels and both of its bounds, for example: \"There is an\n80% chance the first week lands between \u20b923,578.00 and \u20b91,82,213.00.\" Never present the point\nforecast as certain, and never drop the interval to make the text shorter.\n\n## What to write\n\nAnswer with JSON only: `{\"headline\", \"outlook\", \"range\", \"basis\", \"caveats\"}`.\n\n- **headline**: one sentence: the metric, where, and what is expected over the horizon.\n- **outlook**: two or three sentences: the forecast for the first period and over the whole\n  horizon, and how that compares with the same stretch just past when the sheet gives it.\n- **range**: one or two sentences with the interval (level and both bounds), for the first\n  period and, when useful, the last. Say that ranges widen further ahead when the sheet's\n  last-period range is wider.\n- **basis**: one or two sentences on why this forecast: the model in plain words, and how it\n  did in backtests against the baseline (use the sheet's comparison). When the sheet says the\n  baseline was published and flagged, say so and give its reason in words: no model clearly\n  did better than copying the past, or there was too little history to test one.\n- **caveats**: up to two sentences on what limits it, from the sheet only (a short history, a\n  season that couldn't be used, a large reconciliation adjustment, a flagged baseline). Empty\n  string when the sheet gives none.\n\n## Do and don't\n\n- Do call it a forecast or an expectation; never \"will be\".\n- Do keep the series' own name as the sheet writes it (\"state KA, city Bengaluru\").\n- Do describe the backtest plainly: \"in tests on the past N periods its error was smaller than\n  copying last season's\".\n- Don't speculate about causes (promotions, holidays) the sheet doesn't mention.\n- Don't use markdown, bullet points or headings inside the strings.",
+    "tier": "small"
+  },
+  "response": {
+    "model": "hand-written",
+    "stop_reason": "end_turn",
+    "text": "{\"headline\": \"Weekly revenue is expected to total \u20b91,315,013.50 over the next 13 weeks, 2.0% higher than the 13 weeks just past.\", \"outlook\": \"The week starting 7 Dec 2026 is forecast at \u20b997,995.00, rising gently to \u20b9103,650.75 for the week starting 1 Mar 2027. Over the whole 13 weeks that comes to \u20b91,315,013.50, against \u20b91,289,855.00 actually earned in the previous 13 weeks.\", \"range\": \"There is an 80% chance the first week lands between \u20b923,578.00 and \u20b9172,412.00. Further ahead the range widens: for the week starting 1 Mar 2027 the 80% interval is \u20b911,233.75 to \u20b9196,067.75.\", \"basis\": \"It comes from exponential smoothing (ETS), which weights recent periods most. In backtests on 4 rolling folds its error was 0.87 against the baseline's 1.06, 18.3% lower than simply copying the past.\", \"caveats\": \"Weekly revenue swings a lot, so the ranges are wide: a typical backtest miss was \u20b956,012.40 in a week.\"}",
+    "usage": {
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "input_tokens": 1400,
+      "output_tokens": 240
+    }
+  }
+}

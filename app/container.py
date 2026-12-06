@@ -32,7 +32,9 @@ from harness.core import (
     VectorStore,
 )
 from harness.forecast import (
+    EXPLAINER_SKILL,
     Backtester,
+    ForecastExplainer,
     ForecastPipeline,
     ModelOptions,
     ModelSet,
@@ -486,6 +488,26 @@ class Container:
             self.publisher,
             max_adjustments=self.settings.forecast.scenario_max_adjustments,
             tracer=Tracer("forecast", self.telemetry.provider),
+        )
+
+    @cached_property
+    def forecast_explainer(self) -> ForecastExplainer:
+        """Forecasts explained by the small model with forecast-explainer (P8.7)."""
+        skill = load_skill(
+            Path(self.settings.skills.dir),
+            EXPLAINER_SKILL,
+            parse_pins(self.settings.skills.pinned),
+        )
+        f = self.settings.forecast
+        return ForecastExplainer(
+            self.llm,
+            skill,
+            max_tokens=f.explain_max_tokens,
+            repair_max=f.explain_repair_max,
+            grouping=self.settings.query.number_grouping,
+            currency=self.settings.query.currency_symbol or "",
+            cache=self.cache,
+            cache_ttl_s=f.explain_cache_ttl_s,
         )
 
     @cached_property

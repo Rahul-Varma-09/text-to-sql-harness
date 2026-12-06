@@ -612,6 +612,13 @@ class ForecastSettings(BaseModel):
     otherwise the baseline is published, flagged (P8.5)."""
     scenario_max_adjustments: PositiveInt
     """The most adjustments one scenario may make (P8.6)."""
+    explain_max_tokens: PositiveInt
+    """Output budget of one forecast explanation (P8.7, small model)."""
+    explain_repair_max: NonNegativeInt
+    """Times an explanation with unsupported numbers or no interval is sent back before the
+    template is used."""
+    explain_cache_ttl_s: PositiveInt
+    """How long a model-written explanation is reused while its forecast is unchanged."""
     reconcile_method: Literal["wls_var", "structural", "ols", "bottom_up"]
     """How forecasts are made to add up the hierarchy (P8.4): wls_var moves the forecasts
     with the largest backtest error most."""

@@ -1,6 +1,6 @@
 """Forecasting of certified metrics: series builder (P8.1), model set (P8.2), backtests and
-selection (P8.3), reconciliation (P8.4), publish gate and intervals (P8.5), scenarios (P8.6);
-explanations follow (P8.7)."""
+selection (P8.3), reconciliation (P8.4), publish gate and intervals (P8.5), scenarios (P8.6)
+and explanations (P8.7)."""
 
 from harness.forecast.backtest import (
     BASELINE,
@@ -13,6 +13,15 @@ from harness.forecast.backtest import (
     horizon_periods,
     mase_scale,
     origins,
+)
+from harness.forecast.explain import (
+    EXPLAINER_SKILL,
+    ExplanationSheet,
+    ForecastExplainer,
+    ForecastExplanation,
+    build_explanation_sheet,
+    recent_actuals,
+    states_interval,
 )
 from harness.forecast.models import (
     Arima,
@@ -76,14 +85,18 @@ from harness.forecast.series import (
 
 __all__ = [
     "BASELINE",
+    "EXPLAINER_SKILL",
     "Adjustment",
     "Arima",
     "Backtester",
     "Ets",
+    "ExplanationSheet",
     "Fitted",
     "FoldScore",
     "Forecast",
     "ForecastError",
+    "ForecastExplainer",
+    "ForecastExplanation",
     "ForecastModel",
     "ForecastPipeline",
     "ForecastRun",
@@ -120,6 +133,7 @@ __all__ = [
     "SetForecast",
     "assemble",
     "backtest_rmse",
+    "build_explanation_sheet",
     "build_models",
     "decide",
     "effective_season",
@@ -132,6 +146,8 @@ __all__ = [
     "mase_scale",
     "origins",
     "prepare",
+    "recent_actuals",
     "reconcile_step",
+    "states_interval",
     "widen",
 ]

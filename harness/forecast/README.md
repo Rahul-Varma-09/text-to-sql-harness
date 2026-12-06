@@ -2,7 +2,7 @@
 
 Series builder, `ForecastModel` port and model set, rolling-origin backtests, hierarchical reconciliation, the publish gate against seasonal-naive, scenarios and explanations.
 
-**Delivered in:** P8.1 (series builder), P8.2 (model set), P8.3 (backtests and selection), P8.4 (reconciliation), P8.5 (publish gate and intervals), P8.6 (scenarios); P8.7 follows.
+**Delivered in:** P8.1 (series builder), P8.2 (model set), P8.3 (backtests and selection), P8.4 (reconciliation), P8.5 (publish gate and intervals), P8.6 (scenarios), P8.7 (explanations).
 
 ## Public interface
 
@@ -53,6 +53,11 @@ Other modules import only `harness.forecast` (names re-exported from `__init__.p
   `NodeDelta` per series: `base`, `scenario`, `delta` per period, `total_delta`, `change`,
   `model`, `base_model`; `moved`, `notes`); one span `forecast.scenario`. `Scenario`
   (`name`, `adjustments`), `Adjustment`, `ScenarioError`.
+- `ForecastExplainer(llm, skill, max_tokens=, repair_max=, grouping=, currency=, cache=,
+  cache_ttl_s=)` (`Container.forecast_explainer`): `explain(published, key, recent=, model=)
+  -> ForecastExplanation` (`headline`, `outlook`, `range`, `basis`, `caveats`, `fallback`,
+  `rejected`, `attempts`), `explain_run(run, key)`, `fact_sheet(...)`. `states_interval`,
+  `recent_actuals`, `build_explanation_sheet`, `EXPLAINER_SKILL`.
 - The port `SeriesRunner` (`run(ir) -> SeriesRows`: `keys`, `result`). In the app,
   `app/forecast.py` (`ForecastQueries`) plans, compiles, validates (EXPLAIN) and executes like
   chat does, as the service principal `forecast-runner` under `FORECAST_DB_ROLE`.
@@ -278,3 +283,29 @@ many adjustments are refused (`ScenarioError`).
 On the seed, scaling the largest state's weekly revenue by 10% takes about 1 ms and moves the
 13-week total by 4.7%; forcing ARIMA on the total recomputes and re-reconciles all 47 series
 in about 120 ms.
+
+## Explanations (P8.7)
+
+One published forecast explained by the small model with the `forecast-explainer` skill
+(`skills/forecast-explainer/SKILL.md`, pinned in `SKILLS_PINNED`), as JSON: `headline`,
+`outlook`, `range`, `basis`, `caveats`.
+
+**The fact sheet** gives the series and horizon (with dates), the published model in plain
+words, why it was published (its backtest MASE against the baseline's and how much lower, or
+the flag and its reason), the typical backtest error, the forecast and every interval for the
+first and last period, the horizon's total against the same stretch just past (the
+comparison computed here, never by the model), the interval widening and reconciliation's
+move, and the caveats. Numbers are formatted as answers write them.
+
+**Two checks**, then one repair turn (`FORECAST_EXPLAIN_REPAIR_MAX`), then the template:
+
+- every number written must be on the sheet (rounding allowed);
+- the `range` must state one of the interval levels and two of the sheet's interval bounds:
+  **an explanation never leaves out the interval**.
+
+A failed call or a malformed answer falls back to the template too, which states the
+interval for the first and last period. Model-written explanations are cached for
+`FORECAST_EXPLAIN_CACHE_TTL_S` under a hash of the skill and the sheet.
+
+The replay test runs two hand-written recordings (the ETS total and a flagged city); `make
+record` replaces them with the live model's.
