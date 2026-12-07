@@ -13,7 +13,7 @@ doesn't move when another module's internals do: changing one means a new versio
 from typing import Annotated, Final, Literal
 from uuid import UUID
 
-from pydantic import Field, StringConstraints
+from pydantic import Field, JsonValue, StringConstraints
 
 from harness.core import EMAIL, Filter, Period, QueryIR, Role
 from harness.governance.registry import Effect, ToolContract, ToolSpec
@@ -23,6 +23,8 @@ CATALOG_READERS: Final = frozenset(
     {Role.ANALYST, Role.DATA_ENGINEER, Role.DATA_STEWARD, Role.DOMAIN_HEAD, Role.ADMIN}
 )
 """The same roles that read the catalog and semantic layer through the API."""
+CATALOG_STEWARDS: Final = frozenset({Role.DATA_STEWARD, Role.DOMAIN_HEAD, Role.ADMIN})
+"""The roles that decide catalog artifacts in the review queue (P2.3), and read its leftovers."""
 INSIGHT_SENDERS: Final = frozenset({Role.ANALYST, Role.DOMAIN_HEAD, Role.ADMIN})
 """Who may ask for a digest or a ticket to go out (a person still approves each)."""
 
@@ -269,6 +271,77 @@ DESCRIBE_OBJECT: Final = ToolSpec(
     output_model=ObjectOutput,
     sensitive_fields=("columns[].top_values",),
     examples=({"source_id": "dw_ch", "object": "silver.order_summary"},),
+)
+
+
+# ------------------------------------------------------------------ catalog.leftovers (P9.7)
+
+LeftoverKind = Literal["column_group", "description", "relationship", "numeric_text"]
+LeftoverStatus = Literal["provisional", "review", "hidden"]
+
+
+class LeftoversInput(ToolContract):
+    source_id: str = Field(min_length=1)
+    kind: LeftoverKind | None = None
+    """Only this kind of artifact; none: every kind."""
+    statuses: tuple[LeftoverStatus, ...] = ("provisional", "review", "hidden")
+    limit: int = Field(default=20, ge=1, le=50)
+    offset: int = Field(default=0, ge=0)
+
+
+class LeftoverEvidence(ToolContract):
+    kind: str
+    score: float
+    detail: str
+
+
+class Leftover(ToolContract):
+    artifact_id: str
+    version: int
+    """The version seen: a proposal names it, so a reviewer knows it is still what was read."""
+    kind: str
+    subject: str
+    status: str
+    confidence: float | None
+    impact: float | None
+    priority: float
+    """``impact x (1 - confidence)``: the order of the list, highest first."""
+    payload: dict[str, JsonValue]
+    """What ingestion concluded (``group``, ``text``, ``join``, ``cardinality``...), without
+    any data values."""
+    examples: tuple[str, ...]
+    """Data values the conclusion rests on (numbers stored as text): masked unless cleared."""
+    reason: str
+    """Why it is where it is (its tier, or a reviewer's note)."""
+    evidence: tuple[LeftoverEvidence, ...]
+    updated_by: str
+
+
+class LeftoversOutput(ToolContract):
+    source_id: str
+    total: int
+    items: tuple[Leftover, ...]
+
+
+LEFTOVERS: Final = ToolSpec(
+    name="catalog.leftovers",
+    version="1.0.0",
+    summary="What ingestion couldn't settle in a source, most consequential doubt first.",
+    description=(
+        "The source's column groups, descriptions, relationships and numbers-as-text findings "
+        "that are provisional (used with a caveat), waiting for review, or hidden, ranked by "
+        "impact x uncertainty: each with what ingestion concluded, its confidence, the "
+        "evidence and the version. Reading changes nothing."
+    ),
+    effect=Effect.READ,
+    roles=CATALOG_STEWARDS,
+    input_model=LeftoversInput,
+    output_model=LeftoversOutput,
+    sensitive_fields=("items[].examples",),
+    examples=(
+        {"source_id": "dw_ch"},
+        {"source_id": "dw_ch", "kind": "relationship", "statuses": ["provisional"], "limit": 10},
+    ),
 )
 
 
@@ -586,6 +659,7 @@ BUILTIN_SPECS: Final = (
     SEARCH,
     DESCRIBE_MEMBER,
     DESCRIBE_OBJECT,
+    LEFTOVERS,
     EXPLAIN_CHANGE,
     PREVIEW_DIGEST,
     SEND_DIGEST,

@@ -737,6 +737,16 @@ class AgentSettings(BaseModel):
     """Output budget of one Growth Advisor turn (its final JSON answer must fit)."""
     advisor_tool_units: PositiveInt
     advisor_deadline_s: Annotated[float, Field(gt=0)]
+    steward_max_steps: PositiveInt
+    """The Metadata Steward's turns per run over a source's leftovers (P9.7)."""
+    steward_max_input_tokens: PositiveInt
+    steward_max_output_tokens: PositiveInt
+    steward_turn_max_tokens: PositiveInt
+    """Output budget of one steward turn (its final JSON proposals must fit)."""
+    steward_tool_units: PositiveInt
+    steward_deadline_s: Annotated[float, Field(gt=0)]
+    steward_max_proposals: PositiveInt
+    """The most proposals one steward run may return; a longer answer is sent back."""
 
 
 class GovernanceSettings(BaseModel):

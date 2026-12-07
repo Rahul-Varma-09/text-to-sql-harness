@@ -1,0 +1,50 @@
+{
+  "agent": "agent.metadata_steward",
+  "purpose": "agent_metadata_steward",
+  "recorded": "hand-written",
+  "question": "Propose what a reviewer should do with the column group leftovers of source dw_ch.",
+  "settings": {
+    "steward_max_steps": 2
+  },
+  "turns": [
+    {
+      "after": null,
+      "reply": {
+        "thought": "Read the column-group leftovers.",
+        "action": "call_tool",
+        "tool": "catalog.leftovers",
+        "arguments_json": "{\"source_id\": \"dw_ch\", \"kind\": \"column_group\"}",
+        "answer": null
+      }
+    },
+    {
+      "after": "catalog.leftovers",
+      "reply": {
+        "thought": "Look at the table of the top one.",
+        "action": "call_tool",
+        "tool": "catalog.leftovers",
+        "arguments_json": "{\"source_id\": \"dw_ch\", \"kind\": \"column_group\", \"offset\": 1}",
+        "answer": null
+      }
+    },
+    {
+      "after": "<stop>",
+      "reply": {
+        "thought": "Out of steps: say what I have.",
+        "action": "finish",
+        "tool": null,
+        "arguments_json": null,
+        "answer": "fc_name looks like an attribute, not an id."
+      }
+    }
+  ],
+  "expect": {
+    "tools": [
+      "catalog.leftovers",
+      "catalog.leftovers"
+    ],
+    "partial": true,
+    "stopped": "used all 2 steps",
+    "answer_starts": "The steward stopped before"
+  }
+}

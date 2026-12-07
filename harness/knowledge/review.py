@@ -11,6 +11,10 @@ the reviewer saw: if the artifact changed since, that item is reported ``conflic
 alone, so nobody approves what they didn't see. A decision records the reviewer as the author
 and their note as the reason; scoring and tiering never touch it again (P2.2).
 
+**Leftovers** (P9.7) are what ingestion couldn't settle on its own: artifacts tiered
+``provisional``, ``review`` or ``hidden`` whose subject still exists (stale ones are left out),
+ranked the same way. ``leftovers`` lists them for the Metadata Steward, read-only.
+
 **Re-review.** When a decided artifact's conclusion changes (a stage proposes a different
 payload), tiering sends it back to ``review`` whatever its confidence, and the item carries a
 diff against the decided version: only what changed, not the whole artifact again.
@@ -35,6 +39,8 @@ from harness.core import (
 from harness.knowledge.grouping import is_stale
 
 DECIDED = frozenset({ArtifactStatus.APPROVED, ArtifactStatus.REJECTED})
+LEFTOVER = frozenset({ArtifactStatus.PROVISIONAL, ArtifactStatus.REVIEW, ArtifactStatus.HIDDEN})
+"""What ingestion left unsettled: shown with a caveat, waiting for a person, or kept back."""
 
 
 class Decision(StrEnum):
@@ -111,6 +117,10 @@ def priority(artifact: Artifact) -> float:
     return round(impact * uncertainty, 4)
 
 
+def _rank(artifact: Artifact) -> tuple[float, float, str, str]:
+    return (-priority(artifact), -(artifact.impact or 0.0), artifact.subject, artifact.artifact_id)
+
+
 def last_decision(history: Sequence[ArtifactRevision]) -> ArtifactRevision | None:
     """The revision of a person's latest decision, when the artifact has moved on from it
     (the current version is not that decision)."""
@@ -172,6 +182,27 @@ class ReviewQueue:
             )
         return found
 
+    async def leftovers(
+        self,
+        source_id: str,
+        *,
+        kind: str | None = None,
+        statuses: frozenset[ArtifactStatus] = LEFTOVER,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> ReviewPage:
+        """The source's leftovers (any of ``statuses``, all within ``LEFTOVER``), highest
+        priority first; stale artifacts (their subject is gone) are left out."""
+        wanted = statuses & LEFTOVER
+        found = [
+            a
+            for a in await self._catalog.list_artifacts(source_id, kind=kind)
+            if a.status in wanted and not is_stale(a)
+        ]
+        ranked = sorted(found, key=_rank)
+        window = ranked[offset : offset + limit]
+        return ReviewPage(total=len(ranked), items=tuple([await self._item(a) for a in window]))
+
     async def page(
         self,
         *,
@@ -181,10 +212,7 @@ class ReviewQueue:
         offset: int = 0,
     ) -> ReviewPage:
         """The queue, highest priority first."""
-        ranked = sorted(
-            await self._in_review(source_id, kind),
-            key=lambda a: (-priority(a), -(a.impact or 0.0), a.subject, a.artifact_id),
-        )
+        ranked = sorted(await self._in_review(source_id, kind), key=_rank)
         window = ranked[offset : offset + limit]
         return ReviewPage(total=len(ranked), items=tuple([await self._item(a) for a in window]))
 

@@ -1,6 +1,6 @@
 # Backlog
 
-Open items as of 2026-12-07 (built through P9.6). Each has a short fix. Priority: **P1** do
+Open items as of 2026-12-07 (built through P9.7). Each has a short fix. Priority: **P1** do
 next, **P2** before the next release gate, **P3** when convenient.
 
 ## Owner actions (only you can do these)
@@ -24,7 +24,7 @@ next, **P2** before the next release gate, **P3** when convenient.
 | E2 | Dev and test share the `t2s_meta` Postgres catalog, so dev ingestion can invalidate golden-set replay recordings (prompts include catalog table cards) | P2 | Give the test stack its own metadata database (or seed eval runs from `seed_catalog` in memory, as the P4.7 journeys already do), so recordings depend only on the seed. |
 | E3 | Test ClickHouse creeps to its 3.44 GiB memory limit after many runs ("memory limit exceeded", flaky execute failures) | P2 | Short term: `docker restart t2s-int-clickhouse-1`. Fix: raise the container's memory limit or set `max_server_memory_usage_to_ram_ratio` / per-query `max_memory_usage` in the test compose config. |
 | E4 | Running API doesn't pick up backend changes | P3 | Restart it after pulls or backend edits (`make dev-api`); the web dev server hot-reloads on its own. Optional: run uvicorn with `--reload` in dev. |
-| E5 | Recordings go stale when prompts, skills or the semantic model change | P3 | `make record` (test recordings) and `make eval-record` (golden set), a few cents each; then commit the new cassettes and recorded marker. Also due: the two forecast-explainer recordings (P8.7) and the Analyst and Growth Advisor trajectories (P9.4–P9.5, `tests/trajectories/`) are hand-written; recording real trajectories needs a live run against the stack. Due now: P7.5 added the `items` entity, so every IR prompt changed and the golden-set replay (`make test-phases`, P3) misses; the P4.7 journeys were re-keyed by hand and pass. |
+| E5 | Recordings go stale when prompts, skills or the semantic model change | P3 | `make record` (test recordings) and `make eval-record` (golden set), a few cents each; then commit the new cassettes and recorded marker. Also due: the two forecast-explainer recordings (P8.7) and the Analyst, Growth Advisor and Metadata Steward trajectories (P9.4–P9.5, P9.7, `tests/trajectories/`) are hand-written; recording real trajectories needs a live run against the stack. Due now: P7.5 added the `items` entity, so every IR prompt changed and the golden-set replay (`make test-phases`, P3) misses; the P4.7 journeys were re-keyed by hand and pass. |
 | E6 | Background jobs run inside the request without a broker | P3 | Set `CELERY_BROKER_URL` (Redis) and start `make worker` for ingestion and, later, insight sweeps. |
 
 ## Product gaps
@@ -38,6 +38,7 @@ next, **P2** before the next release gate, **P3** when convenient.
 | G6 | `.env.test` logs a number-format mismatch warning at every container build | P3 | Align `.env.test` (`QUERY_NUMBER_GROUPING=indian`) and update the composer tests' expected strings, or set `UI_DEFAULT_LOCALE` to an international-grouping locale in `.env.test`. |
 | G7 | Value lists in retrieval exist only after an index rebuild in the same process | P3 | Persist each dimension's known values with the value index (vector store metadata or the catalog), so a worker or second process sees them without rebuilding. |
 | G10 | A child agent's tool units are capped at what its parent has left by the runtime, not by the gateway: each token has its own ledger entry, so the governed orchestrator only checks a child's units against the parent token's total | P3 | Charge every call to the token's ancestors too (`BudgetLedger.spend` over `lineage`, refusing when any ancestor is spent; ancestors' limits would need to travel in the claims), or have `GovernedOrchestrator._check_child` read the parent token's spend and cap the child at what's left. |
+| G11 | The Metadata Steward's `change` proposals (a new group, description text, cardinality or number type) have no apply path: `/review/decisions` only approves or rejects, and the steward has no screen | P3 | Add `POST {ROUTE_REVIEW}/edits` (artifact id, version seen, payload fields from the same `EDITABLE` map) that saves a reviewer-authored version, and show steward proposals beside the review queue in P9.9's UI. |
 | G9 | City-level forecasts are intermittent (most weeks 0 on the seed), so they are weak and reconciliation moves them a lot | P3 | Add an intermittent-demand model (Croston or SBA) behind the `ForecastModel` port and let backtests pick it; or forecast the city level monthly. Re-check on real data first: the seed's ~4 orders a week is the cause. |
 
 ## Golden set and evals

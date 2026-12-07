@@ -323,7 +323,7 @@ def _builtin() -> CapabilityRegistry:
 
 def test_the_shipped_policy_fits_the_builtin_tools() -> None:
     p = load_policy(SHIPPED, _builtin(), default="deny")
-    assert p.version.startswith("v4@")
+    assert p.version.startswith("v5@")
 
 
 def test_the_shipped_policy() -> None:
@@ -343,6 +343,14 @@ def test_the_shipped_policy() -> None:
     assert not p.clears(
         USER, USER.roles, describe, "columns[].top_values"
     )  # analysts see them masked
+    # leftovers (P9.7): a steward reads them and sees their values; an agent never does
+    leftovers = registry.get("catalog.leftovers").spec
+    steward = USER.model_copy(update={"roles": frozenset({Role.DATA_STEWARD})})
+    args = {"source_id": "dw_ch", "kind": None, "statuses": ["provisional"], "limit": 20}
+    assert p.decide(steward, steward.roles, leftovers, {**args, "offset": 0}).allowed
+    assert p.clears(steward, steward.roles, leftovers, "items[].examples")
+    agent = AGENT.model_copy(update={"roles": frozenset({Role.DATA_STEWARD})})
+    assert not p.clears(agent, agent.roles, leftovers, "items[].examples")
     assert not p.clears(AGENT, frozenset(Role), describe, "columns[].top_values")
     explain = registry.get("insights.explain_change").spec
     change = {"metric": "orders.revenue", "dimensions": ["orders.payment_method"]}

@@ -75,6 +75,7 @@ from harness.knowledge.relationships import (
     score,
 )
 from harness.knowledge.review import (
+    LEFTOVER,
     Decision,
     DecisionItem,
     DecisionResult,
@@ -108,6 +109,7 @@ from harness.knowledge.values import (
 
 __all__ = [
     "CAP",
+    "LEFTOVER",
     "MASK",
     "NUMERIC_TEXT_KIND",
     "PRECEDENCE",

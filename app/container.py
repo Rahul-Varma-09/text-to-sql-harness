@@ -26,11 +26,16 @@ from harness.agents import (
     GROWTH_KIND,
     GROWTH_SKILL,
     GROWTH_TOOLS,
+    STEWARD_KIND,
+    STEWARD_SKILL,
+    STEWARD_TOOLS,
     AgentInvestigator,
     analyst_profile,
     check_advice,
     deadline_budget,
     growth_profile,
+    steward_check,
+    steward_profile,
 )
 from harness.auth import AccessTokens, AuthService
 from harness.config import Settings, format_mismatches
@@ -333,7 +338,11 @@ class Container:
     def task_handlers(self) -> dict[str, TaskHandler]:
         """Task kinds the in-process orchestrator runs; features add theirs (insights sweeps
         in P7, agents in P9) before the first task starts."""
-        return {ANALYST_KIND: self._analyst, GROWTH_KIND: self._growth_advisor}
+        return {
+            ANALYST_KIND: self._analyst,
+            GROWTH_KIND: self._growth_advisor,
+            STEWARD_KIND: self._metadata_steward,
+        }
 
     async def _analyst(self, envelope: TaskEnvelope, ctx: TaskContext) -> TaskResult:
         """The Analyst (P9.4), with its skill's active version as it is now."""
@@ -351,6 +360,41 @@ class Container:
             turn_max_tokens=self.settings.agent.advisor_turn_max_tokens,
         )
         return await self.agent(profile, finish_check=check_advice).run(envelope, ctx)
+
+    async def _metadata_steward(self, envelope: TaskEnvelope, ctx: TaskContext) -> TaskResult:
+        """The Metadata Steward (P9.7): read-only tools; its answer is refused until its
+        proposals hold (fields its kinds may change, at most AGENT_STEWARD_MAX_PROPOSALS)."""
+        a = self.settings.agent
+        profile = steward_profile(
+            self.skill_slots[STEWARD_SKILL], turn_max_tokens=a.steward_turn_max_tokens
+        )
+        check = steward_check(a.steward_max_proposals)
+        return await self.agent(profile, finish_check=check).run(envelope, ctx)
+
+    @cached_property
+    def metadata_steward(self) -> AgentInvestigator:
+        """Requests to work through a source's leftovers, handed to the Metadata Steward."""
+        a = self.settings.agent
+        return AgentInvestigator(
+            STEWARD_KIND,
+            "Metadata Steward",
+            self.orchestrators["interactive"],
+            self.tool_tokens,
+            self.task_board,
+            self.clock,
+            scopes=STEWARD_TOOLS,
+            budget=deadline_budget(
+                self.clock,
+                max_steps=a.steward_max_steps,
+                max_input_tokens=a.steward_max_input_tokens,
+                max_output_tokens=a.steward_max_output_tokens,
+                tool_units=a.steward_tool_units,
+                deadline_s=a.steward_deadline_s,
+            ),
+            tool_units=a.steward_tool_units,
+            poll_s=a.poll_interval_s,
+            skill=lambda: self.skill_slots[STEWARD_SKILL].ref,
+        )
 
     @cached_property
     def growth_advisor(self) -> AgentInvestigator:
@@ -805,6 +849,7 @@ def build_container(
             EXPLAINER_SKILL,
             ANALYST_SKILL,
             GROWTH_SKILL,
+            STEWARD_SKILL,
         )
     }
     compose_skill = slots[COMPOSE_SKILL]

@@ -4,8 +4,8 @@ The agents (P9) and how the rest of the system hands work to them. Each agent is
 `AgentProfile` run by the agent runtime loop (`harness.orchestration`, P9.3) as a task kind, on
 the governed path.
 
-**Delivered in:** P9.4 (the Analyst, the L3 lane), P9.5 (the Growth Advisor); P9.7 (Metadata
-Steward) to come
+**Delivered in:** P9.4 (the Analyst, the L3 lane), P9.5 (the Growth Advisor), P9.7 (the
+Metadata Steward)
 
 ## Public interface
 
@@ -22,6 +22,11 @@ Other modules import only `harness.agents` (names re-exported from `__init__.py`
   (`agent.growth_advisor`), `GROWTH_PURPOSE`, `GROWTH_SKILL` (`growth-playbooks`),
   `GROWTH_TOOLS`; `GrowthAdvice` / `Suggestion` / `TestDesign`; `check_advice(answer) -> str |
   None` (its finish check), `parse_advice(answer)`, `advice_or_note(answer)`.
+- `steward_profile(skill, turn_max_tokens=) -> AgentProfile`; `STEWARD_KIND`
+  (`agent.metadata_steward`), `STEWARD_PURPOSE`, `STEWARD_SKILL` (`metadata-stewardship`),
+  `STEWARD_TOOLS`; `StewardReport` / `Proposal`; `steward_check(max_proposals)` (its finish
+  check), `parse_report`, `report_or_note`, `steward_task(source_id, kind, focus)`;
+  `check_proposals(report, catalog, source_id) -> tuple[CheckedProposal, ...]`.
 - `agent_principal(kind, display_name, person)`, `deadline_budget(clock, ...)`.
 
 ## The Analyst (P9.4)
@@ -66,6 +71,44 @@ digest senders) runs it through the interactive governed orchestrator as an
 the advice, why it stopped, steps, tools and the skill version. Budget: `AGENT_ADVISOR_*`
 (steps, input/output tokens, per-turn tokens, tool units, deadline).
 
+## The Metadata Steward (P9.7)
+
+Ingestion settles what it is sure of; the rest stays **provisional** (used with a caveat), goes
+to **review**, or is **hidden**. On the dev catalog that was ~4,200 artifacts after P2, far more
+than the review queue shows, so the plan's condition for this optional task held. The steward
+works through a source's leftovers and proposes what a reviewer should do with each.
+
+Its instructions are the active `metadata-stewardship` skill (read the leftovers with
+`catalog.leftovers`, most consequential doubt first; check each against its table with
+`catalog.describe_object`; propose `approve`, `reject`, or `change` with the fields to set;
+leave out what it can't judge). Tools: `STEWARD_TOOLS`, all **read-only**; it delegates to no
+one.
+
+**Proposals only, never applied.** Four things hold it to that: its tools only read (a test
+checks every one is `Effect.READ` with no approval step); its capability token is scoped to
+them, so even a tool name it invents is refused before the gateway; its answer is a report, not
+an action, and nothing in the module or its endpoint saves an artifact; and agents never see
+data values (`catalog.leftovers`' `items[].examples` and `describe_object`'s top values stay
+masked for them).
+
+Its answer is JSON, `StewardReport`: a summary, at most `AGENT_STEWARD_MAX_PROPOSALS`
+proposals, and what is unchecked. Each proposal names the artifact's id, the **version it
+read**, its kind and subject, the action, the `change` (for `change` only), the rationale and
+the evidence. `steward_check` refuses an answer that isn't the JSON, a `change` without
+fields, a field its kind may not change (`EDITABLE`: a column group's `group`, from the known
+groups; a description's `text`; a relationship's `cardinality`; a numbers-as-text finding's
+`suggested_type`), an `approve`/`reject` that carries a change, an artifact twice, or too many
+proposals. A stopped run whose wrap-up fails the check ends with no proposals.
+
+`POST {ROUTE_REVIEW}/steward` (`source_id`, `kind`, `focus`; for data stewards, Domain Heads
+and admins, the reviewers) runs it through the interactive governed orchestrator as an
+`agent.metadata_steward` task acting for the caller (`Container.metadata_steward`), waits, and
+returns the report and each proposal beside the artifact as it is now (`check_proposals`):
+`open` (still that leftover, that version), `settled` (decided since), `conflict` (changed
+since), `not_found` (gone or stale), `mismatch` (the id names another artifact). The reviewer
+decides the open ones through `POST {ROUTE_REVIEW}/decisions` at the version given; applying a
+`change` (editing a payload) has no endpoint yet. Budget: `AGENT_STEWARD_*`.
+
 ## The L3 lane
 
 When the router sends a question to L3, the ask pipeline hands it to its `Investigator`
@@ -97,6 +140,15 @@ recordings are hand-written for now: a direct answer, a skill load then a failed
 step-budget stop with a wrap-up. `tests/unit/agents/test_analyst.py` runs each through chat, the
 governed orchestrator and the real gateway and checks the tool order, the budget, the answer and
 the streamed plan; one deviating trajectory must fail.
+
+The Metadata Steward's recordings (`tests/trajectories/metadata_steward/`): an answer, one
+that reaches for `insights.create_ticket` (refused: not its tool) then proposes changing a
+join (refused by the check) before answering, and a step-budget stop. Artifact ids are
+`{{id:<subject>}}` placeholders bound to the seeded leftovers (`testkit/leftovers.py`).
+`tests/unit/agents/test_metadata_steward.py` runs each through `/review/steward` and checks the
+catalog, every artifact and its history, is **exactly as it was**, the audit shows only
+`catalog.leftovers` calls, no approval was requested, data values never reached the model, and
+each proposal is `open`; plus the check case by case and `check_proposals`' states.
 
 The Growth Advisor's recordings (`tests/trajectories/growth_advisor/`): a checked answer, an
 answer refused for an incomplete test design then fixed, and a step-budget stop whose wrap-up

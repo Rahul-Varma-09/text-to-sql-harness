@@ -27,7 +27,7 @@ grouping), P1.7 (relationship inference), P1.8 (LLM enrichment), P1.10 (catalog 
 | `ConfidenceModel.default(min_overlap=...)`, `Combine`, `Gate`, `CAP` | Confidence from an artifact's evidence, the same for every stage and run |
 | `impacts(artifacts)` | Impact of every join, column group and description from the inferred join graph |
 | `ScoringStage(model, tiers)`, `TierPolicy` | Last source stage: rescores open artifacts and puts each in its trust tier; a version only when a score or tier changes |
-| `ReviewQueue(catalog, clock)` | `page(source_id=, kind=, limit=, offset=)`, `item(id)`, `decide(items, Decision, actor=, note=)`: the ranked queue and bulk decisions |
+| `ReviewQueue(catalog, clock)` | `page(source_id=, kind=, limit=, offset=)`, `item(id)`, `decide(items, Decision, actor=, note=)`: the ranked queue and bulk decisions; `leftovers(source_id, kind=, statuses=, limit=, offset=)` (P9.7): what ingestion left unsettled (`LEFTOVER`: provisional, review, hidden; stale ones left out), ranked the same way, read-only |
 | `ReviewItem`, `ReviewPage`, `ReviewDiff`, `FieldChange`, `DecisionItem`, `DecisionResult`, `priority` | Queue views, re-review diffs, decision inputs and outcomes |
 | `Calibrator(catalog, clock, ...)`, `CalibrationReport`, `recommend_high`, `recommend_low`, `wilson` | Tier threshold recommendations from reviewed decisions; `record` stores them as a `calibration` artifact |
 | `STALE`, `is_stale` | Payload flag stages set when hiding an artifact whose subject is gone or no longer matches |

@@ -1,0 +1,36 @@
+{
+  "agent": "agent.metadata_steward",
+  "purpose": "agent_metadata_steward",
+  "recorded": "hand-written",
+  "question": "Propose what a reviewer should do with the leftovers of source dw_ch.",
+  "turns": [
+    {
+      "after": null,
+      "reply": {
+        "thought": "Read the leftovers, most consequential first.",
+        "action": "call_tool",
+        "tool": "catalog.leftovers",
+        "arguments_json": "{\"source_id\": \"dw_ch\"}",
+        "answer": null
+      }
+    },
+    {
+      "after": "catalog.leftovers",
+      "reply": {
+        "thought": "Three can be judged from what the list shows.",
+        "action": "finish",
+        "tool": null,
+        "arguments_json": null,
+        "answer": "{\"summary\": \"Three of the four leftovers in dw_ch can be settled: approve the trip-to-employee join, regroup fc_name and rewrite the fulfilment-centre description.\", \"proposals\": [{\"artifact_id\": \"{{id:silver.sz_trip.da_employee_id->silver.sz_employee.employee_id}}\", \"version\": 1, \"kind\": \"relationship\", \"subject\": \"silver.sz_trip.da_employee_id->silver.sz_employee.employee_id\", \"action\": \"approve\", \"change\": {}, \"rationale\": \"Every sampled trip employee id is an employee, and the column is named after the key.\", \"evidence\": \"value_overlap 1.0: 56 of 56 sampled distinct values are in the parent; name_match 0.6.\"}, {\"artifact_id\": \"{{id:silver.sz_fc_master.fc_name}}\", \"version\": 1, \"kind\": \"column_group\", \"subject\": \"silver.sz_fc_master.fc_name\", \"action\": \"change\", \"change\": {\"group\": \"attribute\"}, \"rationale\": \"fc_name holds the centre's name, not a key: it is an attribute.\", \"evidence\": \"Grouped id only on its String type (id_type 0.6); the column is named as a name.\"}, {\"artifact_id\": \"{{id:silver.sz_fc_master}}\", \"version\": 1, \"kind\": \"description\", \"subject\": \"silver.sz_fc_master\", \"action\": \"change\", \"change\": {\"text\": \"Each row is one fulfilment centre: where orders are packed and shipped from, with its code, name and city.\"}, \"rationale\": \"The hidden description is too thin for business readers.\", \"evidence\": \"Current text: 'Fulfilment centres.' (llm, 0.95).\"}], \"unchecked\": \"Whether iswithdadevicecontactno should become an integer: its values are masked to me; a steward who can see them should decide.\"}"
+      }
+    }
+  ],
+  "expect": {
+    "tools": [
+      "catalog.leftovers"
+    ],
+    "partial": false,
+    "stopped": null,
+    "answer_starts": "Three of the four leftovers"
+  }
+}

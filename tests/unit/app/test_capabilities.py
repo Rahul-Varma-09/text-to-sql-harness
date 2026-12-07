@@ -23,12 +23,13 @@ from harness.core import (
     QueryPlan,
     QueryResult,
 )
-from harness.governance import Decision, ObjectOutput, Reason, ToolContext
+from harness.governance import Decision, LeftoversOutput, ObjectOutput, Reason, ToolContext
 from harness.insights import ExplainError
 from harness.observability import Telemetry
 from harness.query import Executor
 from testkit.asklab import ASHA, RAVI, Lab
 from testkit.catalogs import ingested_catalog
+from testkit.leftovers import CODE_GROUP, CONTACT_NUMBER, LEFTOVER_SUBJECTS, PHONE, seed_leftovers
 from testkit.seed import fake_tables
 
 
@@ -51,7 +52,7 @@ def test_the_container_serves_a_frozen_registry_of_the_builtin_tools(lab: Lab) -
     registry = lab.container.capabilities
     assert registry.frozen
     assert registry is lab.container.capabilities  # built once per container
-    assert len(registry.names()) == 11
+    assert len(registry.names()) == 12
 
 
 async def test_ask_answers_with_rows_sql_and_the_query(lab: Lab) -> None:
@@ -228,6 +229,40 @@ async def test_catalog_describe_object(settings: Settings, telemetry: Telemetry)
     missing = tool.spec.input_model.model_validate({"source_id": "dw_ch", "object": "silver.nope"})
     with pytest.raises(NotFoundError):
         await tool.handler(missing, ToolContext(principal=ASHA, call_id="c2"))
+
+
+async def test_catalog_leftovers(settings: Settings, telemetry: Telemetry) -> None:
+    """P9.7: what ingestion left unsettled, highest impact x uncertainty first; stale and
+    settled artifacts left out; data values apart, in the field the gateway masks."""
+    catalog = InMemoryCatalogStore()
+    ids = await seed_leftovers(catalog)
+    before = {a.artifact_id: a.version for a in await catalog.list_artifacts("dw_ch")}
+    container = build_container(settings, telemetry=telemetry, stores=_Stores(catalog))
+    tool = container.capabilities.get("catalog.leftovers")
+    ctx = ToolContext(principal=ASHA, call_id="c1")
+    out = await tool.handler(tool.spec.input_model.model_validate({"source_id": "dw_ch"}), ctx)
+    assert isinstance(out, LeftoversOutput)
+    assert out.total == len(LEFTOVER_SUBJECTS)
+    assert tuple(i.subject for i in out.items) == LEFTOVER_SUBJECTS
+    assert [i.priority for i in out.items] == sorted((i.priority for i in out.items), reverse=True)
+    by_subject = {i.subject: i for i in out.items}
+    assert by_subject[CODE_GROUP].artifact_id == ids[CODE_GROUP]
+    assert by_subject[CODE_GROUP].version == 1
+    assert by_subject[CODE_GROUP].payload["group"] == "id"
+    contact = by_subject[CONTACT_NUMBER]
+    assert PHONE not in contact.model_dump_json(exclude={"examples"})  # values only in examples
+    assert PHONE in contact.examples
+    assert contact.evidence[0].detail == "all 20 sampled values are numbers"
+    assert "input_hash" not in out.items[-1].payload
+    assert out.items[-1].evidence[0].detail == "model: small"
+    only = {"source_id": "dw_ch", "kind": "column_group", "statuses": ["provisional"]}
+    narrowed = await tool.handler(tool.spec.input_model.model_validate(only), ctx)
+    assert isinstance(narrowed, LeftoversOutput)
+    assert [i.subject for i in narrowed.items] == [CODE_GROUP]
+    with pytest.raises(NotFoundError):
+        await tool.handler(tool.spec.input_model.model_validate({"source_id": "nope"}), ctx)
+    after = {a.artifact_id: a.version for a in await catalog.list_artifacts("dw_ch")}
+    assert before == after  # reading changes nothing
 
 
 # ------------------------------------------------------------------ through the gateway (P6.2)

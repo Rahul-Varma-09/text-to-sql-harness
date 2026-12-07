@@ -151,6 +151,7 @@ enforce. `SpecPolicy` (allow what the spec allows) remains for tests.
 | `semantic.search` | catalog readers | Semantic-layer cards by meaning. |
 | `semantic.describe` | catalog readers | A metric's or dimension's definition and certification. |
 | `catalog.describe_object` | catalog readers | A table's columns and profiles; `columns[].top_values` is sensitive. |
+| `catalog.leftovers` | data stewards, Domain Heads, admins | What ingestion left provisional, in review or hidden in a source, ranked by impact x uncertainty, each with its version, payload and evidence (P9.7, the Metadata Steward's list); data values sit apart in `items[].examples`, sensitive (cleared for stewards and admins, never for agents; policy rule `stewards-see-leftover-values`, policy v5). Reads only. |
 | `insights.explain_change` | everyone | Why a metric moved between two periods: each segment's part of the change, by dimension, with the queries (P7.4, `harness.insights`). Budget 3. |
 | `insights.preview_digest` | analysts, Domain Heads, admins | The digest that would go out now: open findings narrated, most at stake first, Laya's rejects left out (P7.9). Budget 3. |
 | `insights.send_digest` | analysts, Domain Heads, admins | **External, always held for approval**: email a digest of exactly the named findings (P7.9); Laya's verdict on them is attached for the approver. Budget 5. |

@@ -149,6 +149,7 @@ def test_every_builtin_tool_registers_and_only_delivery_needs_approval() -> None
     registry = CapabilityRegistry(Tool(s, handler) for s in BUILTIN_SPECS).freeze()
     assert registry.names() == [
         "catalog.describe_object",
+        "catalog.leftovers",
         "insights.create_ticket",
         "insights.explain_change",
         "insights.preview_digest",
@@ -174,6 +175,11 @@ def test_builtin_roles_match_who_reads_through_the_api() -> None:
     assert Role.VIEWER not in by_name["semantic.search"].roles
     assert Role.VIEWER not in by_name["catalog.describe_object"].roles
     assert by_name["catalog.describe_object"].sensitive_fields == ("columns[].top_values",)
+    # leftovers are for the people who decide them in the review queue (P9.7)
+    assert by_name["catalog.leftovers"].roles == frozenset(
+        {Role.DATA_STEWARD, Role.DOMAIN_HEAD, Role.ADMIN}
+    )
+    assert by_name["catalog.leftovers"].sensitive_fields == ("items[].examples",)
 
 
 @pytest.mark.parametrize("built", BUILTIN_SPECS, ids=lambda s: s.name)

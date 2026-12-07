@@ -416,7 +416,9 @@ def test_the_container_has_a_governed_orchestrator_per_lane(
     assert set(lanes) == {"interactive", "background"}
     assert lanes["interactive"] is lanes["background"]  # both in_process: one instance
     assert isinstance(lanes["interactive"].inner, InProcessOrchestrator)
-    assert lanes["interactive"].kinds() == frozenset({"agent.analyst", "agent.growth_advisor"})
+    assert lanes["interactive"].kinds() == frozenset(
+        {"agent.analyst", "agent.growth_advisor", "agent.metadata_steward"}
+    )
 
 
 def test_an_unknown_orchestrator_is_refused(settings: Settings, telemetry: Telemetry) -> None:

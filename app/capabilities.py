@@ -4,9 +4,9 @@ the gateway (P6.2) to have checked the caller and the input; they still act as t
 (the principal's database role, conversation ownership), never as the service.
 """
 
-from typing import Any
+from typing import Any, Final
 
-from harness.core import Dimension, Metric, NotFoundError, Scalar
+from harness.core import ArtifactStatus, Dimension, Metric, NotFoundError, Scalar
 from harness.governance import (
     ASK,
     CONVERSATION,
@@ -14,6 +14,7 @@ from harness.governance import (
     DESCRIBE_MEMBER,
     DESCRIBE_OBJECT,
     EXPLAIN_CHANGE,
+    LEFTOVERS,
     LIST_SKILLS,
     LOAD_SKILL,
     PREVIEW_DIGEST,
@@ -37,6 +38,10 @@ from harness.governance import (
     DigestOutput,
     ExplainChangeInput,
     ExplainChangeOutput,
+    Leftover,
+    LeftoverEvidence,
+    LeftoversInput,
+    LeftoversOutput,
     ListSkillsInput,
     ListSkillsOutput,
     LoadSkillInput,
@@ -54,6 +59,23 @@ from harness.governance import (
     Tool,
     ToolContext,
 )
+
+DATA_KEYS: Final = frozenset({"examples"})
+"""Payload keys that hold data values: a leftover carries them apart, as a sensitive field."""
+BOOKKEEPING_KEYS: Final = frozenset({"input_hash"})
+"""Payload keys only ingestion needs."""
+EXAMPLES_MARK: Final = ", e.g. "
+"""Evidence details quote sample values after this; they move to the masked examples."""
+
+
+def _evidence_detail(details: dict[str, Any]) -> tuple[str, tuple[str, ...]]:
+    """An evidence item's detail without data values, and the values it quoted."""
+    detail = details.get("detail")
+    if not isinstance(detail, str):
+        return ", ".join(f"{k}: {v}" for k, v in sorted(details.items())), ()
+    head, mark, tail = detail.partition(EXAMPLES_MARK)
+    values = tuple(v.strip() for v in tail.split(",") if v.strip()) if mark else ()
+    return head, values
 
 
 def _scalar(value: Any) -> Scalar | None:
@@ -191,6 +213,48 @@ def build_capabilities(container: Any) -> CapabilityRegistry:
             columns=tuple(columns),
         )
 
+    async def leftovers(args: LeftoversInput, _: ToolContext) -> LeftoversOutput:
+        if await container.stores.catalog.get_source(args.source_id) is None:
+            raise NotFoundError(f"source {args.source_id!r} is not in the catalog")
+        page = await container.review.leftovers(
+            args.source_id,
+            kind=args.kind,
+            statuses=frozenset(ArtifactStatus(s) for s in args.statuses),
+            limit=args.limit,
+            offset=args.offset,
+        )
+        items = []
+        for item in page.items:
+            found = item.payload.get("examples")
+            examples = [str(v) for v in found] if isinstance(found, list) else []
+            evidence = []
+            for e in item.evidence:
+                detail, quoted = _evidence_detail(e.details)
+                examples += [v for v in quoted if v not in examples]
+                evidence.append(LeftoverEvidence(kind=e.kind, score=e.score, detail=detail))
+            items.append(
+                Leftover(
+                    artifact_id=item.artifact_id,
+                    version=item.version,
+                    kind=item.kind,
+                    subject=item.subject,
+                    status=item.status.value,
+                    confidence=item.confidence,
+                    impact=item.impact,
+                    priority=item.priority,
+                    payload={
+                        k: v
+                        for k, v in item.payload.items()
+                        if k not in DATA_KEYS | BOOKKEEPING_KEYS
+                    },
+                    examples=tuple(examples),
+                    reason=item.reason,
+                    evidence=tuple(evidence),
+                    updated_by=item.updated_by,
+                )
+            )
+        return LeftoversOutput(source_id=args.source_id, total=page.total, items=tuple(items))
+
     async def explain_change(args: ExplainChangeInput, ctx: ToolContext) -> ExplainChangeOutput:
         from app.insights import QueriesAs
         from harness.insights import ChangeRequest
@@ -325,6 +389,7 @@ def build_capabilities(container: Any) -> CapabilityRegistry:
         Tool(SEARCH, search),
         Tool(DESCRIBE_MEMBER, describe_member),
         Tool(DESCRIBE_OBJECT, describe_object),
+        Tool(LEFTOVERS, leftovers),
         Tool(EXPLAIN_CHANGE, explain_change),
         Tool(PREVIEW_DIGEST, preview_digest),
         Tool(SEND_DIGEST, send_digest),
