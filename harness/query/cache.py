@@ -26,6 +26,7 @@ miss and is removed."""
 import hashlib
 import json
 import logging
+from collections.abc import Callable
 from datetime import datetime
 from typing import Final
 
@@ -199,7 +200,7 @@ class SemanticCache(_Cache):
         clock: Clock,
         *,
         ttl_s: int,
-        answer_style: str,
+        answer_style: str | Callable[[], str],
         tracer: Tracer | None = None,
     ) -> None:
         """``answer_style`` identifies how answers are written (the composer's skill hash and
@@ -214,7 +215,7 @@ class SemanticCache(_Cache):
                 "plan": resolved,
                 "model": model_version,
                 "scope": _scope(principal),
-                "style": self._style,
+                "style": self._style() if callable(self._style) else self._style,
             }
         )
         return f"{SEMANTIC_PREFIX}{digest}"

@@ -58,7 +58,7 @@ from harness.query.numbers import (
     supported,
 )
 from harness.query.summary import Group, MetricSummary, Summary
-from harness.skills import Skill
+from harness.skills import SkillText
 
 log = logging.getLogger(__name__)
 
@@ -554,7 +554,7 @@ class Composer:
     def __init__(
         self,
         llm: LlmClient,
-        skill: Skill,
+        skill: SkillText,
         *,
         max_tokens: int,
         repair_max: int,

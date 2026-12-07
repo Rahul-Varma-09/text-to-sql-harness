@@ -155,6 +155,8 @@ enforce. `SpecPolicy` (allow what the spec allows) remains for tests.
 | `insights.preview_digest` | analysts, Domain Heads, admins | The digest that would go out now: open findings narrated, most at stake first, Laya's rejects left out (P7.9). Budget 3. |
 | `insights.send_digest` | analysts, Domain Heads, admins | **External, always held for approval**: email a digest of exactly the named findings (P7.9); Laya's verdict on them is attached for the approver. Budget 5. |
 | `insights.create_ticket` | analysts, Domain Heads, admins | **External, always held for approval**: one finding written up as a ticket (P7.9). Budget 3. |
+| `skills.list_skills` | everyone | The active skills, each with its name, version and one-line description (P9.2, `harness.skills`): read first, then load only what the task needs. |
+| `skills.load_skill` | everyone | One active skill's full instructions, version and content hash (P9.2); a skill with no active version is not found. |
 
 Handlers live in the application layer (`app/capabilities.py`, `Container.capabilities`),
 which holds the services; they act as the caller (database role, conversation ownership).

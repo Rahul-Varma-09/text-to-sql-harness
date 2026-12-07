@@ -18,6 +18,7 @@ from app.routers import (
     ask,
     auth,
     config,
+    forecasts,
     health,
     insights,
     review,
@@ -43,6 +44,7 @@ ROUTERS: Mapping[str, APIRouter] = {
     "sessions": sessions.router,
     "approvals": approvals.router,
     "insights": insights.router,
+    "forecasts": forecasts.router,
     "admin": admin.router,
 }
 """Route key (a RouteSettings field) -> router. Feature routers register here as they land."""
@@ -65,6 +67,8 @@ def create_app(settings: Settings | None = None, *, container: Container | None 
         await container.stores.open()
         try:
             await container.auth.ensure_bootstrap_admin()
+            await container.sync_skills()  # SKILLS_DIR's versions in the registry (P9.1)
+            await container.refresh_skills()  # the pipeline uses the active versions (P9.2)
             # loading the gateway checks the tool policy: a bad one stops start-up
             log.info("tool policy %s", container.gateway.policy_version)
             # the semantic store may have changed while the app was down (it is files)

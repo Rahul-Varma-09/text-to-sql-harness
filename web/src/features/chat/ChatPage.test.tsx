@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { testConfig } from "../../test/config";
 import { SQL, answered, type FakeAskBackend } from "../../test/askBackend";
+import { BLOCK } from "../../test/forecastsBackend";
 import { installAskBackend, installAuthBackend, renderApp } from "../../test/render";
 import type { AskEvent } from "./types";
 
@@ -156,5 +157,18 @@ describe("chat", () => {
     await ask(user, "orders last month");
     await within(log()).findByText("Fresh start.");
     expect(backend.requests[1]).toEqual({ question: "orders last month" });
+  });
+});
+
+describe("chat forecasts", () => {
+  it("shows the series' published forecast under the answer", async () => {
+    const { backend, user } = await openChat();
+    const events = answered("s-1", 1);
+    const done = events.pop() as AskEvent;
+    backend.next({ kind: "stream", events: [...events, { type: "forecast", forecast: BLOCK }, done] });
+    await ask(user, "weekly revenue over the last 3 months");
+    await within(log()).findByRole("article", { name: "Answer" });
+    const block = await within(log()).findByRole("region", { name: "Forecast" });
+    expect(within(block).getByRole("heading", { name: "Forecast: Weekly revenue, overall" })).toBeInTheDocument();
   });
 });

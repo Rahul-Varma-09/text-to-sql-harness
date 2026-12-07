@@ -3,8 +3,11 @@ service principal under FORECAST_DB_ROLE, with no model involved."""
 
 from typing import TYPE_CHECKING
 
+from pydantic import JsonValue
+
 from app.insights import QueriesAs
-from harness.core import Principal, PrincipalKind, Role
+from harness.core import Principal, PrincipalKind, QueryIR, Role
+from harness.forecast import ForecastService
 
 if TYPE_CHECKING:
     from app.container import Container
@@ -27,3 +30,14 @@ class ForecastQueries(QueriesAs):
 
     def __init__(self, container: Container) -> None:
         super().__init__(container, forecast_principal(container.settings.forecast.db_role))
+
+
+class ChatForecasts:
+    """The query plane's ``ForecastLookup``: a chat answer's published forecast, as JSON."""
+
+    def __init__(self, service: ForecastService) -> None:
+        self._service = service
+
+    async def for_query(self, ir: QueryIR) -> dict[str, JsonValue] | None:
+        block = await self._service.for_query(ir)
+        return block.model_dump(mode="json") if block is not None else None

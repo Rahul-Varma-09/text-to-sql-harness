@@ -2,6 +2,7 @@
  * The ask stream's events (harness/query/ask.py), as the API sends them: one per
  * server-sent event, `event: <type>` and `data: <json>`. Field names match the API's.
  */
+import type { ForecastBlockData } from "../forecasts/api";
 
 export type Stage =
   | "route"
@@ -134,6 +135,11 @@ export interface AnswerEvent {
   readonly type: "answer";
   readonly answer: Answer;
 }
+/** The published forecast of the series the answer shows over time (P8.8). */
+export interface ForecastEvent {
+  readonly type: "forecast";
+  readonly forecast: ForecastBlockData;
+}
 export interface ErrorEvent {
   readonly type: "error";
   readonly stage: Stage;
@@ -157,6 +163,7 @@ export type AskEvent =
   | CacheEvent
   | ResultEvent
   | AnswerEvent
+  | ForecastEvent
   | ErrorEvent
   | DoneEvent;
 
@@ -168,6 +175,7 @@ export const EVENT_TYPES: ReadonlySet<AskEvent["type"]> = new Set([
   "cache",
   "result",
   "answer",
+  "forecast",
   "error",
   "done",
 ]);

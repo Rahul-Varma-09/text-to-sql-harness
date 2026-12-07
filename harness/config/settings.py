@@ -496,6 +496,10 @@ class SkillsSettings(BaseModel):
 
     dir: str
     pinned: Csv
+    promote_metric: Annotated[str, Field(min_length=1)]
+    """The eval score a candidate may not be worse on than the active version (P9.1)."""
+    promote_tolerance: Annotated[float, Field(ge=0)]
+    """How much worse on that score still promotes."""
 
     @field_validator("pinned")
     @classmethod
@@ -619,6 +623,17 @@ class ForecastSettings(BaseModel):
     template is used."""
     explain_cache_ttl_s: PositiveInt
     """How long a model-written explanation is reused while its forecast is unchanged."""
+    schedule_cron: OptionalStr
+    """When Beat runs the forecasts (P8.8; five cron fields, on the forecast queue); empty =
+    no schedule."""
+
+    @field_validator("schedule_cron")
+    @classmethod
+    def _five_fields(cls, value: str | None) -> str | None:
+        if value is not None and len(value.split()) != 5:
+            raise ValueError("needs 5 cron fields: minute hour day-of-month month day-of-week")
+        return value
+
     reconcile_method: Literal["wls_var", "structural", "ols", "bottom_up"]
     """How forecasts are made to add up the hierarchy (P8.4): wls_var moves the forecasts
     with the largest backtest error most."""
@@ -675,6 +690,27 @@ class OrchestrationSettings(BaseModel):
     """A task's tool budget when its envelope sets none (capped at its submitter's)."""
     board_size: PositiveInt
     """Tasks the task board keeps, newest first (finished ones drop off first)."""
+
+
+class AgentSettings(BaseModel):
+    """The agent runtime loop (P9.3): how it stops. Each agent's own budget (steps, tokens,
+    deadline) comes with its task's envelope."""
+
+    model_config = section("AGENT_")
+
+    breaker_failures: PositiveInt
+    """Failures in a row (a tool refused or failed, an unusable model answer) that stop a task."""
+    repeat_limit: PositiveInt
+    """Times the same tool call with the same arguments may run before the task is stopped."""
+    chars_per_token: Annotated[float, Field(gt=0)]
+    """For estimating whether the next turn's prompt fits in what is left of the budget."""
+    observation_chars: PositiveInt
+    """A tool result longer than this is cut before the model sees it."""
+    final_reserve_tokens: PositiveInt
+    """Input tokens that must be left for a wrap-up turn when a task is stopped early; with
+    fewer, its partial answer is assembled from what it found."""
+    deadline_margin_s: Annotated[float, Field(ge=0)]
+    """No turn starts this close to a task's deadline."""
 
 
 class GovernanceSettings(BaseModel):
@@ -895,6 +931,7 @@ class Settings(BaseModel):
     evals: EvalSettings
     governance: GovernanceSettings
     orchestration: OrchestrationSettings
+    agent: AgentSettings
     insights: InsightsSettings
     laya: LayaSettings
     forecast: ForecastSettings

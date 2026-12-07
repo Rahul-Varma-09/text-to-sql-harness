@@ -28,7 +28,7 @@ from harness.observability import Tracer
 from harness.query.retrieval import Retrieval
 from harness.query.router import PreviousTurn
 from harness.query.validate import IRIssue, parse_ir
-from harness.skills import Skill
+from harness.skills import SkillText
 
 log = logging.getLogger(__name__)
 
@@ -128,7 +128,7 @@ class IRGenerator:
     def __init__(
         self,
         llm: LlmClient,
-        skill: Skill,
+        skill: SkillText,
         *,
         max_tokens: int,
         repair_max: int,

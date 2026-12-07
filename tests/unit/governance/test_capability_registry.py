@@ -157,6 +157,8 @@ def test_every_builtin_tool_registers_and_only_delivery_needs_approval() -> None
         "query.conversation",
         "semantic.describe",
         "semantic.search",
+        "skills.list_skills",
+        "skills.load_skill",
     ]
     delivery = {"insights.send_digest", "insights.create_ticket"}
     for s in registry.specs():

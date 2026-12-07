@@ -11,7 +11,7 @@ from app.caches import build_cache
 from app.capabilities import build_capabilities
 from app.compilers import build_compiler
 from app.delivery import build_delivery
-from app.forecast import ForecastQueries
+from app.forecast import ChatForecasts, ForecastQueries
 from app.insights import LayaReviewer, SweepQueries
 from app.llm import build_llm
 from app.orchestrators import Lane, build_orchestrators
@@ -36,6 +36,7 @@ from harness.forecast import (
     Backtester,
     ForecastExplainer,
     ForecastPipeline,
+    ForecastService,
     ModelOptions,
     ModelSet,
     Publisher,
@@ -101,7 +102,13 @@ from harness.observability import (
     configure_tracing,
     load_prices,
 )
-from harness.orchestration import GovernedOrchestrator, TaskHandler
+from harness.orchestration import (
+    AgentLimits,
+    AgentProfile,
+    AgentRuntime,
+    GovernedOrchestrator,
+    TaskHandler,
+)
 from harness.query import (
     AskPipeline,
     Composer,
@@ -124,7 +131,7 @@ from harness.semantic import (
     SemanticService,
     YamlSemanticStore,
 )
-from harness.skills import load_skill, parse_pins
+from harness.skills import ActiveSkill, SkillLoader, SkillRegistry, load_skill, parse_pins
 
 log = logging.getLogger(__name__)
 
@@ -197,6 +204,9 @@ class Container:
     """Capability tokens for the gateway (P6.4): signed, revocable, with the kill switch."""
     approvals: ApprovalService
     """Tool calls held for a person's approval (P6.5), on the event store."""
+    skill_slots: dict[str, ActiveSkill]
+    """The pipeline's skills (P9.2): the pinned SKILL.md at build, then the registry's active
+    version from start-up on, swapped by ``refresh_skills``."""
 
     @property
     def users(self) -> UserStore:
@@ -257,6 +267,27 @@ class Container:
     def capabilities(self) -> CapabilityRegistry:
         """Every agent-facing tool (P6.1), frozen; the gateway (P6.2) serves it."""
         return build_capabilities(self)
+
+    def agent(self, profile: AgentProfile) -> AgentRuntime:
+        """An agent of ``profile`` on the governed path (P9.3): the frontier model, the tool
+        catalogue, the task board scoped to each task, the AGENT_* limits. Register its
+        ``handler()`` under ``profile.kind`` in ``task_handlers``."""
+        a = self.settings.agent
+        return AgentRuntime(
+            profile,
+            self.llm,
+            self.capabilities.describe(),
+            self.task_board,
+            self.clock,
+            AgentLimits(
+                breaker_failures=a.breaker_failures,
+                repeat_limit=a.repeat_limit,
+                chars_per_token=a.chars_per_token,
+                observation_chars=a.observation_chars,
+                final_reserve_tokens=a.final_reserve_tokens,
+                deadline_margin_s=a.deadline_margin_s,
+            ),
+        )
 
     @cached_property
     def task_handlers(self) -> dict[str, TaskHandler]:
@@ -352,14 +383,9 @@ class Container:
     @cached_property
     def narrator(self) -> Narrator:
         """Findings explained by the small model with insight-narration (P7.8)."""
-        skill = load_skill(
-            Path(self.settings.skills.dir),
-            NARRATION_SKILL,
-            parse_pins(self.settings.skills.pinned),
-        )
         return Narrator(
             self.llm,
-            skill,
+            self.skill_slots[NARRATION_SKILL],
             max_tokens=self.settings.insights.narrate_max_tokens,
             repair_max=self.settings.insights.narrate_repair_max,
             grouping=self.settings.query.number_grouping,
@@ -493,15 +519,10 @@ class Container:
     @cached_property
     def forecast_explainer(self) -> ForecastExplainer:
         """Forecasts explained by the small model with forecast-explainer (P8.7)."""
-        skill = load_skill(
-            Path(self.settings.skills.dir),
-            EXPLAINER_SKILL,
-            parse_pins(self.settings.skills.pinned),
-        )
         f = self.settings.forecast
         return ForecastExplainer(
             self.llm,
-            skill,
+            self.skill_slots[EXPLAINER_SKILL],
             max_tokens=f.explain_max_tokens,
             repair_max=f.explain_repair_max,
             grouping=self.settings.query.number_grouping,
@@ -509,6 +530,60 @@ class Container:
             cache=self.cache,
             cache_ttl_s=f.explain_cache_ttl_s,
         )
+
+    @cached_property
+    def forecast_service(self) -> ForecastService:
+        """Forecasts run, stored and read (P8.8): the explorer, scenarios, chat."""
+        return ForecastService(
+            self.forecaster,
+            self.stores.forecasts,
+            self.scenarios,
+            self.forecast_explainer,
+            self.semantic.model,
+        )
+
+    @cached_property
+    def skills_registry(self) -> SkillRegistry:
+        """Skill versions, hashes, eval scores; promote and roll back (P9.1)."""
+        s = self.settings.skills
+        return SkillRegistry(
+            self.stores.skills,
+            self.stores.audit,
+            self.clock,
+            promote_metric=s.promote_metric,
+            promote_tolerance=s.promote_tolerance,
+        )
+
+    @cached_property
+    def skill_loader(self) -> SkillLoader:
+        """Active skills only, listed then loaded on demand (P9.2)."""
+        return SkillLoader(self.skills_registry)
+
+    async def refresh_skills(self) -> list[str]:
+        """Point the pipeline's skill slots at the registry's active versions; the refs that
+        changed. Called at start-up and after a promotion or rollback."""
+        changed = await self.skill_loader.refresh(self.skill_slots)
+        if changed:
+            log.info("skills now active in the pipeline: %s", ", ".join(changed))
+        return changed
+
+    async def sync_skills(self) -> None:
+        """Register SKILLS_DIR's versions; a skill edited without a new version is logged."""
+        report = await self.skills_registry.sync(
+            Path(self.settings.skills.dir), parse_pins(self.settings.skills.pinned)
+        )
+        for mismatch in report.mismatched:
+            log.error(
+                "skill %s changed without a new metadata.version (registered %s, file %s); "
+                "it isn't registered",
+                mismatch.ref,
+                mismatch.registered_hash[:12],
+                mismatch.file_hash[:12],
+            )
+        for folder, error in report.invalid.items():
+            log.error("skill folder %s can't be read: %s", folder, error)
+        if report.registered:
+            log.info("skills registered: %s", ", ".join(report.registered))
 
     @cached_property
     def change_explainer(self) -> ChangeExplainer:
@@ -566,6 +641,7 @@ class Container:
             result_cache=self.result_cache,
             model=self.semantic.model,
             unrestricted_roles=frozenset(s.role for s in self.settings.sources.values() if s.role),
+            forecasts=ChatForecasts(self.forecast_service),
             tracer=self.retriever_tracer,
         )
 
@@ -611,7 +687,11 @@ def build_container(
     query_tracer = Tracer("query", telemetry.provider)
     compiler = build_compiler(settings, clock)
     pins = parse_pins(settings.skills.pinned)
-    compose_skill = load_skill(Path(settings.skills.dir), COMPOSE_SKILL, pins)
+    slots = {
+        name: ActiveSkill(load_skill(Path(settings.skills.dir), name, pins))
+        for name in (IR_SKILL, DELTA_SKILL, COMPOSE_SKILL, NARRATION_SKILL, EXPLAINER_SKILL)
+    }
+    compose_skill = slots[COMPOSE_SKILL]
     cache = build_cache(settings)
     ingestion = IngestionService(
         settings.sources,
@@ -703,7 +783,7 @@ def build_container(
         retriever=Retriever(card_index, value_index, settings.retrieval, tracer=query_tracer),
         ir_generator=IRGenerator(
             llm,
-            load_skill(Path(settings.skills.dir), IR_SKILL, pins),
+            slots[IR_SKILL],
             max_tokens=settings.query.ir_max_tokens,
             repair_max=settings.query.repair_max,
             max_rows=settings.query.max_rows,
@@ -753,13 +833,15 @@ def build_container(
             cache,
             clock,
             ttl_s=settings.cache.ttl_s,
-            answer_style=f"{compose_skill.content_hash}:{settings.query.number_grouping}:"
-            f"{settings.query.currency_symbol or ''}",
+            answer_style=lambda: (
+                f"{compose_skill.content_hash}:"
+                f"{settings.query.number_grouping}:{settings.query.currency_symbol or ''}"
+            ),
             tracer=query_tracer,
         ),
         delta_generator=DeltaGenerator(
             llm,
-            load_skill(Path(settings.skills.dir), DELTA_SKILL, pins),
+            slots[DELTA_SKILL],
             max_tokens=settings.query.delta_max_tokens,
             repair_max=settings.query.repair_max,
             max_rows=settings.query.max_rows,
@@ -775,6 +857,7 @@ def build_container(
             approver_roles=frozenset(settings.governance.approver_roles),
             reviewer=reviewer,
         ),
+        skill_slots=slots,
     )
     reviewer.bind(container)
     return container

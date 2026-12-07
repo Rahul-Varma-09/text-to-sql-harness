@@ -31,6 +31,9 @@ BEAT_RECALIBRATE = "recalibrate-tier-thresholds"
 INSIGHTS_QUEUE = "insights"
 INSIGHTS_SWEEP = "t2s.insights.sweep"
 BEAT_INSIGHTS_SWEEP = "insights-sweep"
+FORECAST_QUEUE = "forecast"
+FORECAST_RUN = "t2s.forecast.run"
+BEAT_FORECAST_RUN = "forecast-run"
 IN_PROCESS_BROKER = "memory://"
 IN_PROCESS_BACKEND = "cache+memory://"
 
@@ -38,6 +41,7 @@ IngestRunner = Callable[[str, bool], Awaitable[RunSummary]]
 SourceLister = Callable[[], Awaitable[Sequence[str]]]
 Recalibrator = Callable[[str], Awaitable[object]]
 SweepRunner = Callable[[], Awaitable[dict[str, JsonValue]]]
+ForecastRunner = Callable[[], Awaitable[dict[str, JsonValue]]]
 
 
 class JobsConfigError(ValueError):
@@ -55,6 +59,11 @@ def _configure(app: Celery, settings: Settings, *, eager: bool) -> None:
         raise JobsConfigError(
             f"CELERY_QUEUES={','.join(celery.queues)} must include {INSIGHTS_QUEUE!r}: "
             "INSIGHTS_SCHEDULE_CRON schedules the sweep there"
+        )
+    if settings.forecast.schedule_cron and FORECAST_QUEUE not in celery.queues:
+        raise JobsConfigError(
+            f"CELERY_QUEUES={','.join(celery.queues)} must include {FORECAST_QUEUE!r}: "
+            "FORECAST_SCHEDULE_CRON schedules the forecast run there"
         )
     names = dict.fromkeys([celery.default_queue, *celery.queues])
     beat: dict[str, Any] = {}
@@ -78,6 +87,12 @@ def _configure(app: Celery, settings: Settings, *, eager: bool) -> None:
             "schedule": parse_cron(settings.insights.schedule_cron, key="INSIGHTS_SCHEDULE_CRON"),
             "options": {"queue": INSIGHTS_QUEUE},
         }
+    if settings.forecast.schedule_cron:
+        beat[BEAT_FORECAST_RUN] = {
+            "task": FORECAST_RUN,
+            "schedule": parse_cron(settings.forecast.schedule_cron, key="FORECAST_SCHEDULE_CRON"),
+            "options": {"queue": FORECAST_QUEUE},
+        }
     app.conf.update(
         broker_url=celery.broker_url.get_secret_value() if celery.broker_url else IN_PROCESS_BROKER,
         result_backend=(
@@ -92,6 +107,7 @@ def _configure(app: Celery, settings: Settings, *, eager: bool) -> None:
             INGEST_ALL: {"queue": INGEST_QUEUE},
             RECALIBRATE: {"queue": INGEST_QUEUE},
             INSIGHTS_SWEEP: {"queue": INSIGHTS_QUEUE},
+            FORECAST_RUN: {"queue": FORECAST_QUEUE},
         },
         task_time_limit=celery.task_time_limit_s,
         worker_concurrency=celery.worker_concurrency,
@@ -124,6 +140,7 @@ def create_worker(
     sources: SourceLister,
     recalibrate: Recalibrator | None = None,
     sweep: SweepRunner | None = None,
+    forecast: ForecastRunner | None = None,
     eager: bool = False,
 ) -> Celery:
     """The worker and Beat app, with the ingestion tasks registered. ``eager`` runs tasks in
@@ -166,5 +183,12 @@ def create_worker(
         if sweep is None:
             return {"skipped": "no sweep is configured in this worker"}
         return asyncio.run(sweep())
+
+    @app.task(name=FORECAST_RUN, shared=False)
+    def forecast_run() -> dict[str, JsonValue]:
+        """Build, backtest, publish and store every forecast series (P8.8)."""
+        if forecast is None:
+            return {"skipped": "no forecast run is configured in this worker"}
+        return asyncio.run(forecast())
 
     return app

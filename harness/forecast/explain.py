@@ -54,7 +54,7 @@ from harness.query import (
     iso_dates,
     supported,
 )
-from harness.skills import Skill
+from harness.skills import SkillText
 
 log = logging.getLogger(__name__)
 
@@ -179,7 +179,7 @@ class _Writer:
 
 
 def _series(node: PublishedNode) -> str:
-    return node.label
+    return "the whole business" if not node.key else node.label
 
 
 def build_explanation_sheet(
@@ -339,7 +339,7 @@ class ForecastExplainer:
     def __init__(
         self,
         llm: LlmClient,
-        skill: Skill,
+        skill: SkillText,
         *,
         max_tokens: int,
         repair_max: int,

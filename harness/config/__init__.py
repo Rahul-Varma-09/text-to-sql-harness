@@ -11,6 +11,7 @@ from harness.config.loader import (
     static_keys,
 )
 from harness.config.settings import (
+    AgentSettings,
     ApiSettings,
     AppSettings,
     AuthSettings,
@@ -36,6 +37,7 @@ from harness.config.settings import (
 )
 
 __all__ = [
+    "AgentSettings",
     "ApiSettings",
     "AppSettings",
     "AuthSettings",

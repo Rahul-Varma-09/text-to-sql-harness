@@ -388,3 +388,59 @@ async def test_feedback_on_a_turn_still_being_answered_is_a_conflict(lab: Lab) -
         url = _sessions_url(lab, f"/{state.session_id}/turns/1/feedback")
         response = client.post(url, json={"rating": "up"}, headers=lab.headers())
     assert response.status_code == 409
+
+
+# ------------------------------------------------------------------ forecasts (P8.8)
+
+
+class _Forecasts:
+    """Stands in for the forecast service: a published block, or a broken lookup."""
+
+    def __init__(self, broken: bool = False) -> None:
+        self.broken = broken
+        self.asked: list[Any] = []
+
+    async def for_query(self, ir: Any) -> Any:
+        self.asked.append(ir)
+        if self.broken:
+            raise RuntimeError("the forecast store is down")
+        from harness.forecast import ForecastBlock
+        from testkit.forecasts import TOTAL, WEEKLY_REVENUE
+
+        return ForecastBlock(
+            spec_id="weekly-revenue",
+            title="Weekly revenue",
+            metric="orders.revenue",
+            granularity=WEEKLY_REVENUE.granularity,
+            version=WEEKLY_REVENUE.version,
+            published_at=WEEKLY_REVENUE.published_at,
+            label="overall",
+            periods=WEEKLY_REVENUE.periods,
+            point=TOTAL.point,
+            intervals=TOTAL.intervals,
+            model="ets",
+            label_model="ETS(A,N,N)",
+            fallback=False,
+        )
+
+
+def test_an_answer_with_a_published_forecast_ends_with_it(client: TestClient, lab: Lab) -> None:
+    stub = _Forecasts()
+    lab.container.__dict__["forecast_service"] = stub
+    events = _ask(client, lab, "shipments by channel")
+    assert _types(events) == [*FULL[:-1], "forecast", "done"]
+    forecast = events[-2]["forecast"]
+    assert (forecast["spec_id"], forecast["model"], len(forecast["point"])) == (
+        "weekly-revenue",
+        "ets",
+        13,
+    )
+    assert stub.asked[0].dimensions == ("shipments.channel",)  # asked with the answer's IR
+    assert _done(events)["outcome"] == "answered"
+
+
+def test_a_failing_forecast_lookup_leaves_the_answer_alone(client: TestClient, lab: Lab) -> None:
+    lab.container.__dict__["forecast_service"] = _Forecasts(broken=True)
+    events = _ask(client, lab, "shipments by channel")
+    assert _types(events) == FULL
+    assert _done(events)["outcome"] == "answered"

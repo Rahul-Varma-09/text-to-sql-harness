@@ -32,8 +32,10 @@ from harness.core.fakes.compiler import FakeQueryCompiler
 from harness.core.fakes.delivery import InMemoryDigestSender, InMemoryTicketSink
 from harness.core.fakes.events import InMemoryEventStore
 from harness.core.fakes.findings import InMemoryFindingStore
+from harness.core.fakes.forecasts import InMemoryForecastStore
 from harness.core.fakes.llm import FakeLlmClient, Responder
 from harness.core.fakes.semantic import InMemorySemanticStore
+from harness.core.fakes.skills import InMemorySkillStore
 from harness.core.fakes.source import FakeTable, InMemorySourceAdapter
 from harness.core.fakes.stores import InMemoryStores
 from harness.core.fakes.usage import InMemoryUsageSink
@@ -93,6 +95,7 @@ from harness.core.ports.delivery import (
 )
 from harness.core.ports.events import NEW_STREAM, EventStore
 from harness.core.ports.findings import NO_VERDICT, FindingPage, FindingQuery, FindingStore
+from harness.core.ports.forecasts import ForecastStore, ForecastSummary, StoredForecast
 from harness.core.ports.llm import (
     LLM_ENTRY_POINT_GROUP,
     LlmClient,
@@ -115,6 +118,7 @@ from harness.core.ports.orchestrator import (
     TaskToken,
 )
 from harness.core.ports.semantic import SemanticStore
+from harness.core.ports.skills import SkillStatus, SkillStore, SkillVersion
 from harness.core.ports.source import (
     SOURCES_ENTRY_POINT_GROUP,
     ColumnInfo,
@@ -259,6 +263,8 @@ __all__ = [
     "FindingQuery",
     "FindingStatus",
     "FindingStore",
+    "ForecastStore",
+    "ForecastSummary",
     "ForeignKey",
     "Granularity",
     "HarnessError",
@@ -270,7 +276,9 @@ __all__ = [
     "InMemoryDigestSender",
     "InMemoryEventStore",
     "InMemoryFindingStore",
+    "InMemoryForecastStore",
     "InMemorySemanticStore",
+    "InMemorySkillStore",
     "InMemorySourceAdapter",
     "InMemoryStores",
     "InMemoryTicketSink",
@@ -326,11 +334,15 @@ __all__ = [
     "SearchHit",
     "SemanticModel",
     "SemanticStore",
+    "SkillStatus",
+    "SkillStore",
+    "SkillVersion",
     "SortDirection",
     "SourceAdapter",
     "SourceObject",
     "SourceUnavailableError",
     "StoreBundle",
+    "StoredForecast",
     "StoredProfile",
     "StreamChange",
     "SystemClock",

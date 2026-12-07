@@ -48,7 +48,7 @@ from harness.query import (
     iso_dates,
     supported,
 )
-from harness.skills import Skill
+from harness.skills import SkillText
 
 log = logging.getLogger(__name__)
 
@@ -266,7 +266,7 @@ class Narrator:
     def __init__(
         self,
         llm: LlmClient,
-        skill: Skill,
+        skill: SkillText,
         *,
         max_tokens: int,
         repair_max: int,

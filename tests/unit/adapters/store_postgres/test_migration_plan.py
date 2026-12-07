@@ -44,6 +44,8 @@ def test_shipped_migrations_are_well_formed() -> None:
         "0005_events",
         "0006_event_notify",
         "0007_findings",
+        "0008_forecasts",
+        "0009_skills",
     ]
     for migration in found:
         assert migration.up.strip()

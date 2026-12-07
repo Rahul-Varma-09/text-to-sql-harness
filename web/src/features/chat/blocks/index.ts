@@ -1,6 +1,6 @@
 /**
  * The built-in answer blocks and chart renderers, and how a chat turn becomes blocks.
- * Later phases register more (forecast P8, agent plan P9) on `defaultBlocks()`.
+ * Later phases register more (agent plan P9) on `defaultBlocks()`.
  */
 import type { Turn } from "../useChat";
 import { ChartBlock, type ChartData } from "./ChartBlock";
@@ -10,6 +10,8 @@ import { TableBlock, type TableData } from "./TableBlock";
 import { chartJsRenderer } from "./charts/chartjs";
 import { ChartRendererRegistry } from "./charts/registry";
 import { NoRows } from "../states";
+import type { ForecastBlockData } from "../../forecasts/api";
+import { ForecastBlock } from "../../forecasts/ForecastBlock";
 import { fieldsFor } from "./format";
 import { BlockRegistry, type AnswerBlock, type Blocks } from "./registry";
 
@@ -25,6 +27,7 @@ export function defaultBlocks(): Blocks {
       .register<ChartData>("chart", ChartBlock)
       .register<TableData>("table", TableBlock)
       .register<QueryData>("query", QueryBlock)
+      .register<ForecastBlockData>("forecast", ForecastBlock)
       .register<Record<string, never>>("no_rows", NoRows),
     charts: new ChartRendererRegistry().register(chartJsRenderer),
   };
@@ -32,7 +35,8 @@ export function defaultBlocks(): Blocks {
 
 const DRAWN = new Set(["kpi", "bar", "line"]);
 
-/** A turn's blocks in reading order: the answer, its chart, the rows, then the query. */
+/** A turn's blocks in reading order: the answer, its chart, the rows, the series' forecast
+ * (when the answer shows a series that is forecast), then the query. */
 export function blocksFor(turn: Turn): AnswerBlock[] {
   const blocks: AnswerBlock[] = [];
   const add = <T>(type: string, data: T) => blocks.push({ id: `${turn.id}:${type}`, type, data });
@@ -49,6 +53,7 @@ export function blocksFor(turn: Turn): AnswerBlock[] {
       add<TableData>("table", { fields, rows: result.rows, truncated: result.truncated, collapsed: drawn });
     }
   }
+  if (turn.forecast) add<ForecastBlockData>("forecast", turn.forecast);
   if (turn.query) {
     add<QueryData>("query", { ir: turn.query.ir, via: turn.query.via, changes: turn.query.changes, query: result?.query ?? null });
   }

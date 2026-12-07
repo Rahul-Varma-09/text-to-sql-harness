@@ -198,7 +198,7 @@ def test_admin_pages_are_for_admins(client: TestClient, people: People, settings
 
 def test_the_policy_in_force(client: TestClient, people: People, settings: Settings) -> None:
     body = client.get(f"{_base(settings, 'admin')}/policy", headers=people.headers["root"]).json()
-    assert body["version"].startswith("v3@")
+    assert body["version"].startswith("v4@")
     assert (body["file"], body["default"]) == (settings.governance.policy_file, "deny")
     rules = {r["id"]: r for r in body["document"]["rules"]}
     assert rules["agents-search-narrowly"]["arguments"]["top_k"]["min"] == 21

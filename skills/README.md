@@ -1,8 +1,9 @@
 # Skills
 
 Versioned agent skills, one folder per skill with a `SKILL.md`, read from `SKILLS_DIR`.
-`SKILLS_PINNED` selects the active versions; the registry and loader live in `harness.skills`
-(P9.1, P9.2). `make skills` (part of `make static`, T0) runs `skills-ref` validation on every folder.
+Every version is registered in the skills registry (`harness.skills`, P9.1) at startup, with
+its content hash; `SKILLS_PINNED` seeds each skill's active version in a fresh registry, and
+promote and rollback change it afterwards. `make skills` (part of `make static`, T0) runs `skills-ref` validation on every folder.
 
 | Skill | Version | Used by |
 |---|---|---|

@@ -515,6 +515,71 @@ CREATE_TICKET: Final = ToolSpec(
 )
 
 
+# ------------------------------------------------------------------ skills (P9.2)
+
+SkillName = Annotated[str, StringConstraints(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")]
+
+
+class ListSkillsInput(ToolContract):
+    names: tuple[SkillName, ...] | None = None
+    """Only these skills; none: every active skill."""
+
+
+class SkillCardOutput(ToolContract):
+    name: str
+    version: str
+    description: str
+
+
+class ListSkillsOutput(ToolContract):
+    skills: tuple[SkillCardOutput, ...]
+
+
+LIST_SKILLS: Final = ToolSpec(
+    name="skills.list_skills",
+    version="1.0.0",
+    summary="The skills available to you: each one's name and what it is for.",
+    description=(
+        "List the active skills, each with a one-line description of when to use it. Read the "
+        "list first, then load only the skill the task needs with skills.load_skill: its full "
+        "instructions are long."
+    ),
+    effect=Effect.READ,
+    roles=EVERYONE,
+    input_model=ListSkillsInput,
+    output_model=ListSkillsOutput,
+    examples=({}, {"names": ["root-cause-analysis", "growth-playbooks"]}),
+)
+
+
+class LoadSkillInput(ToolContract):
+    name: SkillName
+
+
+class LoadSkillOutput(ToolContract):
+    name: str
+    version: str
+    description: str
+    instructions: str
+    """The skill's full instructions, in Markdown."""
+    content_hash: str
+
+
+LOAD_SKILL: Final = ToolSpec(
+    name="skills.load_skill",
+    version="1.0.0",
+    summary="One skill's full instructions, for the task you are about to do.",
+    description=(
+        "Load the active version of a skill named by skills.list_skills: its instructions in "
+        "full, with the version and content hash that identify exactly what you were given."
+    ),
+    effect=Effect.READ,
+    roles=EVERYONE,
+    input_model=LoadSkillInput,
+    output_model=LoadSkillOutput,
+    examples=({"name": "root-cause-analysis"},),
+)
+
 BUILTIN_SPECS: Final = (
     ASK,
     CONVERSATION,
@@ -525,4 +590,6 @@ BUILTIN_SPECS: Final = (
     PREVIEW_DIGEST,
     SEND_DIGEST,
     CREATE_TICKET,
+    LIST_SKILLS,
+    LOAD_SKILL,
 )

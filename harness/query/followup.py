@@ -33,7 +33,7 @@ from harness.observability import Tracer
 from harness.query.generate import repair_prompt, structured_schema
 from harness.query.retrieval import Retrieval
 from harness.query.validate import IRIssue, validate_ir
-from harness.skills import Skill
+from harness.skills import SkillText
 
 log = logging.getLogger(__name__)
 
@@ -75,7 +75,7 @@ class DeltaGenerator:
     def __init__(
         self,
         llm: LlmClient,
-        skill: Skill,
+        skill: SkillText,
         *,
         max_tokens: int,
         repair_max: int,

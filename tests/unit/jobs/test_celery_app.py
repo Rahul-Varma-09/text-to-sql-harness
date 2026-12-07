@@ -21,9 +21,12 @@ from harness.core import (
     RunStatus,
 )
 from harness.jobs import (
+    BEAT_FORECAST_RUN,
     BEAT_INGEST_ALL,
     BEAT_INSIGHTS_SWEEP,
     BEAT_RECALIBRATE,
+    FORECAST_QUEUE,
+    FORECAST_RUN,
     INGEST_ALL,
     INGEST_QUEUE,
     INGEST_SOURCE,
@@ -87,6 +90,7 @@ def test_queues_routes_and_limits_come_from_settings(settings: Settings) -> None
         INGEST_ALL: {"queue": INGEST_QUEUE},
         RECALIBRATE: {"queue": INGEST_QUEUE},
         INSIGHTS_SWEEP: {"queue": INSIGHTS_QUEUE},
+        FORECAST_RUN: {"queue": FORECAST_QUEUE},
     }
     assert conf.task_time_limit == settings.celery.task_time_limit_s
     assert conf.worker_concurrency == settings.celery.worker_concurrency
@@ -167,6 +171,54 @@ def test_the_sweep_runs_eagerly(settings: Settings) -> None:
     assert ran == [1]
     bare = create_worker(settings, runner=calls.run, sources=calls.list, eager=True)
     assert "skipped" in bare.tasks[INSIGHTS_SWEEP].delay().get()
+
+
+def _forecast_at(settings: Settings, cron: str | None) -> Settings:
+    return settings.model_copy(
+        update={"forecast": settings.forecast.model_copy(update={"schedule_cron": cron})}
+    )
+
+
+def test_the_forecast_run_is_scheduled_on_its_queue(settings: Settings) -> None:
+    beat = create_producer(_forecast_at(settings, "0 4 * * 1")).conf.beat_schedule
+    entry = beat[BEAT_FORECAST_RUN]
+    assert (entry["task"], entry["options"]) == (FORECAST_RUN, {"queue": FORECAST_QUEUE})
+    assert (entry["schedule"].minute, entry["schedule"].hour) == ({0}, {4})
+    assert entry["schedule"].day_of_week == {1}
+    assert BEAT_FORECAST_RUN not in create_producer(settings).conf.beat_schedule  # .env.test: off
+
+
+def test_a_scheduled_forecast_needs_the_forecast_queue(settings: Settings) -> None:
+    without = _forecast_at(settings, "0 4 * * 1").model_copy(
+        update={"celery": settings.celery.model_copy(update={"queues": ("ingest", "insights")})}
+    )
+    with pytest.raises(JobsConfigError, match="must include 'forecast'"):
+        create_producer(without)
+
+
+def test_a_malformed_forecast_schedule_is_refused(settings: Settings) -> None:
+    from pydantic import ValidationError
+
+    from harness.config import ForecastSettings
+
+    with pytest.raises(ValidationError, match="needs 5 cron fields"):
+        ForecastSettings.model_validate(
+            settings.forecast.model_dump(by_alias=True) | {"FORECAST_SCHEDULE_CRON": "weekly"}
+        )
+
+
+def test_the_forecast_runs_eagerly(settings: Settings) -> None:
+    calls = Calls()
+
+    async def forecast() -> dict[str, Any]:
+        return {"published": [{"spec_id": "weekly-revenue", "status": "ok"}]}
+
+    app = create_worker(
+        settings, runner=calls.run, sources=calls.list, forecast=forecast, eager=True
+    )
+    assert app.tasks[FORECAST_RUN].delay().get()["published"][0]["spec_id"] == "weekly-revenue"
+    bare = create_worker(settings, runner=calls.run, sources=calls.list, eager=True)
+    assert "skipped" in bare.tasks[FORECAST_RUN].delay().get()
 
 
 def test_broker_and_backend_come_from_settings(settings: Settings) -> None:

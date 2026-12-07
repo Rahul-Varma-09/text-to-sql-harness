@@ -35,7 +35,7 @@ function themeSnapshot(): string {
 }
 
 /** Changes whenever the colours a chart was drawn with may have changed. */
-const useThemeVersion = () => useSyncExternalStore(subscribeTheme, themeSnapshot);
+export const useThemeVersion = () => useSyncExternalStore(subscribeTheme, themeSnapshot);
 
 // ------------------------------------------------------------------ KPI
 

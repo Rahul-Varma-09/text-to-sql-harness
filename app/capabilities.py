@@ -14,6 +14,8 @@ from harness.governance import (
     DESCRIBE_MEMBER,
     DESCRIBE_OBJECT,
     EXPLAIN_CHANGE,
+    LIST_SKILLS,
+    LOAD_SKILL,
     PREVIEW_DIGEST,
     SEARCH,
     SEND_DIGEST,
@@ -35,6 +37,10 @@ from harness.governance import (
     DigestOutput,
     ExplainChangeInput,
     ExplainChangeOutput,
+    ListSkillsInput,
+    ListSkillsOutput,
+    LoadSkillInput,
+    LoadSkillOutput,
     MemberOutput,
     ObjectColumn,
     ObjectOutput,
@@ -44,6 +50,7 @@ from harness.governance import (
     SearchOutput,
     SendDigestInput,
     SendDigestOutput,
+    SkillCardOutput,
     Tool,
     ToolContext,
 )
@@ -293,6 +300,25 @@ def build_capabilities(container: Any) -> CapabilityRegistry:
             title=item.narration.headline,
         )
 
+    async def list_skills(args: ListSkillsInput, ctx: ToolContext) -> ListSkillsOutput:
+        cards = await container.skill_loader.list_skills(args.names)
+        return ListSkillsOutput(
+            skills=tuple(
+                SkillCardOutput(name=c.name, version=c.version, description=c.description)
+                for c in cards
+            )
+        )
+
+    async def load_skill(args: LoadSkillInput, ctx: ToolContext) -> LoadSkillOutput:
+        skill = await container.skill_loader.load_skill(args.name)
+        return LoadSkillOutput(
+            name=skill.name,
+            version=skill.version,
+            description=skill.description,
+            instructions=skill.instructions,
+            content_hash=skill.content_hash,
+        )
+
     tools = (
         Tool(ASK, ask),
         Tool(CONVERSATION, conversation),
@@ -303,5 +329,7 @@ def build_capabilities(container: Any) -> CapabilityRegistry:
         Tool(PREVIEW_DIGEST, preview_digest),
         Tool(SEND_DIGEST, send_digest),
         Tool(CREATE_TICKET, create_ticket),
+        Tool(LIST_SKILLS, list_skills),
+        Tool(LOAD_SKILL, load_skill),
     )
     return CapabilityRegistry(tools).freeze()

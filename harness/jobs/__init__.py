@@ -2,9 +2,12 @@
 ``*_CRON`` keys, and the job queue the API submits to (P1.9)."""
 
 from harness.jobs.celery_app import (
+    BEAT_FORECAST_RUN,
     BEAT_INGEST_ALL,
     BEAT_INSIGHTS_SWEEP,
     BEAT_RECALIBRATE,
+    FORECAST_QUEUE,
+    FORECAST_RUN,
     INGEST_ALL,
     INGEST_QUEUE,
     INGEST_SOURCE,
@@ -22,9 +25,12 @@ from harness.jobs.queue import CeleryJobs, InlineJobs, JobQueue, JobTicket
 from harness.jobs.schedule import InvalidScheduleError, parse_cron
 
 __all__ = [
+    "BEAT_FORECAST_RUN",
     "BEAT_INGEST_ALL",
     "BEAT_INSIGHTS_SWEEP",
     "BEAT_RECALIBRATE",
+    "FORECAST_QUEUE",
+    "FORECAST_RUN",
     "INGEST_ALL",
     "INGEST_QUEUE",
     "INGEST_SOURCE",

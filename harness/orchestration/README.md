@@ -2,7 +2,7 @@
 
 Orchestrator port with the in-process adapter, the governed wrapper around TaskEnvelope, the agent runtime loop with budgets, and delegation with narrowing rights.
 
-**Delivered in:** P6.7 (port, wrapper, in-process adapter); P9.3, P9.6, P10.1–P10.3 to come
+**Delivered in:** P6.7 (port, wrapper, in-process adapter), P9.3 (agent runtime loop); P9.6, P10.1–P10.3 to come
 
 ## Public interface
 
@@ -12,6 +12,10 @@ Other modules import only `harness.orchestration` (names re-exported from `__ini
 - `InProcessOrchestrator`: the `Orchestrator` adapter that runs tasks here.
 - `TaskHandler` (`async (envelope, TaskContext) -> TaskResult`), `TaskContext`,
   `StepBudgetExceededError`, `ToolCaller` (the gateway as a task sees it).
+- `AgentRuntime(profile, llm, catalogue, board, clock, limits)` (`Container.agent(profile)`):
+  `run(envelope, ctx) -> TaskResult`, `handler()`, `system(envelope)`, `tools_for(envelope)`.
+  `AgentProfile` (kind `agent.<name>`, purpose, instructions, tools, turn_max_tokens, tier),
+  `AgentLimits` (AGENT_* settings), `AgentStep`, `STEP_SCHEMA`, `BoardReader`.
 
 The port itself and its models live in `harness.core`: `Orchestrator` (`kinds`, `submit`,
 `get`, `wait`, `cancel`), `TaskToken` (the task's token, a `SecretStr`, and its id),
@@ -68,3 +72,41 @@ task board (P6.9) projects the same streams. The token itself is never stored.
   in-process adapter in `tests/contract/orchestration/`; Hermes and Scion rerun it.
 - `tests/unit/orchestration/test_governed.py` (T1): what can and can't be submitted, the
   narrowed and delegated tokens, child tasks, cancellation revoking tokens, lanes.
+
+## The agent runtime loop (P9.3)
+
+The only LLM loop in the system, run as a task kind (`AgentProfile.kind`, registered with
+`Container.task_handlers[kind] = container.agent(profile).handler()`), so every agent task is
+submitted through the governed wrapper and every tool call goes through the gateway with the
+task's own token.
+
+**A turn** is one frontier-model call with structured output (`STEP_SCHEMA`: `thought`,
+`action`, `tool`, `arguments_json`, `answer`) and at most one action: `call_tool` (a tool in
+the profile's list *and* the envelope's scopes, through `TaskContext.call`), `read_board` (the
+task board through `tasks(for_=principal)`: the task's own scoped view), or `finish`. Results
+go back as the next message (cut at `AGENT_OBSERVATION_CHARS`); each turn's thought is a
+`plan` note on the board. The prompt lists only the tools the task may use.
+
+| Limit | Stops when |
+| --- | --- |
+| steps | `max_steps` turns are used (at most that many tool calls) |
+| input tokens | the next turn wouldn't fit in what's left of `max_input_tokens` (estimated from characters at `AGENT_CHARS_PER_TOKEN`, and at least the last turn's input, which the next resends) |
+| output tokens | `max_output_tokens` are used |
+| time | within `AGENT_DEADLINE_MARGIN_S` of the deadline |
+| circuit breaker | `AGENT_BREAKER_FAILURES` failures in a row (refused or failed tool, unusable model answer, model unavailable), or the same call more than `AGENT_REPEAT_LIMIT` times |
+| kill switch | the task's token is revoked, expired or invalid (at once) |
+| tool budget | the gateway reports it used up (at once) |
+
+A held call (approval) is reported to the model, not counted as a failure; a success resets
+the failure count. A tool outside the profile or scopes, or arguments that aren't a JSON object,
+never reach the gateway.
+
+**Partial answers.** Stopped early, a task still succeeds with `partial=True`: one wrap-up turn
+(the model may only finish) when the stop wasn't the breaker, the kill switch or the deadline
+and `AGENT_FINAL_RESERVE_TOKENS` of input are left; otherwise an answer assembled from the last
+observations, saying why it stopped. The output carries `answer`, `stopped`, `steps`,
+`input_tokens`, `output_tokens` and `tools_called` (tool, decision, reason).
+
+No agent kinds are registered yet: the Analyst (P9.4) and Growth Advisor (P9.5) are the first.
+Tests: `tests/unit/orchestration/test_agent_runtime.py` (scripted model, fake gateway and board;
+one run through the real governed orchestrator and gateway).

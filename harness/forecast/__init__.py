@@ -82,6 +82,12 @@ from harness.forecast.series import (
     incoherence,
     load_series,
 )
+from harness.forecast.service import (
+    CatalogEntry,
+    ForecastBlock,
+    ForecastService,
+    match_series,
+)
 
 __all__ = [
     "BASELINE",
@@ -89,17 +95,20 @@ __all__ = [
     "Adjustment",
     "Arima",
     "Backtester",
+    "CatalogEntry",
     "Ets",
     "ExplanationSheet",
     "Fitted",
     "FoldScore",
     "Forecast",
+    "ForecastBlock",
     "ForecastError",
     "ForecastExplainer",
     "ForecastExplanation",
     "ForecastModel",
     "ForecastPipeline",
     "ForecastRun",
+    "ForecastService",
     "GateDecision",
     "GradientBoosting",
     "Interval",
@@ -144,6 +153,7 @@ __all__ = [
     "least_squares",
     "load_series",
     "mase_scale",
+    "match_series",
     "origins",
     "prepare",
     "recent_actuals",

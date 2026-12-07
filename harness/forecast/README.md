@@ -2,7 +2,7 @@
 
 Series builder, `ForecastModel` port and model set, rolling-origin backtests, hierarchical reconciliation, the publish gate against seasonal-naive, scenarios and explanations.
 
-**Delivered in:** P8.1 (series builder), P8.2 (model set), P8.3 (backtests and selection), P8.4 (reconciliation), P8.5 (publish gate and intervals), P8.6 (scenarios), P8.7 (explanations).
+**Delivered in:** P8.1 (series builder), P8.2 (model set), P8.3 (backtests and selection), P8.4 (reconciliation), P8.5 (publish gate and intervals), P8.6 (scenarios), P8.7 (explanations), P8.8 (stored runs, schedule, API and UI: `app/routers/forecasts.py`, `web/src/features/forecasts`).
 
 ## Public interface
 
@@ -58,6 +58,12 @@ Other modules import only `harness.forecast` (names re-exported from `__init__.p
   -> ForecastExplanation` (`headline`, `outlook`, `range`, `basis`, `caveats`, `fallback`,
   `rejected`, `attempts`), `explain_run(run, key)`, `fact_sheet(...)`. `states_interval`,
   `recent_actuals`, `build_explanation_sheet`, `EXPLAINER_SKILL`.
+- `ForecastService(pipeline, store, scenarios, explainer, model)` (`Container.forecast_service`):
+  `run()`, `run_one(spec_id)` (build, backtest, publish and keep the run in the `ForecastStore`),
+  `latest(spec_id)`, `require(spec_id)`, `catalog() -> [CatalogEntry]`, `scenario(spec_id,
+  scenario)`, `explain(spec_id, key)`, `for_query(ir) -> ForecastBlock | None`. `match_series(spec,
+  ir)`. The store port (`ForecastStore`, `StoredForecast`, `ForecastSummary`) lives in
+  `harness.core`.
 - The port `SeriesRunner` (`run(ir) -> SeriesRows`: `keys`, `result`). In the app,
   `app/forecast.py` (`ForecastQueries`) plans, compiles, validates (EXPLAIN) and executes like
   chat does, as the service principal `forecast-runner` under `FORECAST_DB_ROLE`.
@@ -309,3 +315,34 @@ interval for the first and last period. Model-written explanations are cached fo
 
 The replay test runs two hand-written recordings (the ETS total and a flagged city); `make
 record` replaces them with the live model's.
+
+## Stored runs, schedule, API and chat (P8.8)
+
+**Runs are stored.** `ForecastService.run_one` keeps the whole `ForecastRun` (built series,
+selections, the published forecast) as one document in the `ForecastStore` port
+(`StoreBundle.forecasts`: in memory, or the Postgres table `forecasts`, migration
+`0008_forecasts`). Runs are never changed; each spec's latest is what everyone sees, older ones
+stay for comparing forecasts with what happened. Scenarios and explanations work from the
+stored run, so they never query the warehouse.
+
+**Schedule.** Beat runs `t2s.forecast.run` on the `forecast` queue at `FORECAST_SCHEDULE_CRON`
+(weekly, Monday 04:00 in `.env.example`; empty in `.env.test`); admins can also `POST
+<ROUTE_FORECASTS>/run`.
+
+**API** at `ROUTE_FORECASTS`: `GET` (the catalog: every spec, its latest run or why there is
+none), `GET /{spec}` (the published forecast with each series' history), `POST
+/{spec}/scenarios` (analysts, Domain Heads, admins), `POST /{spec}/explanation` (`{segment}`),
+`POST /run` (admins).
+
+**Chat.** The ask pipeline takes a `ForecastLookup` (harness.query); after an answer it asks
+`for_query` with the turn's IR. A single-metric trend over a spec's time dimension at its grain,
+filtered only by equality down the hierarchy from the top, gets that series' published forecast
+as a `forecast` event; the web app shows it as a forecast block under the answer. A lookup that
+fails never touches the answer.
+
+**UI** (`web/src/features/forecasts`): the Forecasts page picks a published forecast and a
+series; a fan chart (history, the dashed forecast, nested interval bands, a scenario line) with
+its table; the forecast, next-period range and horizon total; how it was chosen (model, MASE
+against the baseline, typical miss, folds, coverage, widening, reconciliation; a flag and its
+reason for the baseline); an explanation on demand; what-if scenarios for planners. When
+nothing is published it says why per spec (e.g. the metric isn't certified).

@@ -9,7 +9,9 @@ from harness.core.ports.audit import AuditLog
 from harness.core.ports.catalog import CatalogStore
 from harness.core.ports.events import EventStore
 from harness.core.ports.findings import FindingStore
+from harness.core.ports.forecasts import ForecastStore
 from harness.core.ports.notifications import EventNotifier
+from harness.core.ports.skills import SkillStore
 from harness.core.ports.users import UserStore
 
 STORES_ENTRY_POINT_GROUP = "t2s.stores"
@@ -34,6 +36,16 @@ class StoreBundle(Protocol):
     @property
     def findings(self) -> FindingStore:
         """The insights store (P7.1)."""
+        ...
+
+    @property
+    def forecasts(self) -> ForecastStore:
+        """Published forecast runs (P8.8)."""
+        ...
+
+    @property
+    def skills(self) -> SkillStore:
+        """The skills registry (P9.1)."""
         ...
 
     @property

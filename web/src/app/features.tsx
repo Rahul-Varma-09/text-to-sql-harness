@@ -19,6 +19,7 @@ import { UsersAdminPage } from "../features/admin/UsersAdminPage";
 import { ApprovalsPage } from "../features/approvals/ApprovalsPage";
 import { CatalogPage } from "../features/catalog/CatalogPage";
 import { ChatPage } from "../features/chat/ChatPage";
+import { ForecastsPage } from "../features/forecasts/ForecastsPage";
 import { InsightsPage } from "../features/insights/InsightsPage";
 import { ReviewPage } from "../features/review/ReviewPage";
 import { SourcesPage } from "../features/sources/SourcesPage";
@@ -71,7 +72,7 @@ const planned = (
 export const FEATURE_MODULES: readonly FeatureModule[] = [
   { key: "chat", label: "Chat", roles: EVERYONE, Page: ChatPage, group: "Workspace", icon: MessageSquare },
   { key: "insights", label: "Insights", roles: EVERYONE, Page: InsightsPage, group: "Workspace", icon: Lightbulb },
-  planned("forecasts", "Forecasts", EVERYONE, "P8", "Workspace", TrendingUp),
+  { key: "forecasts", label: "Forecasts", roles: EVERYONE, Page: ForecastsPage, group: "Workspace", icon: TrendingUp },
   {
     key: "sources",
     label: "Sources",

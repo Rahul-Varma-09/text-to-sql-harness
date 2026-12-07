@@ -1,6 +1,6 @@
 # Backlog
 
-Open items as of 2026-12-07 (built through P8.7). Each has a short fix. Priority: **P1** do
+Open items as of 2026-12-07 (built through P9.3). Each has a short fix. Priority: **P1** do
 next, **P2** before the next release gate, **P3** when convenient.
 
 ## Owner actions (only you can do these)
@@ -37,7 +37,6 @@ next, **P2** before the next release gate, **P3** when convenient.
 | G5 | `UI_TABLE_VIRTUALIZE_AFTER` is unused (tables page instead) | P3 | Either remove the setting from all env files and the runtime config, or virtualise the table block (TanStack Virtual) above that many rows when paging is off. |
 | G6 | `.env.test` logs a number-format mismatch warning at every container build | P3 | Align `.env.test` (`QUERY_NUMBER_GROUPING=indian`) and update the composer tests' expected strings, or set `UI_DEFAULT_LOCALE` to an international-grouping locale in `.env.test`. |
 | G7 | Value lists in retrieval exist only after an index rebuild in the same process | P3 | Persist each dimension's known values with the value index (vector store metadata or the catalog), so a worker or second process sees them without rebuilding. |
-| G8 | Published forecasts aren't stored or scheduled: `Container.forecaster` returns them | P2 | Before P8.8: a forecast store (port, in-memory fake, Postgres table keyed by spec and version), a `forecast.run` task on the `forecast` queue from `FORECAST_SCHEDULE_CRON`, and a read API for the explorer. |
 | G9 | City-level forecasts are intermittent (most weeks 0 on the seed), so they are weak and reconciliation moves them a lot | P3 | Add an intermittent-demand model (Croston or SBA) behind the `ForecastModel` port and let backtests pick it; or forecast the city level monthly. Re-check on real data first: the seed's ~4 orders a week is the cause. |
 
 ## Golden set and evals
@@ -54,5 +53,5 @@ next, **P2** before the next release gate, **P3** when convenient.
 | Release | Tasks |
 |---|---|
 | R2 (in progress) | P7 insights, Laya and delivery; deferred P2.6 (metric drafting from logs) and P2.11 (semantic editor UI) |
-| R3 | P1.4 Postgres source, P5 more engines (MongoDB, Cassandra rerouting, Trino joins), P8 forecasts |
+| R3 | P1.4 Postgres source, P5 more engines (MongoDB, Cassandra rerouting, Trino joins); P8 forecasts done |
 | R4 | P6.6 MCP server, P6.8 Hermes adapter (incl. the eighth gateway scenario: refusal with `APP_ENV=prod`), P9 agents and L3, P10 hardening and release gates |

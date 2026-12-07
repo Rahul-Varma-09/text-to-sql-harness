@@ -16,12 +16,15 @@ from harness.core import (
     FakeQueryCompiler,
     FakeTable,
     FindingStore,
+    ForecastStore,
     InMemoryAuditLog,
     InMemoryCacheStore,
     InMemoryCatalogStore,
     InMemoryEventStore,
     InMemoryFindingStore,
+    InMemoryForecastStore,
     InMemorySemanticStore,
+    InMemorySkillStore,
     InMemorySourceAdapter,
     InMemoryUsageSink,
     InMemoryUserStore,
@@ -31,6 +34,7 @@ from harness.core import (
     QueryCompiler,
     QueryLogEntry,
     SemanticStore,
+    SkillStore,
     SourceAdapter,
     SystemClock,
     UsageSink,
@@ -44,9 +48,11 @@ from testkit.contracts import (
     ClockContract,
     EventStoreContract,
     FindingStoreContract,
+    ForecastStoreContract,
     LlmClientContract,
     QueryCompilerContract,
     SemanticStoreContract,
+    SkillStoreContract,
     SourceAdapterContract,
     UsageSinkContract,
     UserStoreContract,
@@ -97,6 +103,18 @@ class TestInMemoryFindingStore(FindingStoreContract):
     @pytest.fixture
     def store(self) -> FindingStore:
         return InMemoryFindingStore()
+
+
+class TestInMemoryForecastStore(ForecastStoreContract):
+    @pytest.fixture
+    def store(self) -> ForecastStore:
+        return InMemoryForecastStore()
+
+
+class TestInMemorySkillStore(SkillStoreContract):
+    @pytest.fixture
+    def store(self) -> SkillStore:
+        return InMemorySkillStore()
 
 
 class TestFakeLlmClient(LlmClientContract):

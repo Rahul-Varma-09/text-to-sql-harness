@@ -18,9 +18,9 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Any, Final, Literal
+from typing import Annotated, Any, Final, Literal, Protocol
 
-from pydantic import Field
+from pydantic import Field, JsonValue
 
 from harness.core import (
     AccessDeniedError,
@@ -189,6 +189,20 @@ class AnswerEvent(CoreModel):
     answer: Answer
 
 
+class ForecastEvent(CoreModel):
+    """The published forecast of the series the answer shows over time (P8.8)."""
+
+    type: Literal["forecast"] = "forecast"
+    forecast: dict[str, JsonValue]
+
+
+class ForecastLookup(Protocol):
+    async def for_query(self, ir: QueryIR) -> dict[str, JsonValue] | None:
+        """The published forecast ``ir`` asks about over time, as a chat block; None when
+        it asks about no published series."""
+        ...
+
+
 class ErrorEvent(CoreModel):
     type: Literal["error"] = "error"
     stage: Stage
@@ -214,6 +228,7 @@ AskEvent = Annotated[
     | CacheEvent
     | ResultEvent
     | AnswerEvent
+    | ForecastEvent
     | ErrorEvent
     | DoneEvent,
     Field(discriminator="type"),
@@ -280,6 +295,7 @@ class AskPipeline:
         result_cache: ResultCache,
         model: Callable[[], Awaitable[SemanticModel]],
         unrestricted_roles: frozenset[str] = frozenset(),
+        forecasts: ForecastLookup | None = None,
         tracer: Tracer | None = None,
     ) -> None:
         """``unrestricted_roles``: the database roles that see every row (each source's own
@@ -287,6 +303,7 @@ class AskPipeline:
         retrieval: the lists come from whole-table profiles, and a role under row policies
         must not learn values it cannot query."""
         self._unrestricted_roles = unrestricted_roles
+        self._forecasts = forecasts
         self._router = router
         self._retriever = retriever
         self._ir = ir_generator
@@ -513,6 +530,8 @@ class _Run:
             )
             for event in self._deliver(plan, hit.execution, hit.answer, shown):
                 yield event
+            if (forecast := await self._forecast(ir)) is not None:
+                yield forecast
             await self._record_answer(hit.execution.result, hit.answer)
             return
 
@@ -574,7 +593,20 @@ class _Run:
         )
         for event in self._deliver(plan, execution, answer, shown):
             yield event
+        if (forecast := await self._forecast(ir)) is not None:
+            yield forecast
         await self._record_answer(execution.result, answer)
+
+    async def _forecast(self, ir: QueryIR) -> ForecastEvent | None:
+        """The answer's published forecast; a lookup that fails leaves the answer as it is."""
+        if self.p._forecasts is None:
+            return None
+        try:
+            block = await self.p._forecasts.for_query(ir)
+        except Exception:
+            log.warning("forecast lookup failed for %s", ir.metrics, exc_info=True)
+            return None
+        return ForecastEvent(forecast=block) if block is not None else None
 
     def _deliver(
         self, plan: QueryPlan, execution: Execution, answer: Answer, shown: ShownQuery

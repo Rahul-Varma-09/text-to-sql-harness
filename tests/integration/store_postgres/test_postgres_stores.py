@@ -30,6 +30,8 @@ from harness.core import (
     EventNotifier,
     EventStore,
     FindingStore,
+    ForecastStore,
+    SkillStore,
     UserStore,
 )
 from testkit.contracts import (
@@ -38,7 +40,9 @@ from testkit.contracts import (
     EventNotifierContract,
     EventStoreContract,
     FindingStoreContract,
+    ForecastStoreContract,
     SessionMemoryContract,
+    SkillStoreContract,
     UserStoreContract,
 )
 from testkit.contracts.audit import entry as audit_entry
@@ -52,7 +56,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 APP_TABLES = (
     "artifact_evidence, artifact_revisions, artifacts, column_profiles, catalog_columns, "
     "catalog_objects, ingest_runs, catalog_sources, refresh_sessions, db_role_mappings, users, "
-    "audit_log, findings"
+    "audit_log, findings, forecasts, skill_versions"
 )
 
 SHIPPED = [m.label for m in discover(MIGRATIONS_DIR)]
@@ -215,6 +219,18 @@ class TestPostgresFindingStore(FindingStoreContract):
     @pytest.fixture
     def store(self, stores: PostgresStores) -> FindingStore:
         return stores.findings
+
+
+class TestPostgresForecastStore(ForecastStoreContract):
+    @pytest.fixture
+    def store(self, stores: PostgresStores) -> ForecastStore:
+        return stores.forecasts
+
+
+class TestPostgresSkillStore(SkillStoreContract):
+    @pytest.fixture
+    def store(self, stores: PostgresStores) -> SkillStore:
+        return stores.skills
 
 
 class TestPostgresEventNotifier(EventNotifierContract):

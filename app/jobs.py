@@ -71,11 +71,32 @@ def build_worker(
             await container.stores.close()
             await container.source_pool.close()
 
+    async def forecast() -> dict[str, JsonValue]:
+        container = make()
+        await container.stores.open()
+        try:
+            runs = await container.forecast_service.run()
+            return {
+                "published": [
+                    {
+                        "spec_id": r.spec.id,
+                        "status": r.published.status,
+                        "series": len(r.published.nodes),
+                        "flagged": len(r.published.flagged),
+                    }
+                    for r in runs
+                ]
+            }
+        finally:
+            await container.stores.close()
+            await container.source_pool.close()
+
     return create_worker(
         settings,
         runner=run,
         sources=sources,
         recalibrate=recalibrate,
         sweep=sweep,
+        forecast=forecast,
         eager=eager,
     )

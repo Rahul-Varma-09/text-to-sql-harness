@@ -15,6 +15,7 @@ import { useCallback, useEffect, useReducer, useRef } from "react";
 import { ApiError, useApi } from "../../api";
 import { useConfig } from "../../config";
 import { errorText, subPath } from "../../ui";
+import type { ForecastBlockData } from "../forecasts/api";
 import { transportFor } from "./stream";
 import type {
   Answer,
@@ -56,6 +57,7 @@ export interface Turn {
   readonly cache: CacheEvent | null;
   readonly result: ResultEvent | null;
   readonly answer: Answer | null;
+  readonly forecast: ForecastBlockData | null;
   readonly error: TurnError | null;
   readonly done: DoneEvent | null;
   /** Set for a turn from an earlier visit: what the memory log kept of it. */
@@ -98,6 +100,7 @@ function blankTurn(id: string, question: string): Turn {
     cache: null,
     result: null,
     answer: null,
+    forecast: null,
     error: null,
     done: null,
     restored: null,
@@ -135,6 +138,8 @@ function apply(turn: Turn, event: AskEvent): Turn {
       return { ...turn, result: event };
     case "answer":
       return { ...turn, answer: event.answer };
+    case "forecast":
+      return { ...turn, forecast: event.forecast };
     case "error":
       return { ...turn, error: { message: event.message, code: event.code, stage: event.stage } };
     case "done":

@@ -7,6 +7,7 @@ import { buildRoutes } from "../app/routes";
 import type { RuntimeConfig } from "../config";
 import { FakeAskBackend } from "./askBackend";
 import { FakeAuthBackend } from "./authBackend";
+import { FakeForecastsBackend } from "./forecastsBackend";
 import { FakeGovernanceBackend } from "./governanceBackend";
 import { FakeInsightsBackend } from "./insightsBackend";
 import { FakeReviewBackend } from "./reviewBackend";
@@ -51,6 +52,13 @@ export function installGovernanceBackend(config: RuntimeConfig): FakeGovernanceB
 /** A fake insights API served through MSW for this test. */
 export function installInsightsBackend(config: RuntimeConfig): FakeInsightsBackend {
   const backend = new FakeInsightsBackend(config);
+  server.use(...backend.handlers());
+  return backend;
+}
+
+/** A fake forecasts API served through MSW for this test. */
+export function installForecastsBackend(config: RuntimeConfig): FakeForecastsBackend {
+  const backend = new FakeForecastsBackend(config);
   server.use(...backend.handlers());
   return backend;
 }
