@@ -2,7 +2,7 @@ import { http, HttpResponse, type HttpHandler } from "msw";
 
 import { createApiClient } from "../api";
 import type { RuntimeConfig } from "../config";
-import type { AuditEntry, BoardTask, KillSwitch, PolicyView, TokenView } from "../features/admin/api";
+import type { AuditEntry, BoardTask, KillSwitch, PolicyView, SkillsView, SkillVersionView, SkillView, TokenView } from "../features/admin/api";
 import type { ApprovalView, Verdict } from "../features/approvals/api";
 
 const T0 = "2026-12-04T09:00:00Z";
@@ -110,6 +110,28 @@ export function boardTask(id: string, extra: Partial<BoardTask> = {}): BoardTask
   };
 }
 
+export function skillVersion(version: string, extra: Partial<SkillVersionView> = {}): SkillVersionView {
+  return {
+    version,
+    content_hash: `${version.replaceAll(".", "")}`.padEnd(64, "a"),
+    description: "Investigates why a metric moved.",
+    status: "candidate",
+    registered_at: T0,
+    registered_by: "system:skills-sync",
+    activated_at: null,
+    retired_at: null,
+    eval_scores: {},
+    evaluated_at: null,
+    eval_run: "",
+    ...extra,
+  };
+}
+
+export function skill(name: string, versions: SkillVersionView[], inUse?: string): SkillView {
+  const active = versions.find((v) => v.status === "active")?.version ?? null;
+  return { name, active, in_use: inUse ?? (active ? `${name}@${active}` : null), versions };
+}
+
 /** A stream the test feeds: ``send`` pushes SSE frames to the open monitor. */
 export class TaskStream {
   private controller: ReadableStreamDefaultController<Uint8Array> | null = null;
@@ -152,6 +174,9 @@ export class FakeGovernanceBackend {
   auditRequests: URLSearchParams[] = [];
   tasks: BoardTask[] = [];
   readonly stream = new TaskStream();
+  skills: SkillView[] = [];
+  /** Skill changes received: the skill, the action and the body. */
+  skillChanges: { name: string; action: string; body: Record<string, unknown> }[] = [];
 
   constructor(private readonly config: RuntimeConfig) {}
 
@@ -201,9 +226,53 @@ export class FakeGovernanceBackend {
           this.audit.filter((e) => (!action || e.action.startsWith(action)) && (!subject || e.subject === subject)),
         );
       }),
+      http.get(admin("skills"), () => HttpResponse.json(this.skillsView())),
+      http.get(admin("skills/:name/:version"), ({ params }) => {
+        const found = this.skills.find((s) => s.name === params.name)?.versions.find((v) => v.version === params.version);
+        if (!found) return HttpResponse.json({ detail: "no such skill" }, { status: 404 });
+        return HttpResponse.json({ ...found, name: params.name, content: `---\nname: ${String(params.name)}\n---\n# Version ${found.version}` });
+      }),
+      http.post(admin("skills/:name/:action"), async ({ params, request }) => {
+        const name = String(params.name);
+        const action = String(params.action);
+        const body = (await request.json()) as Record<string, unknown>;
+        this.skillChanges.push({ name, action, body });
+        const refused = this.changeSkill(name, action, body);
+        if (refused) return HttpResponse.json({ detail: refused }, { status: 409 });
+        return HttpResponse.json(this.skillsView());
+      }),
       http.post(admin("tasks/stream"), () =>
         new HttpResponse(this.stream.body(this.tasks), { headers: { "Content-Type": "text/event-stream" } }),
       ),
     ];
+  }
+
+  private skillsView(): SkillsView {
+    return { promote_metric: "accuracy", promote_tolerance: 0.01, skills: this.skills };
+  }
+
+  /** The registry's lifecycle, roughly: a refusal's message, or null when it went through. */
+  private changeSkill(name: string, action: string, body: Record<string, unknown>): string | null {
+    const found = this.skills.find((s) => s.name === name);
+    if (!found) return `no skill ${name}`;
+    const status = (v: SkillVersionView, to: SkillVersionView["status"]) => ({ ...v, status: to });
+    let versions = found.versions;
+    if (action === "promote") {
+      const target = versions.find((v) => v.version === body.version);
+      if (!target) return "no such version";
+      if (body.force && !String(body.note ?? "").trim()) return "a forced promotion needs a note saying why";
+      if (!body.force && Object.keys(target.eval_scores).length === 0) {
+        return `${name}@${target.version} has no eval scores; evaluate it before promoting`;
+      }
+      versions = versions.map((v) => (v === target ? status(v, "active") : v.status === "active" ? status(v, "retired") : v));
+    } else if (action === "rollback") {
+      const retired = versions.find((v) => v.status === "retired");
+      if (!retired) return "no earlier active version to go back to";
+      versions = versions.map((v) => (v.status === "active" ? status(v, "rolled_back") : v === retired ? status(v, "active") : v));
+    } else if (action === "withdraw") {
+      versions = versions.map((v) => (v.version === body.version ? status(v, "withdrawn") : v));
+    }
+    this.skills = this.skills.map((s) => (s.name === name ? skill(name, versions) : s));
+    return null;
   }
 }

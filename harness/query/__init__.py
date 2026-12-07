@@ -2,6 +2,7 @@
 SQL validator, executor, composer and caches (P3, P5)."""
 
 from harness.query.ask import (
+    AgentStepEvent,
     AnswerEvent,
     AskEvent,
     AskPipeline,
@@ -93,6 +94,7 @@ from harness.query.validate import (
 )
 
 __all__ = [
+    "AgentStepEvent",
     "Allowed",
     "Answer",
     "AnswerEvent",

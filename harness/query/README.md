@@ -431,6 +431,8 @@ guard + router -> retrieval -> IR (L1) | follow-up delta (L0, falls back to L1 o
 | `cache` | on a hit | `kind` (`semantic`/`result`), `fetched_at`, `age_s` |
 | `result` | rows are ready | `columns`, `rows`, `truncated`, `chart` |
 | `answer` | the answer is written | the `Answer` (P3.8) |
+| `agent_step` | L3, as the investigating agent works (P9.9) | `task_id`, `kind` (`started` with `max_steps`; `plan`, `delegated`, `stopped` with `text`; `tool` with `tool` and `decision`) |
+| `investigation` | L3, the investigation finished (P9.4) | `task_id`, `steps`, `partial`, `stopped`, `tools`, tokens, `failed_tools` |
 | `error` | a stage stopped the turn | `stage`, `code`, a message safe to show |
 | `done` | always last | `outcome`, `session_id`, `turn`, `elapsed_ms`, `message` |
 

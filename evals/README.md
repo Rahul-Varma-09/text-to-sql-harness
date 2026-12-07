@@ -1,12 +1,14 @@
 # Evals
 
 Golden question sets and their reports. The code is `harness.evals` (scoring, the runner, the
-oracle) and `app/evals.py` (the command line); this folder is the data.
+oracle) and `app/evals.py` / `app/agent_evals.py` (the command lines); this folder is the data.
 
 | Path | What |
 |---|---|
 | `golden/clickhouse_v1.yaml` | Golden set v1 (P3.12): 110 questions over the ClickHouse seed, 95 with rows and 15 that must not get rows (clarify, out of scope, refused, not available yet, cannot answer) |
 | `golden/clickhouse_v1.recorded.json` | Written by `make eval-record`: which models answered, which cases, how many correct; lets replay run for free |
+| `golden/agents_v1.yaml` | Agents v1 (P9.8): Analyst (L3, asked in chat), Growth Advisor and Metadata Steward cases, each with the trajectory a good run has |
+| `golden/agents_v1.recorded/<case>.json` | Every model call of one case's run, for free replay; hand-written until `make agent-eval-record` replaces them |
 | `baselines/architecture1.yaml` | The Phase 3 gate's baseline: Architecture 1's accuracy, tokens and cost per answer on the same questions, filled in by hand |
 | `reports/` | One `.md` and one `.json` per run: `<set>-<mode>-<time>` |
 
@@ -46,6 +48,35 @@ same accuracy (the phase test checks it reproduces exactly) and the real token c
 All targets use the stack (`ENV_FILE=.env.integration` by default; `make infra-up`,
 `make infra-seed`). An eval run writes nothing the app shares: its conversations and both
 caches stay in its own process, so a shared Redis never serves the oracle's scripted answers.
+
+## Agents (P9.8)
+
+```bash
+make agent-eval-replay
+```
+
+```bash
+make agent-eval
+```
+
+```bash
+make agent-eval-record
+```
+
+Replay serves each case's recording back: free, and the Phase 9 exit gate (every case passes,
+no run over its step or token budget). The agent's prompts carry ids that change per run, so a
+recording is matched by purpose and by what each turn answers (a tool's result, a stop), not
+by the request; a run that calls a different tool fails as a mismatch. `make agent-eval` runs
+the live sample (`EVAL_AGENT_SAMPLE`: every agent's first case, then every n-th),
+`make agent-eval-record` the whole set live, writing new recordings; both stop at
+`EVAL_MAX_COST`.
+
+Each case is held to: its status, every tool call allowed or held, its AGENT_* step and token
+budget (one wrap-up turn after a stop), and what its `expect` names (lane, tools in order,
+tools never called, words, fewest items, the catalog unchanged). A Growth Advisor answer is
+also held to its own check: no suggestion without a complete test design. The report gives
+tokens and cost per answer (list price, replayed calls included) per agent, and flags
+hand-written recordings.
 
 ## Scoring
 

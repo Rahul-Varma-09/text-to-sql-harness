@@ -2,6 +2,7 @@ import { http, HttpResponse } from "msw";
 
 import { createApiClient } from "../api";
 import type { RuntimeConfig } from "../config";
+import type { TaskTrace } from "../features/agents/api";
 import type { Answer, AskEvent, ChartSpec, Conversation, ConversationSummary } from "../features/chat/types";
 
 /** How the next ask request is answered. */
@@ -120,6 +121,8 @@ export class FakeAskBackend {
   /** Answer the next feedback with this HTTP error instead of accepting it. */
   feedbackError: { status: number; detail: string } | null = null;
   aborted = 0;
+  /** Agent task traces served at ROUTE_ASK/tasks/<id>; a missing one is 404. */
+  readonly traces = new Map<string, TaskTrace>();
   private scripts: Script[] = [];
 
   constructor(private readonly config: RuntimeConfig) {}
@@ -153,6 +156,10 @@ export class FakeAskBackend {
         const found = this.conversations.find((c) => c.session_id === params.id);
         if (params.id === "someone-elses") return HttpResponse.json({ detail: "this conversation belongs to another user" }, { status: 403 });
         return found ? HttpResponse.json(found) : HttpResponse.json({ detail: "not found" }, { status: 404 });
+      }),
+      http.get(`*${url}/tasks/:id`, ({ params }) => {
+        const trace = this.traces.get(String(params.id));
+        return trace ? HttpResponse.json(trace) : HttpResponse.json({ detail: `no task ${String(params.id)} on the board` }, { status: 404 });
       }),
       http.post(`*${url}`, async ({ request }) => {
         this.requests.push((await request.json()) as Record<string, unknown>);

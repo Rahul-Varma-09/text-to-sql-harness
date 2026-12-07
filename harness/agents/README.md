@@ -119,17 +119,21 @@ When the router sends a question to L3, the ask pipeline hands it to its `Invest
    the Analyst (an agent principal) **on behalf of** the asker, with their roles, domains and
    database role; the orchestrator delegates the token, so every tool call is the asker's
    rights, narrowed, and revoking theirs stops the agent;
-3. polls the task every `AGENT_POLL_INTERVAL_S`, passing its `plan` notes from the task board
-   back as they appear;
+3. polls the task every `AGENT_POLL_INTERVAL_S`, passing its notes (plan, delegated, stopped)
+   and tool calls (with the gateway's decision) from the task board back as they appear, in
+   the order they happened (P9.9);
 4. reports the answer, partial with why it stopped, or the failure.
 
-In the chat stream that is `status` events at stage `investigate` (the plan, step by step), an
+In the chat stream that is `status` events at stage `investigate` (the plan, step by step),
+`agent_step` events for the web app's progress view (P9.9: `started` with the step budget,
+then each `plan`, `tool` with its decision, `delegated` and `stopped`), an
 `investigation` event (task id, steps, partial, why it stopped, tools called), then a normal
 `answer` (headline: the answer's first line; sections "Investigation" and, when partial,
 "Caveats"; the skill version that wrote it). The turn is remembered as answered on L3. With
 `AGENT_L3_ENABLED=false` (or no investigator) the lane still says it isn't available; the
 golden-set evals run that way, since they measure L0-L2 and the golden set's L3 cases expect
-"not available" (the Analyst is evaluated on its trajectories, P9.8).
+"not available" (the Analyst is evaluated on its trajectories in agents v1, P9.8: `make agent-eval-replay`,
+[evals/README.md](../../evals/README.md)).
 
 ## Tests: replayed trajectories
 

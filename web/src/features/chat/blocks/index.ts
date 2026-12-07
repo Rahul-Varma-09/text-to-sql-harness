@@ -1,6 +1,6 @@
 /**
  * The built-in answer blocks and chart renderers, and how a chat turn becomes blocks.
- * Later phases register more (agent plan P9) on `defaultBlocks()`.
+ * Later kinds register here too: the forecast (P8.8) and the agent plan of an L3 answer (P9.9).
  */
 import type { Turn } from "../useChat";
 import { ChartBlock, type ChartData } from "./ChartBlock";
@@ -12,6 +12,7 @@ import { ChartRendererRegistry } from "./charts/registry";
 import { NoRows } from "../states";
 import type { ForecastBlockData } from "../../forecasts/api";
 import { ForecastBlock } from "../../forecasts/ForecastBlock";
+import { AgentPlanBlock, type AgentPlanData } from "../../agents/AgentPlanBlock";
 import { fieldsFor } from "./format";
 import { BlockRegistry, type AnswerBlock, type Blocks } from "./registry";
 
@@ -28,6 +29,7 @@ export function defaultBlocks(): Blocks {
       .register<TableData>("table", TableBlock)
       .register<QueryData>("query", QueryBlock)
       .register<ForecastBlockData>("forecast", ForecastBlock)
+      .register<AgentPlanData>("agent_plan", AgentPlanBlock)
       .register<Record<string, never>>("no_rows", NoRows),
     charts: new ChartRendererRegistry().register(chartJsRenderer),
   };
@@ -35,12 +37,14 @@ export function defaultBlocks(): Blocks {
 
 const DRAWN = new Set(["kpi", "bar", "line"]);
 
-/** A turn's blocks in reading order: the answer, its chart, the rows, the series' forecast
- * (when the answer shows a series that is forecast), then the query. */
+/** A turn's blocks in reading order: the answer, how it was investigated (an L3 answer), its
+ * chart, the rows, the series' forecast (when the answer shows a series that is forecast),
+ * then the query. */
 export function blocksFor(turn: Turn): AnswerBlock[] {
   const blocks: AnswerBlock[] = [];
   const add = <T>(type: string, data: T) => blocks.push({ id: `${turn.id}:${type}`, type, data });
   if (turn.answer) add<NarrativeData>("narrative", { answer: turn.answer });
+  if (turn.investigation) add<AgentPlanData>("agent_plan", { investigation: turn.investigation, run: turn.agent });
   const result = turn.result;
   if (result) {
     const fields = fieldsFor(result.columns, result.fields ?? [], result.chart.y);

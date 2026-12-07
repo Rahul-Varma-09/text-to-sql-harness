@@ -1,7 +1,7 @@
 """Composition root: builds the concrete services the app runs with, from settings."""
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 from functools import cached_property
@@ -812,6 +812,7 @@ def build_container(
     llm: LlmClient | None = None,
     vectors: VectorStore | None = None,
     llm_fake_responses: Mapping[str, Responder] | None = None,
+    llm_wrap: Callable[[LlmClient, UsageCostRecorder, Clock], LlmClient] | None = None,
     set_global_tracing: bool = False,
 ) -> Container:
     """Stores are built here but opened in the app's lifespan (they may need the event loop).
@@ -833,6 +834,8 @@ def build_container(
     llm = llm or build_llm(
         settings, usage_sink=usage, clock=clock, tracer=Tracer("llm", telemetry.provider), **fakes
     )
+    if llm_wrap is not None:  # the agent evals put their replay or recording around it (P9.8)
+        llm = llm_wrap(llm, usage, clock)
     ingest = settings.ingest
     card_index = CardIndex(vectors)
     value_index = ValueIndex(stores.catalog, vectors, max_distinct=ingest.value_max_distinct)

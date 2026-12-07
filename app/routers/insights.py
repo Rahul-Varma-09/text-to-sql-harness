@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
 from app.container import Container
 from app.dependencies import CurrentPrincipal, get_container, require_roles
-from harness.agents import GrowthAdvice, advice_or_note
+from harness.agents import GrowthAdvice, advice_or_note, growth_task
 from harness.core import (
     EMAIL,
     AccessDeniedError,
@@ -466,17 +466,11 @@ class AdviceView(BaseModel):
     message: str
 
 
-def advice_task(domain: str | None, focus: str) -> str:
-    where = f" in the {domain} domain" if domain else ""
-    ask = f"Suggest up to three growth actions to test{where}, from the open opportunities."
-    return f"{ask} Focus: {focus}" if focus.strip() else ask
-
-
 @router.post("/advice", response_model=AdviceView)
 async def advice(body: AdviceBody, me: Sender, container: Deps) -> AdviceView:
     """Ask the Growth Advisor for growth actions to test; it runs as an agent acting for the
     caller, with their rights, and answers when it is done."""
-    task = advice_task(body.domain, body.focus)
+    task = growth_task(body.domain, body.focus)
     task_id: str | None = None
     async for update in container.growth_advisor.investigate(task, me, f"advice-{uuid4()}"):
         task_id = update.task_id

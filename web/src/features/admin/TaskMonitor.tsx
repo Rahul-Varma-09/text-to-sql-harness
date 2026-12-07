@@ -3,8 +3,9 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useApi } from "../../api";
 import { useConfig } from "../../config";
-import { Alert, Badge, Card, EmptyState, formatTime, KeyValues, ScrollRegion, Segmented, StatusBadge, table } from "../../ui";
+import { Alert, Card, EmptyState, formatTime, KeyValues, ScrollRegion, Segmented, StatusBadge, table } from "../../ui";
 import { who } from "../approvals/api";
+import { AgentTimeline } from "../agents/AgentTimeline";
 import { readSse } from "../chat/stream";
 import type { BoardTask, TaskStatus } from "./api";
 
@@ -85,36 +86,11 @@ function TaskDetail({ task }: { task: BoardTask }) {
         />
         {task.summary && <p className="text-sm text-fg">{task.summary}</p>}
         {task.error && <Alert>{task.error}</Alert>}
-        <section aria-label="Notes" className="space-y-1.5">
-          <h3 className="text-sm font-medium text-fg">Notes</h3>
-          {task.notes.length === 0 ? (
-            <p className="text-xs text-muted">None yet.</p>
-          ) : (
-            <ol className="space-y-1 text-sm">
-              {task.notes.map((note, i) => (
-                <li key={`${note.at}-${i}`} className="flex gap-2">
-                  <Badge tone={note.kind === "finding" ? "success" : note.kind === "plan" ? "accent" : "neutral"}>
-                    {note.kind}
-                  </Badge>
-                  <span className="text-fg">{note.text}</span>
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
-        <section aria-label="Tool calls" className="space-y-1.5">
+        <section aria-label="Steps" className="space-y-1.5">
           <h3 className="text-sm font-medium text-fg">
-            Tool calls ({task.steps.length} of {task.max_steps})
+            Steps ({task.steps.length} {task.steps.length === 1 ? "tool call" : "tool calls"}, {task.max_steps} steps allowed)
           </h3>
-          <ol className="space-y-1 text-xs">
-            {task.steps.map((step, i) => (
-              <li key={`${step.at}-${i}`} className="flex gap-2">
-                <code className="text-fg">{step.tool}</code>
-                <StatusBadge status={step.decision === "allowed" ? "succeeded" : "failed"} label={step.decision} />
-                {step.reason !== "ok" && <span className="text-muted">{step.reason}</span>}
-              </li>
-            ))}
-          </ol>
+          <AgentTimeline task={task} label="Notes and tool calls" />
         </section>
       </div>
     </Card>

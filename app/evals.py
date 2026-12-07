@@ -19,14 +19,15 @@ import dataclasses
 import json
 import logging
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime, time
+from datetime import UTC, date, datetime, time
 from pathlib import Path
 
 from app.container import Container, build_container
 from harness.config import Settings, get_settings
 from harness.core import (
+    Clock,
     CompiledQuery,
     FakeClock,
     InMemoryCacheStore,
@@ -34,6 +35,7 @@ from harness.core import (
     LlmClient,
     Principal,
     PrincipalKind,
+    Responder,
     Role,
     StoreBundle,
     VectorStore,
@@ -52,6 +54,7 @@ from harness.evals import (
 )
 from harness.knowledge import release
 from harness.memory import SessionMemory
+from harness.observability import UsageCostRecorder
 from harness.query import Planner, ResultCache, SemanticCache
 
 log = logging.getLogger(__name__)
@@ -94,6 +97,67 @@ def _settings_for(settings: Settings, mode: Mode) -> Settings:
     )
 
 
+def eval_container(
+    settings: Settings,
+    today: date,
+    timezone: str,
+    *,
+    llm: LlmClient | None = None,
+    stores: StoreBundle | None = None,
+    vectors: VectorStore | None = None,
+    llm_fake_responses: Mapping[str, Responder] | None = None,
+    llm_wrap: Callable[[LlmClient, UsageCostRecorder, Clock], LlmClient] | None = None,
+) -> tuple[Container, object]:
+    """A container for an eval run, as the app builds it, except: the planner's "today" is
+    fixed (tokens, memory and caches keep real time: Cube refuses a token that expired by the
+    wall clock), and the run writes nothing the app shares: its conversations and both caches
+    stay in this process (a shared cache must never serve the oracle's scripted answers).
+    Returns the container and the configured cache it replaced (``open_for_eval`` closes it)."""
+    built = build_container(
+        settings,
+        llm=llm,
+        stores=stores,
+        vectors=vectors,
+        llm_fake_responses=llm_fake_responses,
+        llm_wrap=llm_wrap,
+    )
+    fixed = FakeClock(datetime.combine(today, time(12), tzinfo=UTC))
+    isolated = InMemoryCacheStore(built.clock)
+    container = dataclasses.replace(
+        built,
+        planner=Planner(
+            {sid: source.adapter for sid, source in settings.sources.items()},
+            fixed,
+            max_rows=settings.query.max_rows,
+            timezone=timezone,
+        ),
+        memory=SessionMemory(InMemoryEventStore(), built.clock),
+        cache=isolated,
+        result_cache=ResultCache(isolated, built.clock, ttl_s=settings.cache.ttl_s),
+        semantic_cache=SemanticCache(
+            isolated, built.clock, ttl_s=settings.cache.ttl_s, answer_style="eval"
+        ),
+    )
+    return container, built.cache
+
+
+async def open_for_eval(container: Container, shared_cache: object) -> None:
+    """Open the stores and get retrieval ready: scoring against empty or stale indexes would
+    measure a pipeline no user gets, so a failure here stops the run."""
+    await release(shared_cache)  # the configured (maybe shared) cache is never used
+    await container.stores.open()
+    await container.regenerate_cube_model()
+    await container.cards.refresh_all()
+    await container.warm_compiler()
+
+
+async def close_after_eval(container: Container) -> None:
+    await container.stores.close()
+    await release(container.compiler)
+    await container.source_pool.close()
+    await release(container.cache)
+
+
 async def run_eval(
     settings: Settings,
     golden: GoldenSet,
@@ -106,48 +170,20 @@ async def run_eval(
 ) -> EvalOutcome:
     """The golden set through a container built from ``settings``, as the app runs."""
     fakes = oracle_responders(golden) if mode == "oracle" and llm is None else None
-    built = build_container(
+    container, shared_cache = eval_container(
         _settings_for(settings, mode),
+        golden.today,
+        golden.timezone,
         llm=llm,
         stores=stores,
         vectors=vectors,
         llm_fake_responses=fakes,
     )
-    # only the planner's "today" is fixed: tokens, memory and caches keep real time (Cube
-    # refuses a token that expired by the wall clock)
-    today = FakeClock(datetime.combine(golden.today, time(12), tzinfo=UTC))
-    isolated = InMemoryCacheStore(built.clock)
-    container = dataclasses.replace(
-        built,
-        planner=Planner(
-            {sid: source.adapter for sid, source in settings.sources.items()},
-            today,
-            max_rows=settings.query.max_rows,
-            timezone=golden.timezone,
-        ),
-        # an eval writes nothing the app shares: its conversations and both caches stay in
-        # this process (a shared cache must never serve the oracle's scripted answers)
-        memory=SessionMemory(InMemoryEventStore(), built.clock),
-        cache=isolated,
-        result_cache=ResultCache(isolated, built.clock, ttl_s=settings.cache.ttl_s),
-        semantic_cache=SemanticCache(
-            isolated, built.clock, ttl_s=settings.cache.ttl_s, answer_style="eval"
-        ),
-    )
-    await release(built.cache)  # the configured (maybe shared) cache is never used
-    await container.stores.open()
     try:
-        await container.regenerate_cube_model()
-        # retrieval searches these indexes; scoring with them empty or stale would measure
-        # a pipeline no user gets, so a failure here stops the run
-        await container.cards.refresh_all()
-        await container.warm_compiler()
+        await open_for_eval(container, shared_cache)
         run = await _run(container, golden, mode)
     finally:
-        await container.stores.close()
-        await release(container.compiler)
-        await container.source_pool.close()
-        await release(container.cache)
+        await close_after_eval(container)
     summary = summarise_run(run)
     baseline_file = settings.evals.baseline_file
     baseline = load_baseline(Path(baseline_file) if baseline_file else None)

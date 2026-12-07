@@ -200,21 +200,74 @@ class InvestigationEvent(CoreModel):
     partial: bool
     stopped: str | None = None
     tools: tuple[str, ...] = ()
+    input_tokens: int = 0
+    output_tokens: int = 0
+    """The agent's own token use (its children's included), against its budget (P9.8)."""
+    failed_tools: tuple[str, ...] = ()
+    """Calls that were refused or failed (one entry each), in order."""
+
+
+AgentStepKind = Literal["started", "plan", "tool", "delegated", "stopped"]
+
+
+class AgentStepEvent(CoreModel):
+    """One step of an L3 investigation as the task board shows it, live (P9.9): the task
+    started (with its step budget), a step of the agent's plan, a tool call and its decision,
+    a delegation, or why it stopped early. The web app draws these as the progress view."""
+
+    type: Literal["agent_step"] = "agent_step"
+    task_id: str
+    kind: AgentStepKind
+    text: str = ""
+    tool: str | None = None
+    decision: str | None = None
+    """For ``tool``: allowed, denied, held or failed."""
+    max_steps: int = 0
+    """For ``started``: the task's step budget."""
 
 
 class InvestigationUpdate(CoreModel):
-    """What an investigator reports while it works: it started, a step of its plan, done."""
+    """What an investigator reports while it works: it started, a note (a step of its plan, a
+    delegation, a stop), a tool call, done."""
 
-    kind: Literal["started", "note", "finished", "failed"]
+    kind: Literal["started", "note", "tool", "finished", "failed"]
     task_id: str
     text: str = ""
-    """A note's text; for ``finished``, the answer; for ``failed``, why."""
+    """A note's text; a tool call's tool; for ``finished``, the answer; for ``failed``, why."""
+    note_kind: str = "plan"
+    """For ``note``: the board note's kind (plan, delegated, stopped)."""
+    decision: str | None = None
+    """For ``tool``: the gateway's decision."""
+    max_steps: int = 0
+    """For ``started``: the task's step budget."""
     partial: bool = False
     stopped: str | None = None
     steps: int = 0
     tools: tuple[str, ...] = ()
     skill: str = ""
     """The skill the investigator worked with (``name@version``)."""
+    input_tokens: int = 0
+    output_tokens: int = 0
+    """For ``finished``: the agent's token use over the task (P9.8)."""
+    failed_tools: tuple[str, ...] = ()
+    """For ``finished``: its calls that were refused or failed (P9.8)."""
+
+
+STEP_NOTES: Final = frozenset({"plan", "delegated", "stopped"})
+
+
+def _agent_step(update: InvestigationUpdate) -> AgentStepEvent | None:
+    """The progress event for an update, if it is one the progress view shows."""
+    if update.kind == "started":
+        return AgentStepEvent(task_id=update.task_id, kind="started", max_steps=update.max_steps)
+    if update.kind == "tool":
+        return AgentStepEvent(
+            task_id=update.task_id, kind="tool", tool=update.text, decision=update.decision
+        )
+    if update.kind == "note" and update.note_kind in STEP_NOTES and update.text.strip():
+        kind: AgentStepKind = update.note_kind  # type: ignore[assignment]
+        return AgentStepEvent(task_id=update.task_id, kind=kind, text=update.text.strip()[:300])
+    return None
 
 
 class Investigator(Protocol):
@@ -266,6 +319,7 @@ AskEvent = Annotated[
     | ResultEvent
     | AnswerEvent
     | InvestigationEvent
+    | AgentStepEvent
     | ForecastEvent
     | ErrorEvent
     | DoneEvent,
@@ -652,7 +706,10 @@ class _Run:
             question, self.principal, self.state.session_id
         ):
             last = update
-            if update.kind == "note" and update.text.strip():
+            step = _agent_step(update)
+            if step is not None:
+                yield step
+            if update.kind == "note" and update.note_kind == "plan" and update.text.strip():
                 yield StatusEvent(stage=Stage.INVESTIGATE, message=update.text.strip()[:300])
         if last is None or last.kind != "finished" or not last.text.strip():
             reason = last.text if last is not None and last.text else "it didn't finish"
@@ -689,6 +746,9 @@ class _Run:
             partial=last.partial,
             stopped=last.stopped,
             tools=last.tools,
+            input_tokens=last.input_tokens,
+            output_tokens=last.output_tokens,
+            failed_tools=last.failed_tools,
         )
         yield AnswerEvent(answer=answer)
         self.state = await self.p._memory.answer(

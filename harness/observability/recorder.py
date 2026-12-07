@@ -39,6 +39,9 @@ class UsageTotal:
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
     billed_cost: Decimal = Decimal(0)
+    list_cost: Decimal = Decimal(0)
+    """What the calls cost at list price, whatever their source: what a replayed run would
+    have cost live (the agent evals' cost per answer, P9.8)."""
     unpriced_calls: int = 0
 
 
@@ -106,5 +109,7 @@ class UsageCostRecorder:
         total.cache_write_tokens += usage.cache_write_tokens
         if costed.cost is None:
             total.unpriced_calls += 1
-        elif costed.billable:
+            return
+        total.list_cost += costed.cost
+        if costed.billable:
             total.billed_cost += costed.cost

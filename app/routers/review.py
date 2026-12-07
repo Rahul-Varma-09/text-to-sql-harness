@@ -105,7 +105,7 @@ async def steward(body: StewardBody, me: Reviewer, container: Deps) -> StewardVi
         missing = f"source {body.source_id!r} is not registered"
         raise HTTPException(status.HTTP_404_NOT_FOUND, missing)
     limit = container.settings.agent.steward_max_proposals
-    task = f"{steward_task(body.source_id, body.kind, body.focus)} At most {limit} proposals."
+    task = steward_task(body.source_id, body.kind, body.focus, max_proposals=limit)
     task_id: str | None = None
     message = "the steward ended without an answer"
     async for update in container.metadata_steward.investigate(task, me, f"steward-{uuid4()}"):

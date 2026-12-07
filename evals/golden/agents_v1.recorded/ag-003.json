@@ -1,0 +1,71 @@
+{
+  "case_id": "ag-003",
+  "agent": "analyst",
+  "recorded": "hand-written",
+  "task": "Why did revenue fall in September?",
+  "calls": [
+    {
+      "purpose": "router",
+      "after": null,
+      "text": "{\"route\": \"L3\", \"reason\": \"hand-written\", \"clarification\": \"\", \"injection\": false}",
+      "model": "claude-haiku-5-5",
+      "input_tokens": 900,
+      "output_tokens": 40,
+      "stop_reason": "end_turn"
+    },
+    {
+      "purpose": "agent_analyst",
+      "after": null,
+      "text": "{\"thought\": \"Measure revenue by month first.\", \"action\": \"call_tool\", \"tool\": \"query.ask\", \"arguments_json\": \"{\\\"question\\\": \\\"revenue by month this year\\\"}\", \"answer\": null}",
+      "model": "claude-sonnet-5-5",
+      "input_tokens": 3200,
+      "output_tokens": 70,
+      "stop_reason": "end_turn"
+    },
+    {
+      "purpose": "router",
+      "after": null,
+      "text": "{\"route\": \"L1\", \"reason\": \"hand-written\", \"clarification\": \"\", \"injection\": false}",
+      "model": "claude-haiku-5-5",
+      "input_tokens": 900,
+      "output_tokens": 40,
+      "stop_reason": "end_turn"
+    },
+    {
+      "purpose": "ir_generation",
+      "after": null,
+      "text": "{\"status\": \"ok\", \"reason\": \"hand-written\", \"query\": {\"metrics\": [\"orders.revenue\"], \"time\": {\"dimension\": \"orders.order_date\", \"period\": {\"kind\": \"absolute\", \"start\": \"2026-01-01\", \"end\": \"2026-12-01\"}, \"granularity\": \"month\"}}}",
+      "model": "claude-haiku-5-5",
+      "input_tokens": 2600,
+      "output_tokens": 90,
+      "stop_reason": "end_turn"
+    },
+    {
+      "purpose": "answer_composition",
+      "after": null,
+      "text": "{\"headline\": \"Revenue by month this year.\", \"key_findings\": [\"The table below has every month.\", \"The chart shows the trend.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": []}",
+      "model": "claude-haiku-5-5",
+      "input_tokens": 1800,
+      "output_tokens": 80,
+      "stop_reason": "end_turn"
+    },
+    {
+      "purpose": "agent_analyst",
+      "after": "query.ask",
+      "text": "{\"thought\": \"September is below August; split the change.\", \"action\": \"call_tool\", \"tool\": \"insights.explain_change\", \"arguments_json\": \"{\\\"metric\\\": \\\"orders.revenue\\\", \\\"time\\\": \\\"orders.order_date\\\", \\\"current\\\": {\\\"kind\\\": \\\"absolute\\\", \\\"start\\\": \\\"2026-09-01\\\", \\\"end\\\": \\\"2026-09-30\\\"}, \\\"baseline\\\": {\\\"kind\\\": \\\"absolute\\\", \\\"start\\\": \\\"2026-08-01\\\", \\\"end\\\": \\\"2026-08-31\\\"}, \\\"dimensions\\\": [\\\"orders.payment_method\\\", \\\"orders.order_status\\\"]}\", \"answer\": null}",
+      "model": "claude-sonnet-5-5",
+      "input_tokens": 5400,
+      "output_tokens": 170,
+      "stop_reason": "end_turn"
+    },
+    {
+      "purpose": "agent_analyst",
+      "after": "insights.explain_change",
+      "text": "{\"thought\": \"Enough to answer.\", \"action\": \"finish\", \"tool\": null, \"arguments_json\": null, \"answer\": \"Revenue fell in September against August: the split by payment method and order status shows which segments carry the fall.\\n\\nRevenue by month (query.ask); September against August, split (insights.explain_change).\\n\\nStill unchecked: whether fewer orders or smaller orders explain it.\"}",
+      "model": "claude-sonnet-5-5",
+      "input_tokens": 7600,
+      "output_tokens": 150,
+      "stop_reason": "end_turn"
+    }
+  ]
+}

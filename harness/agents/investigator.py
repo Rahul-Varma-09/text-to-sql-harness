@@ -11,7 +11,7 @@ stopped early.
 
 from collections.abc import AsyncIterator, Callable, Sequence
 from datetime import timedelta
-from typing import Any, Protocol
+from typing import Any, Final, Protocol
 from uuid import UUID
 
 from harness.core import (
@@ -26,6 +26,9 @@ from harness.core import (
 )
 from harness.orchestration import acting_for
 from harness.query import InvestigationUpdate
+
+OK_DECISIONS: Final = frozenset({"allowed", "held"})
+"""Tool calls that went through (or wait for a person); the rest were refused or failed."""
 
 
 class Submitter(Protocol):
@@ -97,23 +100,43 @@ class AgentInvestigator:
         )
         run = await self._orchestrator.submit(envelope, issued.token)
         task_id = run.envelope.task_id
-        yield InvestigationUpdate(kind="started", task_id=str(task_id))
-        seen = 0
+        yield InvestigationUpdate(
+            kind="started", task_id=str(task_id), max_steps=envelope.budget.max_steps
+        )
+        seen_notes = seen_steps = 0
         while True:
             run = await self._orchestrator.wait(task_id, self._poll_s)
-            for note in self._notes(task_id, principal)[seen:]:
-                seen += 1
-                if note.kind == "plan":
-                    yield InvestigationUpdate(kind="note", task_id=str(task_id), text=note.text)
+            notes, steps = self._trace(task_id, principal)
+            fresh = [(n.at, 0, i, self._note(task_id, n)) for i, n in enumerate(notes[seen_notes:])]
+            fresh += [
+                (s.at, 1, i, self._step(task_id, s)) for i, s in enumerate(steps[seen_steps:])
+            ]
+            seen_notes, seen_steps = len(notes), len(steps)
+            for *_, update in sorted(fresh, key=lambda f: f[:3]):
+                yield update
             if run.status in TASK_FINAL:
                 break
         yield self._finished(run)
 
-    def _notes(self, task_id: UUID, principal: Principal) -> Sequence[Any]:
+    def _trace(self, task_id: UUID, principal: Principal) -> tuple[Sequence[Any], Sequence[Any]]:
+        """The task's notes and tool calls on the board, as far as they go now."""
         try:
-            return tuple(self._board.get(task_id, for_=principal).notes)
+            task = self._board.get(task_id, for_=principal)
         except NotFoundError:
-            return ()  # the board hasn't seen it yet, or isn't running here
+            return (), ()  # the board hasn't seen it yet, or isn't running here
+        return tuple(task.notes), tuple(task.steps)
+
+    @staticmethod
+    def _note(task_id: UUID, note: Any) -> InvestigationUpdate:
+        return InvestigationUpdate(
+            kind="note", task_id=str(task_id), text=note.text, note_kind=note.kind
+        )
+
+    @staticmethod
+    def _step(task_id: UUID, step: Any) -> InvestigationUpdate:
+        return InvestigationUpdate(
+            kind="tool", task_id=str(task_id), text=step.tool, decision=step.decision
+        )
 
     def _finished(self, run: TaskRun) -> InvestigationUpdate:
         task_id = str(run.envelope.task_id)
@@ -126,6 +149,9 @@ class AgentInvestigator:
         tools = out.get("tools_called")
         stopped = out.get("stopped")
         steps = out.get("steps")
+        tokens_in, tokens_out = out.get("input_tokens"), out.get("output_tokens")
+        called = [t for t in (tools if isinstance(tools, list) else []) if isinstance(t, dict)]
+        called = [t for t in called if "tool" in t]
         return InvestigationUpdate(
             kind="finished",
             task_id=task_id,
@@ -133,12 +159,13 @@ class AgentInvestigator:
             partial=result.partial,
             stopped=stopped if isinstance(stopped, str) else None,
             steps=steps if isinstance(steps, int) else run.steps,
-            tools=tuple(
-                str(t["tool"])
-                for t in (tools if isinstance(tools, list) else [])
-                if isinstance(t, dict) and "tool" in t
+            tools=tuple(str(t["tool"]) for t in called),
+            failed_tools=tuple(
+                str(t["tool"]) for t in called if t.get("decision") not in OK_DECISIONS
             ),
             skill=self._skill(),
+            input_tokens=tokens_in if isinstance(tokens_in, int) else 0,
+            output_tokens=tokens_out if isinstance(tokens_out, int) else 0,
         )
 
 

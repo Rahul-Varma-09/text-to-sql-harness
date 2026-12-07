@@ -14,7 +14,7 @@ from harness.agents import ANALYST_KIND, ANALYST_TOOLS, agent_principal, analyst
 from harness.config import Settings
 from harness.core import Budget, PrincipalKind, Role, TaskEnvelope
 from harness.observability import Telemetry
-from testkit.asklab import ASHA, Lab
+from testkit.asklab import ASHA, RAVI, Lab
 from testkit.trajectories import STOP, Trajectory, TrajectoryReplay, trajectories
 
 RECORDED = trajectories(ANALYST_KIND)
@@ -77,6 +77,22 @@ def test_replayed_trajectories(replay: tuple[Lab, TrajectoryReplay, TestClient])
     plan = [e["message"] for e in events if e["type"] == "status" and e["stage"] == "investigate"]
     assert plan[0] == "Investigating"
     assert plan[1:] == [str(t.reply["thought"]) for t in trajectory.turns if t.after != STOP]
+    # and, for the progress view, each step as the task board has it (P9.9): the start with
+    # its step budget, each turn's plan note, then the tool call it made and its decision
+    steps = [e for e in events if e["type"] == "agent_step"]
+    assert {e["task_id"] for e in steps} == {investigation["task_id"]}
+    assert (steps[0]["kind"], steps[0]["max_steps"]) == ("started", max_steps)
+    plan_notes = [e["text"] for e in steps if e["kind"] == "plan"]
+    assert plan_notes == plan[1:]
+    calls = [e["tool"] for e in steps if e["kind"] == "tool"]
+    assert tuple(calls) == expect.tools
+    assert all(e["decision"] for e in steps if e["kind"] == "tool")
+    order = [e["kind"] for e in steps if e["kind"] in {"plan", "tool"}]
+    for i, kind in enumerate(order):
+        if kind == "tool":  # a call always follows the plan note of its turn
+            assert "plan" in order[:i]
+    stopped = [e for e in steps if e["kind"] == "stopped"]
+    assert bool(stopped) is expect.partial
 
 
 @pytest.mark.parametrize("replay", [RECORDED["answered"]], ids=["answered"], indirect=True)
@@ -100,6 +116,34 @@ def test_the_answer_is_remembered_and_the_task_ran_for_the_asker(
     turns = client.get(url, headers=lab.headers()).json()["turns"]
     assert (turns[-1]["route"], turns[-1]["status"]) == ("L3", "answered")
     assert turns[-1]["headline"].startswith("Shipments are carried mostly")
+
+
+@pytest.mark.parametrize("replay", [RECORDED["answered"]], ids=["answered"], indirect=True)
+def test_the_trace_is_for_whoever_the_task_ran_for(
+    replay: tuple[Lab, TrajectoryReplay, TestClient],
+) -> None:
+    """``GET ROUTE_ASK/tasks/<id>`` (P9.9): the asker and admins read the trace; anyone else
+    gets 404, as for a task that doesn't exist."""
+    lab, replayer, client = replay
+    events = _ask(client, lab, replayer.trajectory.question)
+    (investigation,) = [e for e in events if e["type"] == "investigation"]
+    api = lab.container.settings.api
+    base = f"{api.base_path}/{api.version}{lab.container.settings.routes.ask}/tasks"
+    url = f"{base}/{investigation['task_id']}"
+    mine = client.get(url, headers=lab.headers())
+    assert mine.status_code == 200, mine.text
+    trace = mine.json()
+    assert trace["task"]["kind"] == ANALYST_KIND
+    assert trace["task"]["on_behalf_of"] == ASHA.subject_id
+    assert [s["tool"] for s in trace["task"]["steps"]] == list(investigation["tools"])
+    assert [n["kind"] for n in trace["task"]["notes"]] == ["plan", "plan"]
+    assert trace["children"] == []
+    admin = ASHA.model_copy(update={"subject_id": "u-root", "roles": frozenset({Role.ADMIN})})
+    assert client.get(url, headers=lab.headers(admin)).status_code == 200
+    assert client.get(url, headers=lab.headers(RAVI)).status_code == 404
+    missing = f"{base}/00000000-0000-4000-8000-000000000000"
+    assert client.get(missing, headers=lab.headers()).status_code == 404
+    assert client.get(url).status_code == 401
 
 
 # ------------------------------------------------------------------ the profile

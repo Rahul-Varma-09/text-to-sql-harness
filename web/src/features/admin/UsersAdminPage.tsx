@@ -6,6 +6,7 @@ import { useApi } from "../../api";
 import { ROLES, useAuth, type Role, type UserView } from "../../auth";
 import { useConfig } from "../../config";
 import { AuditPanel, PolicyPanel, TokensPanel } from "./GovernancePanels";
+import { SkillsPanel } from "./SkillsPanel";
 import { TaskMonitor } from "./TaskMonitor";
 import { Alert, Badge, Button, Card, controlClass, EmptyState, errorText, Field, formatCount, formatTime, Loading, LoadingRows, PageHeader, ScrollRegion, SearchInput, Segmented, Select, StatTile, table, Tabs, Toolbar, type Tone } from "../../ui";
 
@@ -20,7 +21,7 @@ const ALL = "";
 
 type AccountState = "active" | "locked" | "inactive";
 type StateFilter = "all" | AccountState;
-type AdminTab = "users" | "roles" | "tokens" | "policy" | "audit" | "tasks";
+type AdminTab = "users" | "roles" | "tokens" | "policy" | "audit" | "tasks" | "skills";
 
 const STATE_LABEL: Record<AccountState, string> = { active: "Active", locked: "Locked", inactive: "Inactive" };
 const STATE_TONE: Record<AccountState, Tone> = { active: "success", locked: "warning", inactive: "neutral" };
@@ -430,7 +431,7 @@ export function UsersAdminPage() {
     <section className="space-y-6">
       <PageHeader
         title="Administration"
-        description="Who can sign in and as which database role; the tool policy, tool tokens and the kill switch; the audit trail; and the tasks agents run."
+        description="Who can sign in and as which database role; the tool policy, tool tokens and the kill switch; the audit trail; the tasks agents run; and the skills they work with."
         actions={
           tab === "users" && (
             <Button variant="primary" icon={UserPlus} onClick={() => setCreating(true)} disabled={creating}>
@@ -450,6 +451,7 @@ export function UsersAdminPage() {
           { value: "policy", label: "Policy" },
           { value: "audit", label: "Audit" },
           { value: "tasks", label: "Tasks" },
+          { value: "skills", label: "Skills" },
         ]}
       />
       {tab === "users" && users.isSuccess && (
@@ -472,6 +474,7 @@ export function UsersAdminPage() {
       {tab === "policy" && <PolicyPanel />}
       {tab === "audit" && <AuditPanel />}
       {tab === "tasks" && <TaskMonitor />}
+      {tab === "skills" && <SkillsPanel />}
     </section>
   );
 }

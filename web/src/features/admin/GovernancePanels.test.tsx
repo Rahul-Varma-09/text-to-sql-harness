@@ -138,8 +138,9 @@ describe("admin: task monitor", () => {
     await user.click(within(table).getByRole("button", { name: "agent.analyst" }));
     const detail = screen.getByRole("region", { name: "Task detail" });
     expect(within(detail).getByRole("alert")).toHaveTextContent("the task ran past its deadline");
-    expect(within(within(detail).getByRole("region", { name: "Tool calls" })).getByText("query.ask")).toBeInTheDocument();
-    expect(within(detail).getByText("Tool calls (1 of 8)")).toBeInTheDocument();
+    const steps = within(detail).getByRole("region", { name: "Steps" });
+    expect(within(steps).getByText("query.ask")).toBeInTheDocument();
+    expect(within(steps).getByText("Steps (1 tool call, 8 steps allowed)")).toBeInTheDocument();
   });
 
   it("reconnects when the stream drops", async () => {

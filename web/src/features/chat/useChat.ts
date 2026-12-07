@@ -15,6 +15,7 @@ import { useCallback, useEffect, useReducer, useRef } from "react";
 import { ApiError, useApi } from "../../api";
 import { useConfig } from "../../config";
 import { errorText, subPath } from "../../ui";
+import { foldAgentStep, type AgentRun } from "../agents/api";
 import type { ForecastBlockData } from "../forecasts/api";
 import { transportFor } from "./stream";
 import type {
@@ -61,6 +62,8 @@ export interface Turn {
   readonly forecast: ForecastBlockData | null;
   /** An L3 turn's investigation: the Analyst's task, steps, tools (P9.4). */
   readonly investigation: InvestigationEvent | null;
+  /** An L3 turn's live steps from the task board, as they arrive (P9.9). */
+  readonly agent: AgentRun | null;
   readonly error: TurnError | null;
   readonly done: DoneEvent | null;
   /** Set for a turn from an earlier visit: what the memory log kept of it. */
@@ -105,6 +108,7 @@ function blankTurn(id: string, question: string): Turn {
     answer: null,
     forecast: null,
     investigation: null,
+    agent: null,
     error: null,
     done: null,
     restored: null,
@@ -146,6 +150,8 @@ function apply(turn: Turn, event: AskEvent): Turn {
       return { ...turn, forecast: event.forecast };
     case "investigation":
       return { ...turn, investigation: event };
+    case "agent_step":
+      return { ...turn, agent: foldAgentStep(turn.agent, event) };
     case "error":
       return { ...turn, error: { message: event.message, code: event.code, stage: event.stage } };
     case "done":

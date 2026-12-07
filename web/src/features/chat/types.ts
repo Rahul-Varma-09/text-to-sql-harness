@@ -2,6 +2,7 @@
  * The ask stream's events (harness/query/ask.py), as the API sends them: one per
  * server-sent event, `event: <type>` and `data: <json>`. Field names match the API's.
  */
+import type { AgentStepEvent } from "../agents/api";
 import type { ForecastBlockData } from "../forecasts/api";
 
 export type Stage =
@@ -144,6 +145,11 @@ export interface InvestigationEvent {
   readonly partial: boolean;
   readonly stopped: string | null;
   readonly tools: readonly string[];
+  /** The agent's token use, its delegations' included (P9.8). */
+  readonly input_tokens?: number;
+  readonly output_tokens?: number;
+  /** Tools whose call was refused or failed, one entry per call (P9.8). */
+  readonly failed_tools?: readonly string[];
 }
 /** The published forecast of the series the answer shows over time (P8.8). */
 export interface ForecastEvent {
@@ -174,6 +180,7 @@ export type AskEvent =
   | ResultEvent
   | AnswerEvent
   | InvestigationEvent
+  | AgentStepEvent
   | ForecastEvent
   | ErrorEvent
   | DoneEvent;
@@ -187,6 +194,7 @@ export const EVENT_TYPES: ReadonlySet<AskEvent["type"]> = new Set([
   "result",
   "answer",
   "investigation",
+  "agent_step",
   "forecast",
   "error",
   "done",

@@ -119,3 +119,44 @@ export function describeLimit(limit: PolicyLimit): string {
   if (limit.pattern) parts.push(`matches ${limit.pattern}`);
   return parts.join("; ");
 }
+
+// ------------------------------------------------------------------ skills (P9.9)
+
+export type SkillStatus = "candidate" | "active" | "retired" | "rolled_back" | "withdrawn";
+
+export interface SkillVersionView {
+  version: string;
+  content_hash: string;
+  description: string;
+  status: SkillStatus;
+  registered_at: string;
+  registered_by: string;
+  activated_at: string | null;
+  retired_at: string | null;
+  eval_scores: Record<string, number>;
+  evaluated_at: string | null;
+  eval_run: string;
+}
+
+export interface SkillView {
+  name: string;
+  /** The active version's number. */
+  active: string | null;
+  /** ``name@version`` the API's pipeline and agents use now; null when no slot uses it. */
+  in_use: string | null;
+  /** Newest registered first. */
+  versions: SkillVersionView[];
+}
+
+export interface SkillsView {
+  promote_metric: string;
+  promote_tolerance: number;
+  skills: SkillView[];
+}
+
+export interface SkillContent extends SkillVersionView {
+  name: string;
+  content: string;
+}
+
+export const SKILLS_KEY = ["admin", "skills"] as const;

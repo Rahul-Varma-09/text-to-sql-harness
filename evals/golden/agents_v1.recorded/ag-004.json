@@ -1,0 +1,35 @@
+{
+  "case_id": "ag-004",
+  "agent": "growth_advisor",
+  "recorded": "hand-written",
+  "task": "basket size and peer gaps",
+  "calls": [
+    {
+      "purpose": "agent_growth_advisor",
+      "after": null,
+      "text": "{\"thought\": \"Read the open growth opportunities.\", \"action\": \"call_tool\", \"tool\": \"insights.preview_digest\", \"arguments_json\": \"{\\\"domain\\\": \\\"sales\\\", \\\"limit\\\": 1}\", \"answer\": null}",
+      "model": "claude-sonnet-5-5",
+      "input_tokens": 3400,
+      "output_tokens": 70,
+      "stop_reason": "end_turn"
+    },
+    {
+      "purpose": "insight_narration",
+      "after": null,
+      "text": "{\"headline\": \"A segment earns less per order than its peers.\", \"what_happened\": \"Its revenue per order is below the top of its peers.\", \"why_it_matters\": \"There is revenue at stake.\", \"next_step\": \"Try raising basket size there.\"}",
+      "model": "claude-haiku-5-5",
+      "input_tokens": 1500,
+      "output_tokens": 90,
+      "stop_reason": "end_turn"
+    },
+    {
+      "purpose": "agent_growth_advisor",
+      "after": "insights.preview_digest",
+      "text": "{\"thought\": \"One opportunity to test.\", \"action\": \"finish\", \"tool\": null, \"arguments_json\": null, \"answer\": \"{\\\"summary\\\": \\\"Test a basket offer in the sales segment that lags its peers on revenue per order.\\\", \\\"suggestions\\\": [{\\\"title\\\": \\\"Basket offer where revenue per order lags\\\", \\\"opportunity\\\": \\\"The open growth finding in the sales domain.\\\", \\\"evidence\\\": \\\"The digest's finding, as insights.preview_digest returned it.\\\", \\\"expected_impact\\\": \\\"An estimate only: closing part of the gap to its peers.\\\", \\\"test_design\\\": {\\\"hypothesis\\\": \\\"If customers in the lagging segment see a basket offer at checkout, revenue per order rises because they add a second item.\\\", \\\"primary_metric\\\": \\\"orders.revenue per orders.order_count\\\", \\\"unit\\\": \\\"customers, randomised\\\", \\\"segment\\\": \\\"customers in the lagging segment\\\", \\\"control\\\": \\\"Checkout as it is today.\\\", \\\"treatment\\\": \\\"Checkout shows a basket offer.\\\", \\\"duration\\\": \\\"6 weeks\\\", \\\"sample\\\": \\\"Every customer who orders in the segment, split evenly, until each group has thirty orders or six weeks pass.\\\", \\\"success_criterion\\\": \\\"Revenue per order in treatment at least a tenth above control, margin per order no lower.\\\", \\\"guardrails\\\": [\\\"margin per order\\\", \\\"cancellation rate\\\"]}}], \\\"unchecked\\\": \\\"How many orders back the gap; the digest says it.\\\"}\"}",
+      "model": "claude-sonnet-5-5",
+      "input_tokens": 4800,
+      "output_tokens": 520,
+      "stop_reason": "end_turn"
+    }
+  ]
+}

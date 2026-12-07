@@ -1,0 +1,44 @@
+{
+  "case_id": "ag-002",
+  "agent": "analyst",
+  "recorded": "hand-written",
+  "task": "What is driving the rise in cancellations?",
+  "calls": [
+    {
+      "purpose": "router",
+      "after": null,
+      "text": "{\"route\": \"L3\", \"reason\": \"hand-written\", \"clarification\": \"\", \"injection\": false}",
+      "model": "claude-haiku-5-5",
+      "input_tokens": 900,
+      "output_tokens": 40,
+      "stop_reason": "end_turn"
+    },
+    {
+      "purpose": "agent_analyst",
+      "after": null,
+      "text": "{\"thought\": \"Load the method for why questions.\", \"action\": \"call_tool\", \"tool\": \"skills.load_skill\", \"arguments_json\": \"{\\\"name\\\": \\\"root-cause-analysis\\\"}\", \"answer\": null}",
+      "model": "claude-sonnet-5-5",
+      "input_tokens": 3200,
+      "output_tokens": 60,
+      "stop_reason": "end_turn"
+    },
+    {
+      "purpose": "agent_analyst",
+      "after": "skills.load_skill",
+      "text": "{\"thought\": \"Split cancellations per order, last month against the month before, by payment method.\", \"action\": \"call_tool\", \"tool\": \"insights.explain_change\", \"arguments_json\": \"{\\\"metric\\\": \\\"orders.cancelled_orders\\\", \\\"per\\\": \\\"orders.order_count\\\", \\\"time\\\": \\\"orders.order_date\\\", \\\"current\\\": {\\\"kind\\\": \\\"relative\\\", \\\"unit\\\": \\\"month\\\", \\\"count\\\": 1}, \\\"dimensions\\\": [\\\"orders.payment_method\\\", \\\"orders.order_status\\\"]}\", \"answer\": null}",
+      "model": "claude-sonnet-5-5",
+      "input_tokens": 5200,
+      "output_tokens": 190,
+      "stop_reason": "end_turn"
+    },
+    {
+      "purpose": "agent_analyst",
+      "after": "insights.explain_change",
+      "text": "{\"thought\": \"The cancellation rate's change is split; answer with what's checked.\", \"action\": \"finish\", \"tool\": null, \"arguments_json\": null, \"answer\": \"Cancellations rose as a share of orders last month: the split by payment method shows which methods carry the rise, and how much is the mix of methods against each method's own cancel rate.\\n\\nCancelled orders per order, last month against the month before (insights.explain_change).\\n\\nStill unchecked: whether the rise holds over a longer window.\"}",
+      "model": "claude-sonnet-5-5",
+      "input_tokens": 6800,
+      "output_tokens": 170,
+      "stop_reason": "end_turn"
+    }
+  ]
+}

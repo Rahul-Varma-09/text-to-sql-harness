@@ -209,10 +209,12 @@ async def check_proposals(
     return tuple(checked)
 
 
-def steward_task(source_id: str, kind: str | None, focus: str) -> str:
+def steward_task(source_id: str, kind: str | None, focus: str, *, max_proposals: int) -> str:
+    """What the Metadata Steward is asked for a run over a source's leftovers."""
     what = f"{kind.replace('_', ' ')} leftovers" if kind else "leftovers"
     ask = f"Propose what a reviewer should do with the {what} of source {source_id}."
-    return f"{ask} Focus: {focus}" if focus.strip() else ask
+    ask = f"{ask} Focus: {focus}" if focus.strip() else ask
+    return f"{ask} At most {max_proposals} proposals."
 
 
 def steward_profile(skill: SkillText, *, turn_max_tokens: int) -> AgentProfile:

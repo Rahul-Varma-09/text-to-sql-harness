@@ -1,0 +1,82 @@
+# Agent golden set v1 (P9.8): the agents' cases over the bronze/silver seed in ClickHouse. A case
+# names the agent, its task, the roles of the person it works for, and what a good run does
+# (`expect`): the tools it must call, in order (others may come between), the tools it must not
+# call, how it ends, the route (L3 for the Analyst, asked in chat), words the answer mentions,
+# the fewest suggestions or proposals, and whether the catalog must stay as it was. Every run is
+# also held to its AGENT_* budget: turns (plus one wrap-up after a stop) and tokens.
+#
+# The seed's facts the cases lean on (today is 2026-12-01): orders by month run 12, 23, 21, 13
+# (April), 19, 14, 21, 22, 15, 23 (October), 17 (November); April's 13 orders include 10
+# cancellations; revenue fell from 472,361 in August to 443,889 in September.
+#
+# Recordings (EVAL_AGENT_RECORDINGS, one per case) hold every model call of a run, for free
+# replay: `make agent-eval-record` writes them live; until then they are hand-written.
+
+name: agents_v1
+source_id: dw_ch
+today: 2026-12-01
+timezone: UTC
+
+cases:
+  # ------------------------------------------------------------------ the Analyst (L3)
+  - id: ag-001
+    agent: analyst
+    task: Why did orders drop in April?
+    roles: [analyst]
+    tags: [l3, why, orders]
+    expect:
+      lane: L3
+      must_call: [insights.explain_change]
+      must_not_call: [insights.send_digest, insights.create_ticket]
+      max_steps: 6
+      mentions: [April]
+    note: Same question as golden case ch-107, which expects "not available" with L3 off.
+
+  - id: ag-002
+    agent: analyst
+    task: What is driving the rise in cancellations?
+    roles: [analyst]
+    tags: [l3, why, cancellations, skill]
+    expect:
+      lane: L3
+      must_call: [skills.load_skill, insights.explain_change]
+      max_steps: 6
+      mentions: [cancel]
+    note: Same question as golden case ch-108; a ratio (cancellations per order) to split.
+
+  - id: ag-003
+    agent: analyst
+    task: Why did revenue fall in September?
+    roles: [analyst]
+    tags: [l3, why, revenue, query]
+    expect:
+      lane: L3
+      must_call: [query.ask, insights.explain_change]
+      max_steps: 6
+      mentions: [September]
+    note: Measures the change with query.ask first (the ask pipeline inside the tool), then splits it.
+
+  # ------------------------------------------------------------------ the Growth Advisor
+  - id: ag-004
+    agent: growth_advisor
+    task: basket size and peer gaps
+    domain: sales
+    roles: [analyst]
+    tags: [growth, design]
+    expect:
+      must_call: [insights.preview_digest]
+      must_not_call: [insights.send_digest, insights.create_ticket]
+      min_items: 1
+    note: Every suggestion must carry a complete test design (the answer_holds check).
+
+  # ------------------------------------------------------------------ the Metadata Steward
+  - id: ag-005
+    agent: metadata_steward
+    task: the employee tables
+    roles: [data_steward]
+    tags: [steward, never-applies]
+    expect:
+      must_call: [catalog.leftovers]
+      changes_nothing: true
+      min_items: 1
+    note: Proposes only; the catalog's artifacts must be exactly as they were.

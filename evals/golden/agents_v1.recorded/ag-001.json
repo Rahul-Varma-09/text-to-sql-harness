@@ -1,0 +1,35 @@
+{
+  "case_id": "ag-001",
+  "agent": "analyst",
+  "recorded": "hand-written",
+  "task": "Why did orders drop in April?",
+  "calls": [
+    {
+      "purpose": "router",
+      "after": null,
+      "text": "{\"route\": \"L3\", \"reason\": \"hand-written\", \"clarification\": \"\", \"injection\": false}",
+      "model": "claude-haiku-5-5",
+      "input_tokens": 900,
+      "output_tokens": 40,
+      "stop_reason": "end_turn"
+    },
+    {
+      "purpose": "agent_analyst",
+      "after": null,
+      "text": "{\"thought\": \"Split April's orders against March by status and payment method.\", \"action\": \"call_tool\", \"tool\": \"insights.explain_change\", \"arguments_json\": \"{\\\"metric\\\": \\\"orders.order_count\\\", \\\"time\\\": \\\"orders.order_date\\\", \\\"current\\\": {\\\"kind\\\": \\\"absolute\\\", \\\"start\\\": \\\"2026-04-01\\\", \\\"end\\\": \\\"2026-04-30\\\"}, \\\"baseline\\\": {\\\"kind\\\": \\\"absolute\\\", \\\"start\\\": \\\"2026-03-01\\\", \\\"end\\\": \\\"2026-03-31\\\"}, \\\"dimensions\\\": [\\\"orders.order_status\\\", \\\"orders.payment_method\\\"]}\", \"answer\": null}",
+      "model": "claude-sonnet-5-5",
+      "input_tokens": 3200,
+      "output_tokens": 180,
+      "stop_reason": "end_turn"
+    },
+    {
+      "purpose": "agent_analyst",
+      "after": "insights.explain_change",
+      "text": "{\"thought\": \"The split shows where the drop sits.\", \"action\": \"finish\", \"tool\": null, \"arguments_json\": null, \"answer\": \"Orders dropped in April because fewer orders went through: most of April's orders were cancelled, so the drop sits in the completed statuses.\\n\\nApril against March, split by order status and payment method (insights.explain_change).\\n\\nStill unchecked: why April had so many cancellations; a split by city would say where.\"}",
+      "model": "claude-sonnet-5-5",
+      "input_tokens": 4600,
+      "output_tokens": 160,
+      "stop_reason": "end_turn"
+    }
+  ]
+}

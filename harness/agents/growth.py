@@ -118,6 +118,13 @@ def advice_or_note(answer: str) -> GrowthAdvice:
         )
 
 
+def growth_task(domain: str | None, focus: str) -> str:
+    """What the Growth Advisor is asked for a request for advice."""
+    where = f" in the {domain} domain" if domain else ""
+    ask = f"Suggest up to three growth actions to test{where}, from the open opportunities."
+    return f"{ask} Focus: {focus}" if focus.strip() else ask
+
+
 def growth_profile(skill: SkillText, *, turn_max_tokens: int) -> AgentProfile:
     """The Growth Advisor as it runs now: its skill's active instructions; it may hand a
     "why" to the Analyst (P9.6)."""

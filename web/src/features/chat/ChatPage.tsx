@@ -25,6 +25,7 @@ import { useLocation, useSearchParams } from "react-router";
 
 import { useConfig } from "../../config";
 import { Alert, Badge, Button, EmptyState, Loading, PageHeader, formatCount, useWideScreen } from "../../ui";
+import { AgentProgress } from "../agents/AgentProgress";
 import { AnswerBlocks, BlocksProvider, blocksFor, defaultBlocks } from "./blocks";
 import { Feedback } from "./Feedback";
 import { HISTORY_KEY, History, SESSION_PARAM, ago } from "./History";
@@ -45,11 +46,19 @@ function age(seconds: number): string {
   return `${Math.round(minutes / 60)} h old`;
 }
 
+/** The stages a turn went through. An L3 turn's plan steps show in its progress view and
+ * agent-plan block instead, so here it is one "Investigating" stage. */
+function shownSteps(turn: Turn): Turn["steps"] {
+  if (!turn.agent) return turn.steps;
+  return turn.steps.filter((step, i) => step.stage !== "investigate" || turn.steps.findIndex((s) => s.stage === "investigate") === i);
+}
+
 function Steps({ turn }: { turn: Turn }) {
   const config = useConfig();
+  const shown = shownSteps(turn);
   const steps = (
     <ol className="space-y-1">
-      {turn.steps.map((step, index) => (
+      {shown.map((step, index) => (
         <li key={`${step.stage}-${index}`} className="flex items-center gap-2 text-xs text-muted">
           {step.finished ? (
             <Check aria-hidden className="size-3.5 text-success" />
@@ -62,16 +71,16 @@ function Steps({ turn }: { turn: Turn }) {
     </ol>
   );
   if (turn.phase === "streaming") {
-    return turn.steps.length ? steps : (
+    return shown.length ? steps : (
       <p className="flex items-center gap-2 text-xs text-muted">
         <CircleDashed aria-hidden className="size-3.5 animate-spin" /> Sending your question…
       </p>
     );
   }
-  if (!turn.steps.length) return null;
+  if (!shown.length) return null;
   const summary = turn.done
-    ? `${turn.done.outcome === "answered" ? "Answered" : "Finished"} in ${seconds(turn.done.elapsed_ms, config.ui.defaultLocale)} s · ${stepCount(turn.steps.length)}`
-    : stepCount(turn.steps.length);
+    ? `${turn.done.outcome === "answered" ? "Answered" : "Finished"} in ${seconds(turn.done.elapsed_ms, config.ui.defaultLocale)} s · ${stepCount(shown.length)}`
+    : stepCount(shown.length);
   return (
     <details className="text-xs text-subtle">
       <summary className="cursor-pointer select-none hover:text-muted">{summary}</summary>
@@ -165,6 +174,8 @@ function AssistantTurn({
   return (
     <div className="space-y-3 rounded-lg border border-border bg-surface p-4 shadow-xs">
       <Steps turn={turn} />
+      {/* while an L3 investigation runs (or after it stopped without an answer): its plan, live */}
+      {turn.agent && !turn.investigation && <AgentProgress run={turn.agent} live={turn.phase === "streaming"} />}
       {followUp && (
         <p className="flex items-center gap-1.5 text-xs text-muted">
           <CornerDownRight aria-hidden className="size-3.5" />

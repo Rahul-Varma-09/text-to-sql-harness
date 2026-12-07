@@ -5,10 +5,15 @@ and ``data: <json>``, in the order ``session``, ``status``..., ``lane``, ``query
 ``cache`` (on a hit), ``result``, ``answer``, and always ``done`` last; ``error`` comes before
 ``done`` when a stage stops the turn. Browsers read it with ``fetch`` (an ``EventSource`` can't
 POST). The session is resolved before streaming: an unknown id is 404, another user's 403.
-Conversations are read at ROUTE_SESSIONS (``app/routers/sessions.py``)."""
+Conversations are read at ROUTE_SESSIONS (``app/routers/sessions.py``).
+
+``GET /tasks/{task_id}`` (P9.9) is an L3 answer's trace: the agent task the investigation ran
+as, from the task board, with the tasks it delegated to. Only someone who can see the task
+(it ran for them, or they are an admin) gets it; anyone else gets 404, as for a missing one."""
 
 from collections.abc import AsyncIterator
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
@@ -16,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.container import Container
 from app.dependencies import CurrentPrincipal, get_container
+from harness.memory import BoardTask
 from harness.query import AskEvent
 
 router = APIRouter(tags=["ask"])
@@ -38,6 +44,12 @@ class AskBody(BaseModel):
     """Use cached data only when younger than this; 0 asks for fresh data."""
 
 
+class TaskTrace(BaseModel):
+    task: BoardTask
+    children: list[BoardTask]
+    """The tasks it delegated to (and theirs, depth first), oldest first."""
+
+
 def frame(event: AskEvent) -> str:
     return f"event: {event.type}\ndata: {event.model_dump_json()}\n\n"
 
@@ -56,3 +68,16 @@ async def ask(body: AskBody, principal: CurrentPrincipal, container: Deps) -> St
             yield frame(event)
 
     return StreamingResponse(frames(), media_type="text/event-stream", headers=STREAM_HEADERS)
+
+
+@router.get("/tasks/{task_id}", response_model=TaskTrace)
+async def trace(task_id: UUID, principal: CurrentPrincipal, container: Deps) -> TaskTrace:
+    board = container.task_board
+    task = board.get(task_id, for_=principal)
+    children: list[BoardTask] = []
+    pending = list(board.children(task.task_id))
+    while pending:
+        child = pending.pop(0)
+        children.append(child)
+        pending[:0] = board.children(child.task_id)
+    return TaskTrace(task=task, children=children)

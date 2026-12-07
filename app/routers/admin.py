@@ -1,6 +1,7 @@
 """Administration at ROUTE_ADMIN (P6.10), for admins: the tool policy in force, the tool
 tokens issued (and revoking them), the kill switch, audit search, and the task board with
-its live stream. Users and roles stay with the auth router (ROUTE_AUTH)."""
+its live stream; the skills registry (P9.9: versions, eval scores, promote, roll back,
+withdraw). Users and roles stay with the auth router (ROUTE_AUTH)."""
 
 import asyncio
 import json
@@ -15,9 +16,10 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
 from app.container import Container
 from app.dependencies import get_container, require_roles
-from harness.core import AuditEntry, NotFoundError, Principal, Role, TaskStatus
+from harness.core import AuditEntry, NotFoundError, Principal, Role, SkillStatus, TaskStatus
 from harness.governance import FilePolicy, KillSwitch
 from harness.memory import BoardTask
+from harness.skills import SkillSummary
 
 router = APIRouter(tags=["admin"])
 Admin = Annotated[Principal, Depends(require_roles(Role.ADMIN))]
@@ -212,6 +214,128 @@ async def stream(admin: Admin, container: Deps) -> StreamingResponse:
                 pending.cancel()
 
     return StreamingResponse(frames(), media_type="text/event-stream", headers=STREAM_HEADERS)
+
+
+# ------------------------------------------------------------------ skills
+
+
+class SkillVersionView(BaseModel):
+    """A version without its text (``GET /skills/{name}/{version}`` has it)."""
+
+    version: str
+    content_hash: str
+    description: str
+    status: SkillStatus
+    registered_at: AwareDatetime
+    registered_by: str
+    activated_at: AwareDatetime | None
+    retired_at: AwareDatetime | None
+    eval_scores: dict[str, float]
+    evaluated_at: AwareDatetime | None
+    eval_run: str
+
+
+class SkillView(BaseModel):
+    name: str
+    active: str | None
+    """The active version's number."""
+    in_use: str | None
+    """``name@version`` this API process's pipeline and agents work with now (it follows the
+    active version on start-up and after each change made here); None for a skill no slot uses."""
+    versions: list[SkillVersionView]
+    """Newest registered first."""
+
+
+class SkillsView(BaseModel):
+    promote_metric: str
+    promote_tolerance: float
+    skills: list[SkillView]
+
+
+class SkillContent(SkillVersionView):
+    name: str
+    content: str
+
+
+class PromoteBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    version: str = Field(min_length=1)
+    note: str = Field(default="", max_length=2000)
+    force: bool = False
+    """Promote past the eval gate; needs a note."""
+
+
+class NoteBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    note: str = Field(default="", max_length=2000)
+
+
+class WithdrawBody(NoteBody):
+    version: str = Field(min_length=1)
+
+
+def _version_view(v: object) -> SkillVersionView:
+    return SkillVersionView.model_validate(v, from_attributes=True)
+
+
+async def _skills(container: Container) -> SkillsView:
+    registry = container.skills_registry
+    in_use = {slot.name: slot.ref for slot in container.skill_slots.values()}
+
+    def view(summary: SkillSummary) -> SkillView:
+        ordered = sorted(summary.versions, key=lambda v: v.registered_at, reverse=True)
+        return SkillView(
+            name=summary.name,
+            active=summary.active.version if summary.active else None,
+            in_use=in_use.get(summary.name),
+            versions=[_version_view(v) for v in ordered],
+        )
+
+    catalog = sorted(await registry.catalog(), key=lambda s: s.name)
+    return SkillsView(
+        promote_metric=registry.promote_metric,
+        promote_tolerance=registry.promote_tolerance,
+        skills=[view(s) for s in catalog],
+    )
+
+
+@router.get("/skills", response_model=SkillsView)
+async def skills(_: Admin, container: Deps) -> SkillsView:
+    return await _skills(container)
+
+
+@router.get("/skills/{name}/{version}", response_model=SkillContent)
+async def skill(name: str, version: str, _: Admin, container: Deps) -> SkillContent:
+    found = await container.skills_registry.get(name, version)
+    return SkillContent.model_validate(found, from_attributes=True)
+
+
+@router.post("/skills/{name}/promote", response_model=SkillsView)
+async def promote(name: str, body: PromoteBody, admin: Admin, container: Deps) -> SkillsView:
+    """Make a candidate (or retired) version active; refused (409) below the eval gate
+    unless forced with a note."""
+    await container.skills_registry.promote(
+        name, body.version, by=admin.subject_id, note=body.note, force=body.force
+    )
+    await container.refresh_skills()
+    return await _skills(container)
+
+
+@router.post("/skills/{name}/rollback", response_model=SkillsView)
+async def rollback(name: str, body: NoteBody, admin: Admin, container: Deps) -> SkillsView:
+    """Take the active version out; the one active before it is active again."""
+    await container.skills_registry.rollback(name, by=admin.subject_id, note=body.note)
+    await container.refresh_skills()
+    return await _skills(container)
+
+
+@router.post("/skills/{name}/withdraw", response_model=SkillsView)
+async def withdraw(name: str, body: WithdrawBody, admin: Admin, container: Deps) -> SkillsView:
+    """A candidate that will never be promoted."""
+    await container.skills_registry.withdraw(
+        name, body.version, by=admin.subject_id, note=body.note
+    )
+    return await _skills(container)
 
 
 def _json(value: object) -> str:

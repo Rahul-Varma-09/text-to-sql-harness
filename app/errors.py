@@ -8,6 +8,7 @@ from harness.auth import PasswordPolicyError, RateLimitedError
 from harness.core import AccessDeniedError, ConflictError, NotFoundError
 from harness.insights import DigestError, LayaError
 from harness.semantic import SemanticValidationError
+from harness.skills import SkillError
 
 
 def install_error_handlers(app: FastAPI) -> None:
@@ -24,6 +25,8 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(PasswordPolicyError, handler(status.HTTP_422_UNPROCESSABLE_CONTENT))
     app.add_exception_handler(DigestError, handler(status.HTTP_422_UNPROCESSABLE_CONTENT))
     app.add_exception_handler(LayaError, handler(status.HTTP_422_UNPROCESSABLE_CONTENT))
+    # a skill's lifecycle refused the change (promote, roll back, withdraw) or its hash
+    app.add_exception_handler(SkillError, handler(status.HTTP_409_CONFLICT))
 
     async def rate_limited(_: Request, exc: Exception) -> JSONResponse:
         retry = exc.retry_after_s if isinstance(exc, RateLimitedError) else 60

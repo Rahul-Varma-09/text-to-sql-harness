@@ -1,0 +1,26 @@
+{
+  "case_id": "ag-005",
+  "agent": "metadata_steward",
+  "recorded": "hand-written",
+  "task": "the employee tables",
+  "calls": [
+    {
+      "purpose": "agent_metadata_steward",
+      "after": null,
+      "text": "{\"thought\": \"Read the leftovers, most consequential first.\", \"action\": \"call_tool\", \"tool\": \"catalog.leftovers\", \"arguments_json\": \"{\\\"source_id\\\": \\\"dw_ch\\\", \\\"limit\\\": 5}\", \"answer\": null}",
+      "model": "claude-sonnet-5-5",
+      "input_tokens": 3000,
+      "output_tokens": 60,
+      "stop_reason": "end_turn"
+    },
+    {
+      "purpose": "agent_metadata_steward",
+      "after": "catalog.leftovers",
+      "text": "{\"thought\": \"The top ones are the employee codes.\", \"action\": \"finish\", \"tool\": null, \"arguments_json\": null, \"answer\": \"{\\\"summary\\\": \\\"The employee tables' key-like codes are grouped as ids on their names alone.\\\", \\\"proposals\\\": [{\\\"artifact_id\\\": \\\"a-913e641408d44a8fb325c646d0d39f1b\\\", \\\"version\\\": 5, \\\"kind\\\": \\\"column_group\\\", \\\"subject\\\": \\\"silver.sz_employee.enterprise_fc_code\\\", \\\"action\\\": \\\"approve\\\", \\\"change\\\": {}, \\\"rationale\\\": \\\"It names the fulfilment centre an employee belongs to: a key.\\\", \\\"evidence\\\": \\\"id_name 0.55: named like an identifier (catalog.leftovers).\\\"}], \\\"unchecked\\\": \\\"The other employee columns; their values are masked to me.\\\"}\"}",
+      "model": "claude-sonnet-5-5",
+      "input_tokens": 5200,
+      "output_tokens": 300,
+      "stop_reason": "end_turn"
+    }
+  ]
+}

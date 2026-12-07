@@ -257,9 +257,9 @@ describe("unknown and broken blocks", () => {
   it("fall back to a safe view of their data", async () => {
     const user = userEvent.setup();
     const hostile = { note: "<img src=x onerror=alert(1)>" };
-    const { container } = show([{ id: "x", type: "agent_plan", data: hostile }]);
-    const fallback = screen.getByRole("region", { name: "Unsupported block: agent_plan" });
-    expect(within(fallback).getByText(/can't show “agent_plan” blocks yet/)).toBeInTheDocument();
+    const { container } = show([{ id: "x", type: "approval_request", data: hostile }]);
+    const fallback = screen.getByRole("region", { name: "Unsupported block: approval_request" });
+    expect(within(fallback).getByText(/can't show “approval_request” blocks yet/)).toBeInTheDocument();
     await user.click(within(fallback).getByText("Show its data"));
     expect(within(fallback).getByText(/onerror=alert\(1\)/)).toBeInTheDocument(); // as text
     expect(container.querySelector("img")).toBeNull();

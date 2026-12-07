@@ -2,10 +2,38 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "dev-api",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--frozen",
+        "python",
+        "-m",
+        "app"
+      ],
+      "port": 8080
+    },
+    {
       "name": "api",
       "runtimeExecutable": "env",
       "runtimeArgs": [
         "ENV_FILE=.env.test",
+        "uv",
+        "run",
+        "--frozen",
+        "python",
+        "-m",
+        "app"
+      ],
+      "port": 8080
+    },
+    {
+      "name": "api-demo",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "ENV_FILE=.env.test",
+        "AUTH_BOOTSTRAP_ADMIN_EMAIL=rahulvarmaa624@gmail.com",
+        "AUTH_BOOTSTRAP_ADMIN_PASSWORD=demo-1c40f7b8297214ca",
         "uv",
         "run",
         "--frozen",

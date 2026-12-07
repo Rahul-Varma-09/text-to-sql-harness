@@ -526,6 +526,12 @@ class EvalSettings(BaseModel):
     """Live and record runs stop before a case that would start past this (USD)."""
     sample: PositiveInt
     """Cases in the quick sample (``--sample``), spread across the set."""
+    agent_set: Annotated[str, Field(min_length=1)]
+    """The agents' golden cases (P9.8): trajectory checks and cost per answer."""
+    agent_recordings: Annotated[str, Field(min_length=1)]
+    """One recording per agent case (every model call of its run), for replay."""
+    agent_sample: PositiveInt
+    """Agent cases in the live sample, at least one per agent."""
 
 
 class InsightsSettings(BaseModel):

@@ -18,6 +18,7 @@ from harness.agents.growth import (
     advice_or_note,
     check_advice,
     growth_profile,
+    growth_task,
     parse_advice,
 )
 from harness.agents.investigator import AgentInvestigator, agent_principal, deadline_budget
@@ -64,6 +65,7 @@ __all__ = [
     "check_proposals",
     "deadline_budget",
     "growth_profile",
+    "growth_task",
     "parse_advice",
     "parse_report",
     "report_or_note",

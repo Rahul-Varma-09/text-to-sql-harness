@@ -12,13 +12,13 @@ PYTEST      := ENV_FILE=.env.test $(RUN) pytest -n $(WORKERS)
 # The targets that call the live model take LLM_API_KEY from the shell, else from your private
 # .env (git-ignored); the committed env files never hold it. Read only when one of them runs,
 # and never echoed.
-LIVE_LLM_TARGETS := test-eval eval-smoke eval eval-record record
+LIVE_LLM_TARGETS := test-eval eval-smoke eval eval-record record agent-eval agent-eval-record
 LLM_API_KEY_SHELL := $(LLM_API_KEY)
 LLM_API_KEY_DOTENV = $(shell test -f .env && $(RUN) python -c "from harness.config.loader import read_env_file; print(read_env_file('.env').get('LLM_API_KEY', ''))" 2>/dev/null)
 $(LIVE_LLM_TARGETS): export LLM_API_KEY = $(or $(LLM_API_KEY_SHELL),$(LLM_API_KEY_DOTENV))
 
 .DEFAULT_GOAL := help
-.PHONY: help e2e install hooks lock lint format typecheck boundaries hardcoded static static-checks test test-fast test-all test-phase test-phases test-eval test-int infra-up infra-seed infra-down dev-cube-up dev-cube-down dev-cube-logs record dev-api worker beat runtime-config db-status db-migrate db-rollback web-install web-check web-build web-dev web-fixture clean skills eval eval-oracle eval-smoke eval-record eval-replay
+.PHONY: help e2e install hooks lock lint format typecheck boundaries hardcoded static static-checks test test-fast test-all test-phase test-phases test-eval test-int infra-up infra-seed infra-down dev-cube-up dev-cube-down dev-cube-logs record dev-api worker beat runtime-config db-status db-migrate db-rollback web-install web-check web-build web-dev web-fixture clean skills eval eval-oracle eval-smoke eval-record eval-replay agent-eval agent-eval-replay agent-eval-record
 
 help: ## List targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -132,6 +132,17 @@ eval-record: ## The golden set on the live model, saving its answers so eval-rep
 
 eval-replay: ## The golden set on the recorded answers (after eval-record), free
 	ENV_FILE=$${ENV_FILE:-.env.integration} $(RUN) python -m app.evals --llm replay
+
+agent-eval-replay: ## Agents' golden cases on their recordings: trajectories, budgets, cost per answer; free (needs the stack)
+	ENV_FILE=$${ENV_FILE:-.env.integration} $(RUN) python -m app.agent_evals --llm replay
+
+agent-eval: ## T5: the agents' quick sample (EVAL_AGENT_SAMPLE cases) on the live model; costs money, capped by EVAL_MAX_COST
+	@test -n "$$LLM_API_KEY" || { echo "LLM_API_KEY is not set: put it in .env or export it"; exit 1; }
+	ENV_FILE=$${ENV_FILE:-.env.integration} $(RUN) python -m app.agent_evals --llm live --smoke
+
+agent-eval-record: ## Every agent case on the live model, saving one recording each for agent-eval-replay; costs money
+	@test -n "$$LLM_API_KEY" || { echo "LLM_API_KEY is not set: put it in .env or export it"; exit 1; }
+	ENV_FILE=$${ENV_FILE:-.env.integration} $(RUN) python -m app.agent_evals --llm record
 
 record: ## Refresh LLM replay recordings: calls the live API, costs money, needs LLM_API_KEY
 	@test -n "$$LLM_API_KEY" || { echo "LLM_API_KEY is not set: put it in .env or export it"; exit 1; }
