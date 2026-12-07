@@ -1,23 +1,26 @@
 """Insights at ROUTE_INSIGHTS (P7.11): the inbox of findings, a finding in full (evidence,
 Laya's verdict, the evidence check, a narration), people's calls on them, the digest preview
-and its sending, tickets, and Laya's thresholds per domain.
+and its sending, tickets, Laya's thresholds per domain, and growth advice (P9.5).
 
 Everyone signed in reads findings. Accepting, dismissing and re-checking are for analysts,
 admins and the Domain Head of the finding's domain. Sending a digest or opening a ticket goes
 through the governed tools (``insights.send_digest``, ``insights.create_ticket``) as the
 caller, so each is held until an approver approves it. Thresholds: everyone reads them; only
-a domain's Domain Head changes them (the service refuses anyone else).
+a domain's Domain Head changes them (the service refuses anyone else). Growth advice is for
+the same people who may send a digest: the Growth Advisor agent reads the open opportunities
+for them, checks them, and answers with suggestions that each carry a test design.
 """
 
 from decimal import Decimal
 from typing import Annotated, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
 from app.container import Container
 from app.dependencies import CurrentPrincipal, get_container, require_roles
+from harness.agents import GrowthAdvice, advice_or_note
 from harness.core import (
     EMAIL,
     AccessDeniedError,
@@ -437,3 +440,75 @@ async def set_thresholds(
 async def reset_thresholds(domain: str, me: CurrentPrincipal, container: Deps) -> ThresholdsView:
     await container.laya_thresholds.reset(domain, me)
     return await _thresholds(container, me)
+
+
+# ------------------------------------------------------------------ growth advice (P9.5)
+
+
+class AdviceBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    domain: str | None = Field(default=None, max_length=100)
+    """Only this domain's opportunities; none: every domain the caller sees."""
+    focus: str = Field(default="", max_length=500)
+    """What to look at first, in the caller's words (e.g. "basket size in Pune")."""
+
+
+class AdviceView(BaseModel):
+    status: Literal["answered", "partial", "failed"]
+    task_id: str | None
+    advice: GrowthAdvice | None
+    """None only when the task failed; every suggestion carries a complete test design."""
+    stopped: str | None
+    steps: int
+    tools: list[str]
+    skill: str | None
+    message: str
+
+
+def advice_task(domain: str | None, focus: str) -> str:
+    where = f" in the {domain} domain" if domain else ""
+    ask = f"Suggest up to three growth actions to test{where}, from the open opportunities."
+    return f"{ask} Focus: {focus}" if focus.strip() else ask
+
+
+@router.post("/advice", response_model=AdviceView)
+async def advice(body: AdviceBody, me: Sender, container: Deps) -> AdviceView:
+    """Ask the Growth Advisor for growth actions to test; it runs as an agent acting for the
+    caller, with their rights, and answers when it is done."""
+    task = advice_task(body.domain, body.focus)
+    task_id: str | None = None
+    async for update in container.growth_advisor.investigate(task, me, f"advice-{uuid4()}"):
+        task_id = update.task_id
+        if update.kind == "failed":
+            return AdviceView(
+                status="failed",
+                task_id=task_id,
+                advice=None,
+                stopped=None,
+                steps=0,
+                tools=[],
+                skill=None,
+                message=update.text,
+            )
+        if update.kind == "finished":
+            return AdviceView(
+                status="partial" if update.partial else "answered",
+                task_id=task_id,
+                advice=advice_or_note(update.text),
+                stopped=update.stopped,
+                steps=update.steps,
+                tools=list(update.tools),
+                skill=update.skill,
+                message=f"stopped early: {update.stopped}" if update.partial else "",
+            )
+    return AdviceView(
+        status="failed",
+        task_id=task_id,
+        advice=None,
+        stopped=None,
+        steps=0,
+        tools=[],
+        skill=None,
+        message="the advisor ended without an answer",
+    )

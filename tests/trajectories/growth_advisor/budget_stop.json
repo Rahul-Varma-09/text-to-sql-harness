@@ -1,0 +1,50 @@
+{
+  "agent": "agent.growth_advisor",
+  "purpose": "agent_growth_advisor",
+  "recorded": "hand-written",
+  "question": "basket size in Hyderabad",
+  "settings": {
+    "advisor_max_steps": 2
+  },
+  "turns": [
+    {
+      "after": null,
+      "reply": {
+        "thought": "Read the open growth opportunities.",
+        "action": "call_tool",
+        "tool": "insights.preview_digest",
+        "arguments_json": "{\"domain\": \"sales\"}",
+        "answer": null
+      }
+    },
+    {
+      "after": "insights.preview_digest",
+      "reply": {
+        "thought": "Compare revenue across cities.",
+        "action": "call_tool",
+        "tool": "query.ask",
+        "arguments_json": "{\"question\": \"revenue by city\"}",
+        "answer": null
+      }
+    },
+    {
+      "after": "<stop>",
+      "reply": {
+        "thought": "Out of steps: answer with what I have.",
+        "action": "finish",
+        "tool": null,
+        "arguments_json": null,
+        "answer": "{\"summary\": \"Test checkout bundles in Hyderabad first: it earns about a third of its peers per order.\", \"suggestions\": [{\"title\": \"Checkout bundles in Hyderabad\", \"opportunity\": \"Hyderabad lags its peers on revenue per order.\", \"evidence\": \"Revenue per order 9,623 against 28,244 for the top quarter of cities (insights.preview_digest); revenue by city confirms the spread across cities (query.ask).\", \"expected_impact\": \"Up to 111,723 revenue over a quarter if it matched the top quarter, an estimate, not a booked gain.\"}], \"unchecked\": \"Only 6 orders back the gap; whether it is the mix of products or their prices is not checked.\"}"
+      }
+    }
+  ],
+  "expect": {
+    "tools": [
+      "insights.preview_digest",
+      "query.ask"
+    ],
+    "partial": true,
+    "stopped": "used all 2 steps",
+    "answer_starts": "The advisor stopped before"
+  }
+}

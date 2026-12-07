@@ -7,6 +7,7 @@ from harness.orchestration.agent import (
     AgentRuntime,
     AgentStep,
     BoardReader,
+    FinishCheck,
 )
 from harness.orchestration.governed import GovernedOrchestrator
 from harness.orchestration.in_process import (
@@ -24,6 +25,7 @@ __all__ = [
     "AgentRuntime",
     "AgentStep",
     "BoardReader",
+    "FinishCheck",
     "GovernedOrchestrator",
     "InProcessOrchestrator",
     "StepBudgetExceededError",

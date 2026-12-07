@@ -101,12 +101,18 @@ A held call (approval) is reported to the model, not counted as a failure; a suc
 the failure count. A tool outside the profile or scopes, or arguments that aren't a JSON object,
 never reach the gateway.
 
+**Finish check.** `AgentRuntime(..., finish_check=)` (a `FinishCheck`, `str -> str | None`)
+says why a final answer can't be accepted; the reason goes back to the model as the finish's
+result and counts as a failure. An empty answer is always refused. The Growth Advisor (P9.5)
+uses it to require a complete test design on every suggestion.
+
 **Partial answers.** Stopped early, a task still succeeds with `partial=True`: one wrap-up turn
-(the model may only finish) when the stop wasn't the breaker, the kill switch or the deadline
+(the model may only finish, held to the same check) when the stop wasn't the breaker, the kill switch or the deadline
 and `AGENT_FINAL_RESERVE_TOKENS` of input are left; otherwise an answer assembled from the last
 observations, saying why it stopped. The output carries `answer`, `stopped`, `steps`,
 `input_tokens`, `output_tokens` and `tools_called` (tool, decision, reason).
 
-No agent kinds are registered yet: the Analyst (P9.4) and Growth Advisor (P9.5) are the first.
+Agent kinds registered: `agent.analyst` (P9.4) and `agent.growth_advisor` (P9.5), see
+`harness/agents`.
 Tests: `tests/unit/orchestration/test_agent_runtime.py` (scripted model, fake gateway and board;
 one run through the real governed orchestrator and gateway).

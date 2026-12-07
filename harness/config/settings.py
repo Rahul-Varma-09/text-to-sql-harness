@@ -711,6 +711,29 @@ class AgentSettings(BaseModel):
     fewer, its partial answer is assembled from what it found."""
     deadline_margin_s: Annotated[float, Field(ge=0)]
     """No turn starts this close to a task's deadline."""
+    l3_enabled: bool
+    """Whether L3 questions go to the Analyst (P9.4); off, the lane says it isn't available
+    (the golden-set evals run with it off)."""
+    poll_interval_s: Annotated[float, Field(gt=0)]
+    """How often a chat waiting on an agent (L3) checks for its notes and its answer."""
+    analyst_max_steps: PositiveInt
+    """The Analyst's turns per investigation (P9.4)."""
+    analyst_max_input_tokens: PositiveInt
+    analyst_max_output_tokens: PositiveInt
+    analyst_turn_max_tokens: PositiveInt
+    """Output budget of one Analyst turn."""
+    analyst_tool_units: PositiveInt
+    """Tool units one investigation may spend at the gateway."""
+    analyst_deadline_s: Annotated[float, Field(gt=0)]
+    """How long one investigation may run."""
+    advisor_max_steps: PositiveInt
+    """The Growth Advisor's turns per request for advice (P9.5)."""
+    advisor_max_input_tokens: PositiveInt
+    advisor_max_output_tokens: PositiveInt
+    advisor_turn_max_tokens: PositiveInt
+    """Output budget of one Growth Advisor turn (its final JSON answer must fit)."""
+    advisor_tool_units: PositiveInt
+    advisor_deadline_s: Annotated[float, Field(gt=0)]
 
 
 class GovernanceSettings(BaseModel):

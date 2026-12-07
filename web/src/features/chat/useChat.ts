@@ -22,6 +22,7 @@ import type {
   AskEvent,
   CacheEvent,
   DoneEvent,
+  InvestigationEvent,
   LaneEvent,
   Conversation,
   QueryEvent,
@@ -58,6 +59,8 @@ export interface Turn {
   readonly result: ResultEvent | null;
   readonly answer: Answer | null;
   readonly forecast: ForecastBlockData | null;
+  /** An L3 turn's investigation: the Analyst's task, steps, tools (P9.4). */
+  readonly investigation: InvestigationEvent | null;
   readonly error: TurnError | null;
   readonly done: DoneEvent | null;
   /** Set for a turn from an earlier visit: what the memory log kept of it. */
@@ -101,6 +104,7 @@ function blankTurn(id: string, question: string): Turn {
     result: null,
     answer: null,
     forecast: null,
+    investigation: null,
     error: null,
     done: null,
     restored: null,
@@ -140,6 +144,8 @@ function apply(turn: Turn, event: AskEvent): Turn {
       return { ...turn, answer: event.answer };
     case "forecast":
       return { ...turn, forecast: event.forecast };
+    case "investigation":
+      return { ...turn, investigation: event };
     case "error":
       return { ...turn, error: { message: event.message, code: event.code, stage: event.stage } };
     case "done":

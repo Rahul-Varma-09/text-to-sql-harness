@@ -12,7 +12,8 @@ export type Stage =
   | "compile"
   | "validate"
   | "execute"
-  | "compose";
+  | "compose"
+  | "investigate";
 
 export type Route = "L0" | "L1" | "L2" | "L3" | "clarify" | "out_of_scope" | "refused";
 
@@ -135,6 +136,15 @@ export interface AnswerEvent {
   readonly type: "answer";
   readonly answer: Answer;
 }
+/** How an L3 investigation went (P9.4): the Analyst's task, steps, tools and why it stopped. */
+export interface InvestigationEvent {
+  readonly type: "investigation";
+  readonly task_id: string;
+  readonly steps: number;
+  readonly partial: boolean;
+  readonly stopped: string | null;
+  readonly tools: readonly string[];
+}
 /** The published forecast of the series the answer shows over time (P8.8). */
 export interface ForecastEvent {
   readonly type: "forecast";
@@ -163,6 +173,7 @@ export type AskEvent =
   | CacheEvent
   | ResultEvent
   | AnswerEvent
+  | InvestigationEvent
   | ForecastEvent
   | ErrorEvent
   | DoneEvent;
@@ -175,6 +186,7 @@ export const EVENT_TYPES: ReadonlySet<AskEvent["type"]> = new Set([
   "cache",
   "result",
   "answer",
+  "investigation",
   "forecast",
   "error",
   "done",

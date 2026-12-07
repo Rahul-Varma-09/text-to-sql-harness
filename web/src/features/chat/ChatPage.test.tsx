@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { testConfig } from "../../test/config";
-import { SQL, answered, type FakeAskBackend } from "../../test/askBackend";
+import { SQL, answer, answered, type FakeAskBackend } from "../../test/askBackend";
 import { BLOCK } from "../../test/forecastsBackend";
 import { installAskBackend, installAuthBackend, renderApp } from "../../test/render";
 import type { AskEvent } from "./types";
@@ -170,5 +170,38 @@ describe("chat forecasts", () => {
     await within(log()).findByRole("article", { name: "Answer" });
     const block = await within(log()).findByRole("region", { name: "Forecast" });
     expect(within(block).getByRole("heading", { name: "Forecast: Weekly revenue, overall" })).toBeInTheDocument();
+  });
+});
+
+describe("chat investigations (L3)", () => {
+  it("streams the Analyst's plan as steps and shows its answer, with why it stopped", async () => {
+    const { backend, user } = await openChat();
+    backend.next({
+      kind: "stream",
+      events: [
+        { type: "session", session_id: "s-1", turn: 1, resumed: false },
+        { type: "status", stage: "route", message: "Reading the question" },
+        { type: "lane", route: "L3", reason: "a why question", clarification: "" },
+        { type: "status", stage: "investigate", message: "Investigating" },
+        { type: "status", stage: "investigate", message: "Measure shipments by channel." },
+        { type: "investigation", task_id: "t-1", steps: 3, partial: true, stopped: "used all 2 steps", tools: ["query.ask", "query.ask"] },
+        {
+          type: "answer",
+          answer: answer("Probably the web channel.", {
+            sections: [
+              { title: "Investigation", body: "Probably the web channel: 45 against 120." },
+              { title: "Caveats", body: "- The investigation stopped before it finished (used all 2 steps); this is what it found so far." },
+            ],
+            caveats: ["The investigation stopped before it finished (used all 2 steps); this is what it found so far."],
+            skill: "root-cause-analysis@1.0.0",
+          }),
+        },
+        { type: "done", outcome: "answered", session_id: "s-1", turn: 1, elapsed_ms: 9000, message: "" },
+      ],
+    });
+    await ask(user, "why did shipments drop");
+    const answerCard = await within(log()).findByRole("article", { name: "Answer" });
+    expect(within(answerCard).getByText("Probably the web channel.")).toBeInTheDocument();
+    expect(within(answerCard).getByText(/stopped before it finished/)).toBeInTheDocument();
   });
 });

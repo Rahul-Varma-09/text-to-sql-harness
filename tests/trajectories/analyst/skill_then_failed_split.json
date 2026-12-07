@@ -1,0 +1,58 @@
+{
+  "agent": "agent.analyst",
+  "purpose": "agent_analyst",
+  "recorded": "hand-written",
+  "question": "why did shipments drop",
+  "turns": [
+    {
+      "after": null,
+      "reply": {
+        "thought": "Load my method first.",
+        "action": "call_tool",
+        "tool": "skills.load_skill",
+        "arguments_json": "{\"name\": \"root-cause-analysis\"}",
+        "answer": null
+      }
+    },
+    {
+      "after": "skills.load_skill",
+      "reply": {
+        "thought": "Split last week's change in shipments by channel.",
+        "action": "call_tool",
+        "tool": "insights.explain_change",
+        "arguments_json": "{\"metric\": \"shipments.shipment_count\", \"time\": \"orders.order_date\", \"current\": {\"kind\": \"relative\", \"unit\": \"week\", \"count\": 1}, \"dimensions\": [\"shipments.channel\"]}",
+        "answer": null
+      }
+    },
+    {
+      "after": "insights.explain_change",
+      "reply": {
+        "thought": "The split didn't work; measure the channels directly.",
+        "action": "call_tool",
+        "tool": "query.ask",
+        "arguments_json": "{\"question\": \"shipments by channel\"}",
+        "answer": null
+      }
+    },
+    {
+      "after": "query.ask",
+      "reply": {
+        "thought": "Answer with what I have.",
+        "action": "finish",
+        "tool": null,
+        "arguments_json": null,
+        "answer": "The app channel carries most shipments; the week-on-week split couldn't be computed.\n\nThe app carries 120 shipments against 45 on the web.\n\nStill unchecked: which channel's change explains the drop, because the change split failed."
+      }
+    }
+  ],
+  "expect": {
+    "tools": [
+      "skills.load_skill",
+      "insights.explain_change",
+      "query.ask"
+    ],
+    "partial": false,
+    "stopped": null,
+    "answer_starts": "The app channel carries most shipments"
+  }
+}

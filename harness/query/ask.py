@@ -42,8 +42,8 @@ from harness.core import (
 from harness.memory import SessionMemory, WorkingSet
 from harness.observability import SpanAttr, Tracer
 from harness.query.cache import ResultCache, SemanticCache, semantic_version
-from harness.query.chart import ChartSpec
-from harness.query.compose import Answer, Composer, member_label
+from harness.query.chart import ChartSpec, ChartType
+from harness.query.compose import Answer, AnswerSection, Composer, member_label
 from harness.query.execute import Execution, Executor
 from harness.query.followup import DeltaGenerator, FollowUpStatus
 from harness.query.generate import GenerationStatus, IRGenerator
@@ -67,6 +67,7 @@ class Stage(StrEnum):
     VALIDATE = "validate"
     EXECUTE = "execute"
     COMPOSE = "compose"
+    INVESTIGATE = "investigate"
 
 
 STATUS: Final = {
@@ -78,6 +79,7 @@ STATUS: Final = {
     Stage.VALIDATE: "Checking the query is safe to run",
     Stage.EXECUTE: "Running the query",
     Stage.COMPOSE: "Writing the answer",
+    Stage.INVESTIGATE: "Investigating",
 }
 
 
@@ -189,6 +191,41 @@ class AnswerEvent(CoreModel):
     answer: Answer
 
 
+class InvestigationEvent(CoreModel):
+    """How an L3 investigation went (P9.4): its task, steps, tools and why it stopped."""
+
+    type: Literal["investigation"] = "investigation"
+    task_id: str
+    steps: int
+    partial: bool
+    stopped: str | None = None
+    tools: tuple[str, ...] = ()
+
+
+class InvestigationUpdate(CoreModel):
+    """What an investigator reports while it works: it started, a step of its plan, done."""
+
+    kind: Literal["started", "note", "finished", "failed"]
+    task_id: str
+    text: str = ""
+    """A note's text; for ``finished``, the answer; for ``failed``, why."""
+    partial: bool = False
+    stopped: str | None = None
+    steps: int = 0
+    tools: tuple[str, ...] = ()
+    skill: str = ""
+    """The skill the investigator worked with (``name@version``)."""
+
+
+class Investigator(Protocol):
+    def investigate(
+        self, question: str, principal: Principal, session_id: str
+    ) -> AsyncIterator[InvestigationUpdate]:
+        """Run an investigation of ``question`` for ``principal`` (L3), reporting as it goes;
+        the last update is ``finished`` or ``failed``."""
+        ...
+
+
 class ForecastEvent(CoreModel):
     """The published forecast of the series the answer shows over time (P8.8)."""
 
@@ -228,6 +265,7 @@ AskEvent = Annotated[
     | CacheEvent
     | ResultEvent
     | AnswerEvent
+    | InvestigationEvent
     | ForecastEvent
     | ErrorEvent
     | DoneEvent,
@@ -296,6 +334,7 @@ class AskPipeline:
         model: Callable[[], Awaitable[SemanticModel]],
         unrestricted_roles: frozenset[str] = frozenset(),
         forecasts: ForecastLookup | None = None,
+        investigator: Investigator | None = None,
         tracer: Tracer | None = None,
     ) -> None:
         """``unrestricted_roles``: the database roles that see every row (each source's own
@@ -304,6 +343,7 @@ class AskPipeline:
         must not learn values it cannot query."""
         self._unrestricted_roles = unrestricted_roles
         self._forecasts = forecasts
+        self._investigator = investigator
         self._router = router
         self._retriever = retriever
         self._ir = ir_generator
@@ -454,6 +494,10 @@ class _Run:
                 await self._close_without_answer(
                     Outcome.CLARIFY, decision.clarification, Stage.ROUTE
                 )
+            case Route.L3 if p._investigator is not None:
+                async for event in self._investigate(decision.question):
+                    yield event
+                return
             case Route.L2 | Route.L3:
                 lanes = MESSAGES[Outcome.NOT_AVAILABLE]
                 assert isinstance(lanes, dict)  # noqa: S101 - the table above
@@ -596,6 +640,67 @@ class _Run:
         if (forecast := await self._forecast(ir)) is not None:
             yield forecast
         await self._record_answer(execution.result, answer)
+
+    async def _investigate(self, question: str) -> AsyncIterator[AskEvent]:
+        """L3: the question goes to the investigator (the Analyst agent); its plan streams as
+        status, its answer comes back as the turn's answer, partial when it was stopped."""
+        investigator = self.p._investigator
+        assert investigator is not None  # noqa: S101 - the caller checked
+        yield StatusEvent(stage=Stage.INVESTIGATE, message=STATUS[Stage.INVESTIGATE])
+        last: InvestigationUpdate | None = None
+        async for update in investigator.investigate(
+            question, self.principal, self.state.session_id
+        ):
+            last = update
+            if update.kind == "note" and update.text.strip():
+                yield StatusEvent(stage=Stage.INVESTIGATE, message=update.text.strip()[:300])
+        if last is None or last.kind != "finished" or not last.text.strip():
+            reason = last.text if last is not None and last.text else "it didn't finish"
+            raise HarnessError(f"the investigation failed: {reason}")
+        text = last.text.strip()
+        headline = text.split("\n", 1)[0].strip()
+        if len(headline) > 240:
+            headline = headline[:237].rstrip() + "…"
+        caveats = (
+            (
+                f"The investigation stopped before it finished ({last.stopped}); this is what it "
+                "found so far.",
+            )
+            if last.partial
+            else ()
+        )
+        answer = Answer(
+            headline=headline,
+            sections=(
+                AnswerSection(title="Investigation", body=text),
+                *(
+                    (AnswerSection(title="Caveats", body="\n".join(f"- {c}" for c in caveats)),)
+                    if caveats
+                    else ()
+                ),
+            ),
+            caveats=caveats,
+            chart=ChartSpec(type=ChartType.TABLE, reason="an investigation has no single result"),
+            skill=last.skill or "investigation",
+        )
+        yield InvestigationEvent(
+            task_id=last.task_id,
+            steps=last.steps,
+            partial=last.partial,
+            stopped=last.stopped,
+            tools=last.tools,
+        )
+        yield AnswerEvent(answer=answer)
+        self.state = await self.p._memory.answer(
+            self.state,
+            self.principal,
+            headline=headline,
+            rows=0,
+            truncated=False,
+            fallback=False,
+            chart="none",
+        )
+        self.outcome = Outcome.ANSWERED
 
     async def _forecast(self, ir: QueryIR) -> ForecastEvent | None:
         """The answer's published forecast; a lookup that fails leaves the answer as it is."""

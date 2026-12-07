@@ -82,9 +82,16 @@ def service_principal(settings: Settings, source_id: str) -> Principal:
 
 
 def _settings_for(settings: Settings, mode: Mode) -> Settings:
-    """The LLM mode a run needs: the oracle is the fake model, scripted and metered."""
+    """The LLM mode a run needs: the oracle is the fake model, scripted and metered. The golden
+    set measures L0-L2, so the L3 lane is off: its questions expect "not available" here, and
+    the Analyst is evaluated on its own trajectories (P9.8)."""
     llm_mode = "fake" if mode == "oracle" else mode
-    return settings.model_copy(update={"llm": settings.llm.model_copy(update={"mode": llm_mode})})
+    return settings.model_copy(
+        update={
+            "llm": settings.llm.model_copy(update={"mode": llm_mode}),
+            "agent": settings.agent.model_copy(update={"l3_enabled": False}),
+        }
+    )
 
 
 async def run_eval(

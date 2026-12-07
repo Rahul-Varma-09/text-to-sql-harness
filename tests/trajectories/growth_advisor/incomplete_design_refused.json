@@ -1,0 +1,46 @@
+{
+  "agent": "agent.growth_advisor",
+  "purpose": "agent_growth_advisor",
+  "recorded": "hand-written",
+  "question": "basket size in Hyderabad",
+  "turns": [
+    {
+      "after": null,
+      "reply": {
+        "thought": "Read the open growth opportunities.",
+        "action": "call_tool",
+        "tool": "insights.preview_digest",
+        "arguments_json": "{\"domain\": \"sales\"}",
+        "answer": null
+      }
+    },
+    {
+      "after": "insights.preview_digest",
+      "reply": {
+        "thought": "One clear opportunity.",
+        "action": "finish",
+        "tool": null,
+        "arguments_json": null,
+        "answer": "{\"summary\": \"Test checkout bundles in Hyderabad first: it earns about a third of its peers per order.\", \"suggestions\": [{\"title\": \"Checkout bundles in Hyderabad\", \"opportunity\": \"Hyderabad lags its peers on revenue per order.\", \"evidence\": \"Revenue per order 9,623 against 28,244 for the top quarter of cities (insights.preview_digest); revenue by city confirms the spread across cities (query.ask).\", \"expected_impact\": \"Up to 111,723 revenue over a quarter if it matched the top quarter, an estimate, not a booked gain.\", \"test_design\": {\"hypothesis\": \"If Hyderabad shows a bundle of two related products at checkout, revenue per order rises towards its peers' because customers add the second item.\", \"primary_metric\": \"orders.revenue per orders.order_count (revenue per order)\", \"unit\": \"customers, randomised\", \"segment\": \"customers in Hyderabad\", \"control\": \"Checkout as it is today.\", \"treatment\": \"Checkout offers the bundle with a small bundle discount.\", \"duration\": \"6 weeks\", \"success_criterion\": \"Revenue per order in the treatment group at least 10% above control, with margin per order no lower.\", \"guardrails\": []}}], \"unchecked\": \"Only 6 orders back the gap; whether it is the mix of products or their prices is not checked.\"}"
+      }
+    },
+    {
+      "after": "finish",
+      "reply": {
+        "thought": "Add the sample and guardrails.",
+        "action": "finish",
+        "tool": null,
+        "arguments_json": null,
+        "answer": "{\"summary\": \"Test checkout bundles in Hyderabad first: it earns about a third of its peers per order.\", \"suggestions\": [{\"title\": \"Checkout bundles in Hyderabad\", \"opportunity\": \"Hyderabad lags its peers on revenue per order.\", \"evidence\": \"Revenue per order 9,623 against 28,244 for the top quarter of cities (insights.preview_digest); revenue by city confirms the spread across cities (query.ask).\", \"expected_impact\": \"Up to 111,723 revenue over a quarter if it matched the top quarter, an estimate, not a booked gain.\", \"test_design\": {\"hypothesis\": \"If Hyderabad shows a bundle of two related products at checkout, revenue per order rises towards its peers' because customers add the second item.\", \"primary_metric\": \"orders.revenue per orders.order_count (revenue per order)\", \"unit\": \"customers, randomised\", \"segment\": \"customers in Hyderabad\", \"control\": \"Checkout as it is today.\", \"treatment\": \"Checkout offers the bundle with a small bundle discount.\", \"duration\": \"6 weeks\", \"sample\": \"Every Hyderabad customer who orders, split 50/50; only 6 orders were seen in the last quarter, so the test runs until each group has 30 orders or 6 weeks pass.\", \"success_criterion\": \"Revenue per order in the treatment group at least 10% above control, with margin per order no lower.\", \"guardrails\": [\"margin per order\", \"cancellation rate\"]}}], \"unchecked\": \"Only 6 orders back the gap; whether it is the mix of products or their prices is not checked.\"}"
+      }
+    }
+  ],
+  "expect": {
+    "tools": [
+      "insights.preview_digest"
+    ],
+    "partial": false,
+    "stopped": null,
+    "answer_starts": "Test checkout bundles in Hyderabad"
+  }
+}

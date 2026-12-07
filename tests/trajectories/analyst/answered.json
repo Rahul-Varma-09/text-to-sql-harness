@@ -1,0 +1,36 @@
+{
+  "agent": "agent.analyst",
+  "purpose": "agent_analyst",
+  "recorded": "hand-written",
+  "question": "why did shipments drop",
+  "turns": [
+    {
+      "after": null,
+      "reply": {
+        "thought": "First, see how shipments split by channel.",
+        "action": "call_tool",
+        "tool": "query.ask",
+        "arguments_json": "{\"question\": \"shipments by channel\"}",
+        "answer": null
+      }
+    },
+    {
+      "after": "query.ask",
+      "reply": {
+        "thought": "The split is clear enough to answer.",
+        "action": "finish",
+        "tool": null,
+        "arguments_json": null,
+        "answer": "Shipments are carried mostly by the app channel, with the web well behind.\n\nThe app carries 120 shipments against 45 on the web (shipments by channel).\n\nStill unchecked: how each channel changed from one week to the next, which would show whether the web channel is the one that dropped. Next step: ask for shipments by channel, by week."
+      }
+    }
+  ],
+  "expect": {
+    "tools": [
+      "query.ask"
+    ],
+    "partial": false,
+    "stopped": null,
+    "answer_starts": "Shipments are carried mostly by the app channel"
+  }
+}

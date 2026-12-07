@@ -12,6 +12,8 @@ promote and rollback change it afterwards. `make skills` (part of `make static`,
 | `answer-composition` | 1.0.0 | the written answer (P3.8), small model; every number checked by the output guard |
 | `insight-narration` | 1.1.0 | a finding explained to its owner (P7.8), small model; every number checked against the finding's fact sheet |
 | `forecast-explainer` | 1.0.0 | a published forecast explained to the person who plans with it (P8.7), small model; every number checked against its fact sheet, and the prediction interval always stated |
+| `root-cause-analysis` | 1.0.0 | the Analyst agent's method for "why" questions (P9.4, L3), frontier model: measure the change, split it, drill in, check it, answer with what's unchecked |
+| `growth-playbooks` | 1.0.0 | the Growth Advisor's method (P9.5), frontier model: check growth findings, pick a playbook, and propose each action as an experiment; every suggestion's test design is enforced |
 
 Changing a skill's text changes its content hash and the LLM request, so its replay
 recordings miss until `make record` refreshes them; bump `metadata.version` and the pin

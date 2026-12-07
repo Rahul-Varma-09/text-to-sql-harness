@@ -81,7 +81,6 @@ async def test_ask_follows_up_in_the_same_conversation(lab: Lab) -> None:
     [
         ("how are we doing", "clarify", "Which measure do you mean?"),
         ("write me a poem", "out_of_scope", "company's data"),
-        ("why did shipments drop", "not_available", "several steps"),
         ("average employee attendance", "cannot_answer", "Attendance isn't modelled."),
     ],
 )

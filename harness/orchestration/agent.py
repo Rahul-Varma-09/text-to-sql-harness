@@ -26,10 +26,14 @@ turn is posted to the task board as a note, so a person can follow the plan.
   the task; a token that is revoked or expired (the kill switch) or a tool budget used up stops
   it at once.
 
+**Final answers** may be held to a ``finish_check`` (the Growth Advisor's: every suggestion has
+a test design): one that fails it is sent back, a failure like any other.
+
 **Partial answers.** Stopped early, the task still answers, ``partial=True``, with what it found:
-one wrap-up turn when AGENT_FINAL_RESERVE_TOKENS of input are left for it (the model may only
-finish), otherwise an answer assembled from the observations so far. The output says why it
-stopped, its steps and token use, and every tool it called.
+one wrap-up turn (its answer held to the same check) when AGENT_FINAL_RESERVE_TOKENS of input
+are left for it (the model may only finish), otherwise an answer assembled from the
+observations so far. The output says why it stopped, its steps and token use, and every tool it
+called.
 """
 
 import json
@@ -90,6 +94,10 @@ class BoardReader(Protocol):
     def tasks(self, *, for_: Principal | None = None) -> Sequence[Any]: ...
 
 
+FinishCheck = Callable[[str], str | None]
+"""Why a final answer can't be accepted (None: it can)."""
+
+
 class AgentProfile(CoreModel):
     """One kind of agent: what it is told, which tools it may use, how it calls the model."""
 
@@ -141,8 +149,13 @@ class AgentRuntime:
         board: BoardReader,
         clock: Clock,
         limits: AgentLimits,
+        *,
+        finish_check: FinishCheck | None = None,
     ) -> None:
+        """``finish_check``: what a final answer must satisfy; it returns why one doesn't
+        (sent back to the model, counted as a failure), or None to accept it."""
         self.profile = profile
+        self._finish_check = finish_check
         self._llm = llm
         self._catalogue = {d.name: d for d in catalogue}
         self._board = board
@@ -156,17 +169,20 @@ class AgentRuntime:
     # -------------------------------------------------------------- prompt
 
     def tools_for(self, envelope: TaskEnvelope) -> list[ToolDescription]:
-        """The profile's tools the envelope's scopes allow, by name."""
+        """The profile's tools the envelope's scopes and its principal's roles allow, by name."""
 
         def scoped(name: str) -> bool:
             return any(
                 s == name or (s.endswith(".*") and name.startswith(s[:-1])) for s in envelope.scopes
             )
 
+        roles = envelope.principal.roles
         return [
             self._catalogue[n]
             for n in sorted(self.profile.tools)
-            if n in self._catalogue and scoped(n)
+            if n in self._catalogue
+            and scoped(n)
+            and roles.intersection(self._catalogue[n].roles)  # a tool its roles may call
         ]
 
     def system(self, envelope: TaskEnvelope) -> str:
@@ -213,12 +229,22 @@ class AgentRuntime:
                 continue  # a failed turn: counted, the breaker decides
             await ctx.note(step.thought or step.action, kind="plan")
             if step.action == "finish":
-                return self._result(run, step.answer or "", partial=False)
+                problem = self._check(step.answer or "")
+                if problem is None:
+                    return self._result(run, step.answer or "", partial=False)
+                run.failures += 1
+                self._observe(run, "finish", f"Your answer was refused: {problem}")
+                continue
             if step.action == "read_board":
                 self._observe(run, "read_board", self._read_board(envelope))
                 continue
             await self._call(run, ctx, step)
         return await self._partial(run, system, ctx)
+
+    def _check(self, answer: str) -> str | None:
+        if not answer.strip():
+            return "the answer is empty"
+        return self._finish_check(answer) if self._finish_check is not None else None
 
     def _limit(self, run: _Run, system: str) -> str | None:
         budget = run.envelope.budget
@@ -361,7 +387,7 @@ class AgentRuntime:
                 )
             )
             step = await self._turn(run, system, finishing=True)
-            if step is not None and step.answer:
+            if step is not None and step.answer and self._check(step.answer) is None:
                 return self._result(run, step.answer, partial=True)
         found = "\n".join(f"- {o[:300]}" for o in run.observations[-5:]) or "- nothing yet"
         answer = f"Stopped before finishing ({why}). What was found so far:\n{found}"
@@ -380,6 +406,3 @@ class AgentRuntime:
             summary=answer[:500],
             partial=partial,
         )
-
-
-AgentFactory = Callable[[AgentProfile], AgentRuntime]

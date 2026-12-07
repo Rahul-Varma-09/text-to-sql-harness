@@ -18,6 +18,19 @@ from app.orchestrators import Lane, build_orchestrators
 from app.sources import source_adapter_factory
 from app.stores import build_stores
 from app.vectors import build_vectors
+from harness.agents import (
+    ANALYST_KIND,
+    ANALYST_SKILL,
+    ANALYST_TOOLS,
+    GROWTH_KIND,
+    GROWTH_SKILL,
+    GROWTH_TOOLS,
+    AgentInvestigator,
+    analyst_profile,
+    check_advice,
+    deadline_budget,
+    growth_profile,
+)
 from harness.auth import AccessTokens, AuthService
 from harness.config import Settings, format_mismatches
 from harness.core import (
@@ -28,6 +41,8 @@ from harness.core import (
     Responder,
     StoreBundle,
     SystemClock,
+    TaskEnvelope,
+    TaskResult,
     UserStore,
     VectorStore,
 )
@@ -106,7 +121,9 @@ from harness.orchestration import (
     AgentLimits,
     AgentProfile,
     AgentRuntime,
+    FinishCheck,
     GovernedOrchestrator,
+    TaskContext,
     TaskHandler,
 )
 from harness.query import (
@@ -268,10 +285,13 @@ class Container:
         """Every agent-facing tool (P6.1), frozen; the gateway (P6.2) serves it."""
         return build_capabilities(self)
 
-    def agent(self, profile: AgentProfile) -> AgentRuntime:
+    def agent(
+        self, profile: AgentProfile, *, finish_check: FinishCheck | None = None
+    ) -> AgentRuntime:
         """An agent of ``profile`` on the governed path (P9.3): the frontier model, the tool
-        catalogue, the task board scoped to each task, the AGENT_* limits. Register its
-        ``handler()`` under ``profile.kind`` in ``task_handlers``."""
+        catalogue, the task board scoped to each task, the AGENT_* limits, and what its final
+        answer must satisfy. Register its ``handler()`` under ``profile.kind`` in
+        ``task_handlers``."""
         a = self.settings.agent
         return AgentRuntime(
             profile,
@@ -287,13 +307,81 @@ class Container:
                 final_reserve_tokens=a.final_reserve_tokens,
                 deadline_margin_s=a.deadline_margin_s,
             ),
+            finish_check=finish_check,
         )
 
     @cached_property
     def task_handlers(self) -> dict[str, TaskHandler]:
         """Task kinds the in-process orchestrator runs; features add theirs (insights sweeps
         in P7, agents in P9) before the first task starts."""
-        return {}
+        return {ANALYST_KIND: self._analyst, GROWTH_KIND: self._growth_advisor}
+
+    async def _analyst(self, envelope: TaskEnvelope, ctx: TaskContext) -> TaskResult:
+        """The Analyst (P9.4), with its skill's active version as it is now."""
+        profile = analyst_profile(
+            self.skill_slots[ANALYST_SKILL],
+            turn_max_tokens=self.settings.agent.analyst_turn_max_tokens,
+        )
+        return await self.agent(profile).run(envelope, ctx)
+
+    async def _growth_advisor(self, envelope: TaskEnvelope, ctx: TaskContext) -> TaskResult:
+        """The Growth Advisor (P9.5): its answer is refused until every suggestion carries a
+        complete test design."""
+        profile = growth_profile(
+            self.skill_slots[GROWTH_SKILL],
+            turn_max_tokens=self.settings.agent.advisor_turn_max_tokens,
+        )
+        return await self.agent(profile, finish_check=check_advice).run(envelope, ctx)
+
+    @cached_property
+    def growth_advisor(self) -> AgentInvestigator:
+        """Requests for growth advice handed to the Growth Advisor (P9.5)."""
+        a = self.settings.agent
+        return AgentInvestigator(
+            GROWTH_KIND,
+            "Growth Advisor",
+            self.orchestrators["interactive"],
+            self.tool_tokens,
+            self.task_board,
+            self.clock,
+            scopes=GROWTH_TOOLS,
+            budget=deadline_budget(
+                self.clock,
+                max_steps=a.advisor_max_steps,
+                max_input_tokens=a.advisor_max_input_tokens,
+                max_output_tokens=a.advisor_max_output_tokens,
+                tool_units=a.advisor_tool_units,
+                deadline_s=a.advisor_deadline_s,
+            ),
+            tool_units=a.advisor_tool_units,
+            poll_s=a.poll_interval_s,
+            skill=lambda: self.skill_slots[GROWTH_SKILL].ref,
+        )
+
+    @cached_property
+    def analyst_investigator(self) -> AgentInvestigator:
+        """L3 questions handed to the Analyst on the interactive lane (P9.4)."""
+        a = self.settings.agent
+        return AgentInvestigator(
+            ANALYST_KIND,
+            "Analyst",
+            self.orchestrators["interactive"],
+            self.tool_tokens,
+            self.task_board,
+            self.clock,
+            scopes=ANALYST_TOOLS,
+            budget=deadline_budget(
+                self.clock,
+                max_steps=a.analyst_max_steps,
+                max_input_tokens=a.analyst_max_input_tokens,
+                max_output_tokens=a.analyst_max_output_tokens,
+                tool_units=a.analyst_tool_units,
+                deadline_s=a.analyst_deadline_s,
+            ),
+            tool_units=a.analyst_tool_units,
+            poll_s=a.poll_interval_s,
+            skill=lambda: self.skill_slots[ANALYST_SKILL].ref,
+        )
 
     @cached_property
     def insights(self) -> InsightsService:
@@ -642,6 +730,7 @@ class Container:
             model=self.semantic.model,
             unrestricted_roles=frozenset(s.role for s in self.settings.sources.values() if s.role),
             forecasts=ChatForecasts(self.forecast_service),
+            investigator=self.analyst_investigator if self.settings.agent.l3_enabled else None,
             tracer=self.retriever_tracer,
         )
 
@@ -689,7 +778,15 @@ def build_container(
     pins = parse_pins(settings.skills.pinned)
     slots = {
         name: ActiveSkill(load_skill(Path(settings.skills.dir), name, pins))
-        for name in (IR_SKILL, DELTA_SKILL, COMPOSE_SKILL, NARRATION_SKILL, EXPLAINER_SKILL)
+        for name in (
+            IR_SKILL,
+            DELTA_SKILL,
+            COMPOSE_SKILL,
+            NARRATION_SKILL,
+            EXPLAINER_SKILL,
+            ANALYST_SKILL,
+            GROWTH_SKILL,
+        )
     }
     compose_skill = slots[COMPOSE_SKILL]
     cache = build_cache(settings)

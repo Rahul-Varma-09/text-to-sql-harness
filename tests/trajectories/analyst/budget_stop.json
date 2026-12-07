@@ -1,0 +1,50 @@
+{
+  "agent": "agent.analyst",
+  "purpose": "agent_analyst",
+  "recorded": "hand-written",
+  "question": "why did shipments drop",
+  "settings": {
+    "analyst_max_steps": 2
+  },
+  "turns": [
+    {
+      "after": null,
+      "reply": {
+        "thought": "Measure shipments by channel.",
+        "action": "call_tool",
+        "tool": "query.ask",
+        "arguments_json": "{\"question\": \"shipments by channel\"}",
+        "answer": null
+      }
+    },
+    {
+      "after": "query.ask",
+      "reply": {
+        "thought": "Compare with revenue by city.",
+        "action": "call_tool",
+        "tool": "query.ask",
+        "arguments_json": "{\"question\": \"revenue by city\"}",
+        "answer": null
+      }
+    },
+    {
+      "after": "<stop>",
+      "reply": {
+        "thought": "Out of steps: answer with what I found.",
+        "action": "finish",
+        "tool": null,
+        "arguments_json": null,
+        "answer": "Probably the web channel: it carries 45 shipments against the app's 120.\n\nStill unchecked: the trend by week and by city; the investigation ran out of steps."
+      }
+    }
+  ],
+  "expect": {
+    "tools": [
+      "query.ask",
+      "query.ask"
+    ],
+    "partial": true,
+    "stopped": "used all 2 steps",
+    "answer_starts": "Probably the web channel"
+  }
+}
