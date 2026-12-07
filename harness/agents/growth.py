@@ -14,6 +14,7 @@ from typing import Annotated, Final
 
 from pydantic import Field, StringConstraints, ValidationError
 
+from harness.agents.analyst import ANALYST_KIND
 from harness.core import CoreModel
 from harness.orchestration import AgentProfile
 from harness.skills import SkillText
@@ -118,11 +119,13 @@ def advice_or_note(answer: str) -> GrowthAdvice:
 
 
 def growth_profile(skill: SkillText, *, turn_max_tokens: int) -> AgentProfile:
-    """The Growth Advisor as it runs now: its skill's active instructions."""
+    """The Growth Advisor as it runs now: its skill's active instructions; it may hand a
+    "why" to the Analyst (P9.6)."""
     return AgentProfile(
         kind=GROWTH_KIND,
         purpose=GROWTH_PURPOSE,
         instructions=skill.instructions,
         tools=GROWTH_TOOLS,
         turn_max_tokens=turn_max_tokens,
+        delegates=(ANALYST_KIND,),
     )

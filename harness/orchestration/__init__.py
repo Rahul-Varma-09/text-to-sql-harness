@@ -7,7 +7,9 @@ from harness.orchestration.agent import (
     AgentRuntime,
     AgentStep,
     BoardReader,
+    Delegator,
     FinishCheck,
+    acting_for,
 )
 from harness.orchestration.governed import GovernedOrchestrator
 from harness.orchestration.in_process import (
@@ -25,6 +27,7 @@ __all__ = [
     "AgentRuntime",
     "AgentStep",
     "BoardReader",
+    "Delegator",
     "FinishCheck",
     "GovernedOrchestrator",
     "InProcessOrchestrator",
@@ -32,4 +35,5 @@ __all__ = [
     "TaskContext",
     "TaskHandler",
     "ToolCaller",
+    "acting_for",
 ]

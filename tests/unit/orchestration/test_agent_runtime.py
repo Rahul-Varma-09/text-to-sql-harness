@@ -50,6 +50,7 @@ LIMITS = AgentLimits(
     observation_chars=200,
     final_reserve_tokens=1000,
     deadline_margin_s=5,
+    delegate_wait_s=60,
 )
 
 

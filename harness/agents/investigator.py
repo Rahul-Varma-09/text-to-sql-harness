@@ -20,11 +20,11 @@ from harness.core import (
     Clock,
     NotFoundError,
     Principal,
-    PrincipalKind,
     TaskEnvelope,
     TaskRun,
     TaskStatus,
 )
+from harness.orchestration import acting_for
 from harness.query import InvestigationUpdate
 
 
@@ -48,15 +48,7 @@ class NoteReader(Protocol):
 
 def agent_principal(kind: str, display_name: str, person: Principal) -> Principal:
     """The agent of ``kind`` acting for ``person``: their roles, domains and database role."""
-    return Principal(
-        subject_id=f"agent-{kind.removeprefix('agent.')}",
-        kind=PrincipalKind.AGENT,
-        display_name=display_name,
-        roles=person.roles,
-        domains=person.domains,
-        db_role=person.db_role,
-        on_behalf_of=person.subject_id,
-    )
+    return acting_for(kind, display_name, person)
 
 
 class AgentInvestigator:

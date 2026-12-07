@@ -7,6 +7,8 @@ governed path, inside hard limits.
   with the task's own token: checked, budgeted, audited);
 - ``read_board``: the task board, **scoped** to what the task's principal may see (its own
   tasks, those run for it, and their children);
+- ``delegate`` (P9.6): hand a sub-task to another agent kind the profile lists in
+  ``delegates``, as a **child task** on the governed path, and wait for its answer;
 - ``finish``: the answer.
 
 The result of each action goes back to the model as the next message; the thought behind each
@@ -26,6 +28,16 @@ turn is posted to the task board as a note, so a person can follow the plan.
   the task; a token that is revoked or expired (the kill switch) or a tool budget used up stops
   it at once.
 
+**Delegation narrows.** A child runs as its own agent principal acting for the same person,
+started with the parent task's own token (so its token is delegated from the parent's: one
+level deeper, at most GOV_DELEGATION_MAX_DEPTH, never more tools, units or time). Its tools
+are those the parent asks for (default: the parent's scopes); its budget is at most what the
+parent has **left** (steps, input and output tokens, tool units) and its deadline ends before
+the parent's. A child asking for more is refused before it is submitted; the governed
+orchestrator refuses one whose tools aren't within the parent token's, or that nests too deep.
+A refusal goes back to the model, a failure like a refused tool. The child's token use and tool
+units count against the parent's.
+
 **Final answers** may be held to a ``finish_check`` (the Growth Advisor's: every suggestion has
 a test design): one that fails it is sent back, a failure like any other.
 
@@ -40,12 +52,15 @@ import json
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Final, Literal, Protocol
+from uuid import UUID
 
 from pydantic import Field, JsonValue, ValidationError
 
 from harness.core import (
+    TASK_FINAL,
+    Budget,
     Clock,
     CoreModel,
     HarnessError,
@@ -54,15 +69,18 @@ from harness.core import (
     LlmRequest,
     LlmTier,
     Principal,
+    PrincipalKind,
     TaskEnvelope,
     TaskResult,
+    TaskRun,
+    TaskStatus,
 )
 from harness.governance import Decision, Reason, ToolDescription
 from harness.orchestration.in_process import TaskContext, TaskHandler
 
 log = logging.getLogger(__name__)
 
-Action = Literal["call_tool", "read_board", "finish"]
+Action = Literal["call_tool", "read_board", "delegate", "finish"]
 FATAL: Final = frozenset({Reason.TOKEN_INVALID, Reason.TOKEN_REVOKED, Reason.TOKEN_EXPIRED})
 """The task's token is dead (revoked, the kill switch, expired): nothing more can run."""
 
@@ -72,7 +90,7 @@ STEP_SCHEMA: Final[dict[str, JsonValue]] = {
     "required": ["thought", "action", "tool", "arguments_json", "answer"],
     "properties": {
         "thought": {"type": "string"},
-        "action": {"type": "string", "enum": ["call_tool", "read_board", "finish"]},
+        "action": {"type": "string", "enum": ["call_tool", "read_board", "delegate", "finish"]},
         "tool": {"anyOf": [{"type": "string"}, {"type": "null"}]},
         "arguments_json": {"anyOf": [{"type": "string"}, {"type": "null"}]},
         "answer": {"anyOf": [{"type": "string"}, {"type": "null"}]},
@@ -94,6 +112,29 @@ class BoardReader(Protocol):
     def tasks(self, *, for_: Principal | None = None) -> Sequence[Any]: ...
 
 
+class Delegator(Protocol):
+    """The governed orchestrator, as an agent starts and waits for a child task."""
+
+    async def submit(self, envelope: TaskEnvelope, token: str) -> TaskRun: ...
+
+    async def wait(self, task_id: UUID, timeout_s: float) -> TaskRun: ...
+
+
+def acting_for(kind: str, display_name: str, person: Principal) -> Principal:
+    """The agent of ``kind`` working for ``person`` (a user, or an agent working for one):
+    their roles, domains and database role, on behalf of the user at the head of the chain."""
+    user = person.on_behalf_of if person.kind is PrincipalKind.AGENT else person.subject_id
+    return Principal(
+        subject_id=f"agent-{kind.removeprefix('agent.')}",
+        kind=PrincipalKind.AGENT,
+        display_name=display_name,
+        roles=person.roles,
+        domains=person.domains,
+        db_role=person.db_role,
+        on_behalf_of=user,
+    )
+
+
 FinishCheck = Callable[[str], str | None]
 """Why a final answer can't be accepted (None: it can)."""
 
@@ -110,6 +151,8 @@ class AgentProfile(CoreModel):
     """Tool names it may call (further narrowed by the envelope's scopes)."""
     turn_max_tokens: int = Field(gt=0)
     tier: LlmTier = LlmTier.FRONTIER
+    delegates: tuple[str, ...] = ()
+    """Agent kinds it may hand a sub-task to (P9.6)."""
 
 
 @dataclass(frozen=True)
@@ -122,6 +165,8 @@ class AgentLimits:
     observation_chars: int
     final_reserve_tokens: int
     deadline_margin_s: float
+    delegate_wait_s: float
+    """The longest a child task may run when the parent has no deadline."""
 
 
 @dataclass
@@ -136,6 +181,10 @@ class _Run:
     failures: int = 0
     calls: dict[str, int] = field(default_factory=dict)
     tools_called: list[dict[str, JsonValue]] = field(default_factory=list)
+    units: int = 0
+    """Tool units spent, its children's included."""
+    units_left: int | None = None
+    """What the gateway last said is left on the task's token (or the envelope's limit)."""
     observations: list[str] = field(default_factory=list)
     stopped: str | None = None
 
@@ -151,11 +200,15 @@ class AgentRuntime:
         limits: AgentLimits,
         *,
         finish_check: FinishCheck | None = None,
+        delegator: Delegator | None = None,
     ) -> None:
         """``finish_check``: what a final answer must satisfy; it returns why one doesn't
-        (sent back to the model, counted as a failure), or None to accept it."""
+        (sent back to the model, counted as a failure), or None to accept it. ``delegator``:
+        where child tasks are submitted (the governed orchestrator); without it, or with no
+        ``profile.delegates``, the agent can't delegate."""
         self.profile = profile
         self._finish_check = finish_check
+        self._delegator = delegator
         self._llm = llm
         self._catalogue = {d.name: d for d in catalogue}
         self._board = board
@@ -197,6 +250,7 @@ class AgentRuntime:
             "- `call_tool`: set `tool` and `arguments_json` (the arguments as a JSON object "
             "string); the result comes back next turn.",
             "- `read_board`: see your tasks and their children on the task board.",
+            *self._delegation_help(),
             "- `finish`: set `answer`, complete and self-contained.",
             "Leave the fields an action doesn't use null. You have "
             f"{envelope.budget.max_steps} turns at most; finish as soon as you can answer.",
@@ -210,6 +264,20 @@ class AgentRuntime:
             lines.append("(none: answer from what you are given)")
         return "\n".join(lines)
 
+    def _delegation_help(self) -> list[str]:
+        if not self._can_delegate():
+            return []
+        kinds = ", ".join(f"`{k}`" for k in self.profile.delegates)
+        return [
+            f"- `delegate`: hand a sub-task to another agent ({kinds}): set `tool` to the agent "
+            'and `arguments_json` to {"task": "...", "tools": [optional tool names], '
+            '"max_steps": optional}; it gets at most what you have left, and its answer comes '
+            "back next turn."
+        ]
+
+    def _can_delegate(self) -> bool:
+        return self._delegator is not None and bool(self.profile.delegates)
+
     # -------------------------------------------------------------- the loop
 
     async def run(self, envelope: TaskEnvelope, ctx: TaskContext) -> TaskResult:
@@ -218,6 +286,7 @@ class AgentRuntime:
         run = _Run(
             envelope=envelope,
             messages=[LlmMessage(role="user", content=f"Your task: {task}\n\nInputs: {brief}")],
+            units_left=envelope.budget.max_tool_units,
         )
         system = self.system(envelope)
         while run.stopped is None:
@@ -237,6 +306,9 @@ class AgentRuntime:
                 continue
             if step.action == "read_board":
                 self._observe(run, "read_board", self._read_board(envelope))
+                continue
+            if step.action == "delegate":
+                await self._delegate(run, ctx, step)
                 continue
             await self._call(run, ctx, step)
         return await self._partial(run, system, ctx)
@@ -333,6 +405,9 @@ class AgentRuntime:
         run.tools_called.append(
             {"tool": tool, "decision": result.decision.value, "reason": result.reason.value}
         )
+        run.units += result.units
+        if result.remaining_units is not None:
+            run.units_left = result.remaining_units
         if result.reason in FATAL:
             run.stopped = f"its token can't be used any more ({result.reason.value})"
             return
@@ -349,6 +424,151 @@ class AgentRuntime:
             run.failures += 1
             detail = "; ".join(result.errors) or result.message
             self._observe(run, tool, f"{result.decision.value}: {result.reason.value}. {detail}")
+
+    # -------------------------------------------------------------- delegation (P9.6)
+
+    async def _delegate(self, run: _Run, ctx: TaskContext, step: AgentStep) -> None:
+        kind = step.tool or ""
+        source = "delegate"
+        if self._delegator is None or kind not in self.profile.delegates:
+            run.failures += 1
+            others = ", ".join(self.profile.delegates) if self._can_delegate() else "none"
+            self._observe(run, source, f"You can't hand work to {kind!r}; you may: {others}.")
+            return
+        try:
+            child = self._child(run, kind, step.arguments_json)
+        except ValueError as exc:
+            run.failures += 1
+            self._observe(run, source, f"Not delegated: {exc}")
+            return
+        signature = f"delegate:{kind}:{json.dumps(child.inputs, sort_keys=True)}"
+        run.calls[signature] = run.calls.get(signature, 0) + 1
+        if run.calls[signature] > self._limits.repeat_limit:
+            run.stopped = f"circuit breaker: delegated the same task to {kind} again"
+            return
+        record: dict[str, JsonValue] = {"tool": f"delegate:{kind}", "task_id": str(child.task_id)}
+        try:
+            await self._delegator.submit(child, ctx.token.get_secret_value())
+        except (HarnessError, ValueError) as exc:
+            run.failures += 1
+            run.tools_called.append({**record, "decision": "denied", "reason": "refused"})
+            self._observe(run, source, f"{kind} refused: {exc}")
+            return
+        await ctx.note(f"Delegated to {kind}: {child.inputs['task']}", kind="delegated")
+        deadline = child.budget.deadline or self._clock.now()
+        left = (deadline - self._clock.now()).total_seconds()
+        done = await self._delegator.wait(child.task_id, left + self._limits.deadline_margin_s)
+        self._absorb(run, done)
+        result = done.result if done.status is TaskStatus.SUCCEEDED else None
+        run.tools_called.append(
+            {
+                **record,
+                "decision": "allowed" if result is not None else "failed",
+                "reason": done.status.value,
+            }
+        )
+        if result is None:
+            run.failures += 1
+            why = done.error or ("" if done.status in TASK_FINAL else "it ran out of time")
+            self._observe(run, source, f"{kind} didn't answer ({done.status.value}). {why}")
+            return
+        run.failures = 0
+        self._observe(
+            run,
+            source,
+            json.dumps(
+                {
+                    "agent": kind,
+                    "partial": result.partial,
+                    "stopped": result.output.get("stopped"),
+                    "answer": result.output.get("answer", result.summary),
+                },
+                ensure_ascii=False,
+            ),
+        )
+
+    def _child(self, run: _Run, kind: str, arguments_json: str | None) -> TaskEnvelope:
+        """The child task's envelope, its budget within what this task has left."""
+        try:
+            args = json.loads(arguments_json or "{}")
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"the arguments aren't JSON ({exc.msg})") from exc
+        if not isinstance(args, dict):
+            raise ValueError("the arguments must be a JSON object")
+        task = args.get("task")
+        if not isinstance(task, str) or not task.strip():
+            raise ValueError("give the sub-task as `task`")
+        tools = args.get("tools")
+        if tools is not None and (
+            not isinstance(tools, list) or not all(isinstance(t, str) and t for t in tools)
+        ):
+            raise ValueError("`tools` must be a list of tool names")
+        left = self._left(run)
+        steps = args.get("max_steps", left.max_steps)
+        if not isinstance(steps, int) or isinstance(steps, bool) or steps < 1:
+            raise ValueError("`max_steps` must be a whole number of at least 1")
+        if steps > left.max_steps:
+            raise ValueError(
+                f"a sub-task may have at most the {left.max_steps} steps you have left"
+            )
+        envelope = run.envelope
+        return TaskEnvelope(
+            kind=kind,
+            principal=acting_for(
+                kind, kind.removeprefix("agent.").replace("_", " ").title(), envelope.principal
+            ),
+            inputs={"task": task.strip(), "delegated_by": self.profile.kind},
+            scopes=frozenset(tools) if tools else envelope.scopes,
+            budget=left.model_copy(update={"max_steps": steps}),
+            created_at=self._clock.now(),
+            parent_task_id=envelope.task_id,
+            delegation_depth=envelope.delegation_depth + 1,
+        )
+
+    def _left(self, run: _Run) -> Budget:
+        """What this task has left to give a child: never more than it has, and a deadline
+        that leaves it time to use the answer."""
+        budget = run.envelope.budget
+        steps = budget.max_steps - run.steps
+        tokens = budget.max_input_tokens - run.input_tokens
+        output = (
+            None
+            if budget.max_output_tokens is None
+            else budget.max_output_tokens - run.output_tokens
+        )
+        if steps < 1 or tokens < 1 or (output is not None and output < 1):
+            raise ValueError("you have no steps or tokens left to give")
+        if run.units_left is not None and run.units_left < 1:
+            raise ValueError("you have no tool units left to give")
+        now = self._clock.now()
+        margin = timedelta(seconds=2 * self._limits.deadline_margin_s)
+        cap = now + timedelta(seconds=self._limits.delegate_wait_s)
+        deadline = cap if budget.deadline is None else min(cap, budget.deadline - margin)
+        if deadline <= now:
+            raise ValueError("too close to your deadline to wait for a sub-task")
+        return Budget(
+            max_steps=steps,
+            max_input_tokens=tokens,
+            max_output_tokens=output,
+            max_tool_units=run.units_left,
+            deadline=deadline,
+        )
+
+    @staticmethod
+    def _absorb(run: _Run, done: TaskRun) -> None:
+        """The child's spend counts as the parent's."""
+        out = done.result.output if done.result is not None else {}
+
+        def number(key: str) -> int:
+            value = out.get(key)
+            return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+        run.input_tokens += number("input_tokens")
+        run.output_tokens += number("output_tokens")
+        units = number("tool_units")
+        run.units += units
+        if run.units_left is not None:
+            run.units_left = max(run.units_left - units, 0)
 
     def _observe(self, run: _Run, source: str, text: str) -> None:
         cut = self._limits.observation_chars
@@ -401,6 +621,7 @@ class AgentRuntime:
                 "steps": run.steps,
                 "input_tokens": run.input_tokens,
                 "output_tokens": run.output_tokens,
+                "tool_units": run.units,
                 "tools_called": list(run.tools_called),
             },
             summary=answer[:500],

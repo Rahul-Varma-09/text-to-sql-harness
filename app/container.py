@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from functools import cached_property
 from pathlib import Path
+from uuid import UUID
 
 from app.caches import build_cache
 from app.capabilities import build_capabilities
@@ -43,6 +44,7 @@ from harness.core import (
     SystemClock,
     TaskEnvelope,
     TaskResult,
+    TaskRun,
     UserStore,
     VectorStore,
 )
@@ -158,6 +160,21 @@ COMPOSE_SKILL = "answer-composition"
 """The skill the answer composer follows (P3.8)."""
 DELTA_SKILL = "query-ir-delta"
 """The skill follow-up deltas follow (P3.9)."""
+
+
+class _Children:
+    """Where agents start child tasks (P9.6): the interactive governed orchestrator, looked up
+    when a child is submitted, so building an agent never builds the orchestrators before
+    every task kind is registered."""
+
+    def __init__(self, container: Container) -> None:
+        self._container = container
+
+    async def submit(self, envelope: TaskEnvelope, token: str) -> TaskRun:
+        return await self._container.orchestrators["interactive"].submit(envelope, token)
+
+    async def wait(self, task_id: UUID, timeout_s: float) -> TaskRun:
+        return await self._container.orchestrators["interactive"].wait(task_id, timeout_s)
 
 
 @dataclass(frozen=True)
@@ -306,8 +323,10 @@ class Container:
                 observation_chars=a.observation_chars,
                 final_reserve_tokens=a.final_reserve_tokens,
                 deadline_margin_s=a.deadline_margin_s,
+                delegate_wait_s=a.delegate_wait_s,
             ),
             finish_check=finish_check,
+            delegator=_Children(self),
         )
 
     @cached_property

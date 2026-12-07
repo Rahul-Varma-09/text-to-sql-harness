@@ -711,6 +711,9 @@ class AgentSettings(BaseModel):
     fewer, its partial answer is assembled from what it found."""
     deadline_margin_s: Annotated[float, Field(ge=0)]
     """No turn starts this close to a task's deadline."""
+    delegate_wait_s: Annotated[float, Field(gt=0)]
+    """The longest an agent's child task (P9.6) may run when the parent has no deadline;
+    with one, the child ends before it."""
     l3_enabled: bool
     """Whether L3 questions go to the Analyst (P9.4); off, the lane says it isn't available
     (the golden-set evals run with it off)."""

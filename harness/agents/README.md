@@ -45,7 +45,9 @@ Turns the insights module's growth opportunities into actions to **test**. Its i
 the active `growth-playbooks` skill (read the open opportunities with
 `insights.preview_digest`, check each with `query.ask` / `insights.explain_change`, pick a
 playbook: peer gap, basket affinity, cohort shift, channel shift; design the test). Tools:
-`GROWTH_TOOLS` (the Analyst's plus `insights.preview_digest`).
+`GROWTH_TOOLS` (the Analyst's plus `insights.preview_digest`). It may **delegate** a "why"
+to the Analyst as a child task (P9.6; `harness/orchestration`), which gets at most what the
+advisor has left and acts for the same person.
 
 Its answer is JSON, `GrowthAdvice`: a summary, at most 3 suggestions (title, opportunity,
 evidence, expected impact, `test_design`), and what is unchecked. **Every suggestion carries a

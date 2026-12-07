@@ -2,7 +2,7 @@
 
 Orchestrator port with the in-process adapter, the governed wrapper around TaskEnvelope, the agent runtime loop with budgets, and delegation with narrowing rights.
 
-**Delivered in:** P6.7 (port, wrapper, in-process adapter), P9.3 (agent runtime loop); P9.6, P10.1–P10.3 to come
+**Delivered in:** P6.7 (port, wrapper, in-process adapter), P9.3 (agent runtime loop), P9.6 (delegation between agents); P10.1–P10.3 to come
 
 ## Public interface
 
@@ -36,7 +36,9 @@ gained `max_tool_units` here).
    fits within the parent's (`Budget.fits_within`);
 4. carves the task's own token from the submitter's: **narrowed** (`TokenService.narrow`)
    when the task runs as the submitter, **delegated** when it runs as an agent (the gateway
-   then requires the agent to act for the chain's user). Budget: the envelope's
+   then requires the agent to act for the chain's user), and **always delegated** for an
+   agent's child task, even one of its own kind, so every level of agents is one more
+   delegation (`GOV_DELEGATION_MAX_DEPTH=2`: user -> agent -> sub-agent). Budget: the envelope's
    `max_tool_units`, else `ORCH_TOOL_UNITS` capped at the submitter's; expiry: the deadline
    at the latest. Revoking the submitter's token revokes the task's, and its children's;
 5. hands envelope and token to the orchestrator; audits `orchestration.task.submitted`.
@@ -107,12 +109,31 @@ result and counts as a failure. An empty answer is always refused. The Growth Ad
 uses it to require a complete test design on every suggestion.
 
 **Partial answers.** Stopped early, a task still succeeds with `partial=True`: one wrap-up turn
-(the model may only finish, held to the same check) when the stop wasn't the breaker, the kill switch or the deadline
-and `AGENT_FINAL_RESERVE_TOKENS` of input are left; otherwise an answer assembled from the last
+(the model may only finish, held to the same check) when the stop wasn't the breaker, the kill
+switch or the deadline and `AGENT_FINAL_RESERVE_TOKENS` of input are left; otherwise an answer assembled from the last
 observations, saying why it stopped. The output carries `answer`, `stopped`, `steps`,
-`input_tokens`, `output_tokens` and `tools_called` (tool, decision, reason).
+`input_tokens`, `output_tokens`, `tool_units` and `tools_called` (tool, decision, reason).
+
+**Delegation (P9.6).** A profile lists the agent kinds it may hand work to
+(`AgentProfile.delegates`); with a `delegator` (the container passes the interactive governed
+orchestrator, looked up lazily) the prompt offers a `delegate` action: `tool` is the agent
+kind, `arguments_json` is `{"task", "tools"?, "max_steps"?}`. The runtime builds a **child
+task**: the child agent acting for the same user (`acting_for`: the parent's roles, domains
+and database role), `parent_task_id` and depth + 1, the parent's scopes unless it asks for
+fewer, and a budget of at most what the parent has **left** (steps, input and output tokens,
+tool units) with a deadline `2 x AGENT_DEADLINE_MARGIN_S` before the parent's (or
+`AGENT_DELEGATE_WAIT_S` from now without one). It is submitted with the parent task's own
+token and waited for; its answer comes back as the next observation, and its tokens and tool
+units are added to the parent's. Refused before submitting: a kind not in `delegates`, a
+missing task, more steps than are left. Refused by the governed orchestrator: tools beyond the
+parent token's (over-scoped), a nesting past `GOV_DELEGATION_MAX_DEPTH`. Every refusal goes
+back to the model and counts as a failure; the same delegation repeated trips the breaker.
+The Growth Advisor may delegate to the Analyst.
 
 Agent kinds registered: `agent.analyst` (P9.4) and `agent.growth_advisor` (P9.5), see
 `harness/agents`.
 Tests: `tests/unit/orchestration/test_agent_runtime.py` (scripted model, fake gateway and board;
-one run through the real governed orchestrator and gateway).
+one run through the real governed orchestrator and gateway);
+`tests/unit/orchestration/test_agent_delegation.py` (the child's budget within what's left, the
+refusals on fakes; on the governed path: a child on a token delegated from its parent's, an
+over-scoped child refused, a grandchild past the max depth refused).

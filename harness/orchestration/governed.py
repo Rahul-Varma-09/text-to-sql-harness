@@ -11,7 +11,9 @@ and gives every task a token of its own, so no task ever runs ungoverned.
    budget fits within the parent's;
 4. carves the task's token: **narrowed** from the submitter's when the task runs as the
    submitter, **delegated** when it runs as an agent (the gateway then checks the agent acts
-   for the chain's user). Its budget is the envelope's ``max_tool_units`` (else
+   for the chain's user), and always for an agent's child task, even one of its own kind, so
+   each level of agents is one more delegation (P9.6: GOV_DELEGATION_MAX_DEPTH counts user ->
+   agent -> sub-agent). Its budget is the envelope's ``max_tool_units`` (else
    ORCH_TOOL_UNITS, capped at what the submitter has); it expires at the envelope's deadline
    at the latest. Revoking the submitter's token revokes the task's;
 5. hands envelope and token to the orchestrator, and audits it.
@@ -158,10 +160,13 @@ class GovernedOrchestrator:
                 raise ValueError("the task's deadline has already passed")
             ttl_s = min(math.ceil(left), self._tokens.max_ttl_s)
         scopes = frozenset(envelope.scopes)
+        agent = envelope.principal.kind is PrincipalKind.AGENT
+        # an agent's child task is a delegation even to its own kind: the depth always grows
+        child_agent = agent and envelope.parent_task_id is not None
         try:
-            if envelope.principal == held.principal:
+            if envelope.principal == held.principal and not child_agent:
                 issued = await self._tokens.narrow(token, scopes, budget_units=units, ttl_s=ttl_s)
-            elif envelope.principal.kind is PrincipalKind.AGENT:
+            elif agent:
                 issued = await self._tokens.delegate(
                     token, envelope.principal, scopes, budget_units=units, ttl_s=ttl_s
                 )
