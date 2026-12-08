@@ -14,7 +14,11 @@ policy, then the source's own cost estimate:
 - **cost:** EXPLAIN, as the source's own role (an estimate from table metadata, the same for
   every role); more rows scanned than ``QUERY_MAX_ROWS_SCANNED`` is refused.
 
-These are rules of the system, not settings, like the input guard's (P3.2)."""
+These are rules of the system, not settings, like the input guard's (P3.2).
+
+A **scope** says what one statement may do: its source and engine, the tables it may read and
+its LIMIT. For a compiled plan (L1) it comes from the plan (``scope_of``); for model-written
+SQL (L2, P5.1) from the pruned schema the model was shown. Every check is the same."""
 
 import logging
 import re
@@ -43,6 +47,10 @@ from harness.query.joins import join_plan
 log = logging.getLogger(__name__)
 
 
+EXPLAIN_DETAIL_CHARS: Final = 600
+"""How much of the source's EXPLAIN error an issue keeps (the start says what's wrong)."""
+
+
 class SqlIssueCode(StrEnum):
     PARSE = "parse"
     ENGINE = "engine"
@@ -63,6 +71,9 @@ class SqlIssueCode(StrEnum):
 class SqlIssue(CoreModel):
     code: SqlIssueCode
     message: str
+    detail: str = ""
+    """The source's own error (EXPLAIN), for the model repairing L2's SQL (P5.2) and the log;
+    never shown to users."""
 
 
 class SqlValidation(CoreModel):
@@ -99,6 +110,18 @@ def _function_name(node: exp.Func) -> str:
     return node.sql_name()
 
 
+class SqlScope(CoreModel):
+    """What one statement may do."""
+
+    source_id: str
+    engine: str
+    """The source's adapter: the dialect the statement must be in."""
+    allowed: frozenset[str]
+    """``db.table`` (lower case) it may read."""
+    max_limit: int
+    """The highest literal LIMIT its outermost SELECT may have."""
+
+
 def allowed_tables(plan: QueryPlan, model: SemanticModel) -> frozenset[str]:
     """``db.table`` (lower case) of every entity the plan's members belong to, and of the
     entities its joins pass through."""
@@ -111,6 +134,17 @@ def allowed_tables(plan: QueryPlan, model: SemanticModel) -> frozenset[str]:
         if entity is not None and entity.source == plan.source_id:
             tables.add(str(entity.table).lower())
     return frozenset(tables)
+
+
+def scope_of(plan: QueryPlan, model: SemanticModel) -> SqlScope:
+    """A compiled plan's scope: its source, the tables of its entities and joins, its fetch
+    limit."""
+    return SqlScope(
+        source_id=plan.source_id,
+        engine=plan.source_engine,
+        allowed=allowed_tables(plan, model),
+        max_limit=plan.fetch_limit,
+    )
 
 
 def check_statement(
@@ -236,25 +270,30 @@ class SqlValidator:
         principal: Principal,
     ) -> list[SqlIssue]:
         """The static checks and the role policy; no I/O."""
+        return self.check_scope(compiled, scope_of(plan, model), principal)
+
+    def check_scope(
+        self, compiled: CompiledQuery, scope: SqlScope, principal: Principal
+    ) -> list[SqlIssue]:
+        """``check`` for a statement whose scope is given."""
         issues: list[SqlIssue] = []
         role = principal.db_role
         if role is None:
             issues.append(
                 SqlIssue(code=SqlIssueCode.NO_ROLE, message="the user has no database role")
             )
-        elif (allowed := self._allowed.get(plan.source_id)) and role not in allowed:
+        elif (allowed := self._allowed.get(scope.source_id)) and role not in allowed:
             issues.append(
                 SqlIssue(
                     code=SqlIssueCode.ROLE_NOT_ALLOWED,
-                    message=f"database role {role} may not query source {plan.source_id}",
+                    message=f"database role {role} may not query source {scope.source_id}",
                 )
             )
-        if compiled.engine != plan.source_engine:
+        if compiled.engine != scope.engine:
             issues.append(
                 SqlIssue(
                     code=SqlIssueCode.ENGINE,
-                    message=f"compiled for {compiled.engine}, but the source is "
-                    f"{plan.source_engine}",
+                    message=f"compiled for {compiled.engine}, but the source is {scope.engine}",
                 )
             )
             return issues
@@ -265,10 +304,7 @@ class SqlValidator:
             )
             return issues
         return issues + check_statement(
-            compiled.statement,
-            dialect,
-            allowed=allowed_tables(plan, model),
-            max_limit=plan.fetch_limit,
+            compiled.statement, dialect, allowed=scope.allowed, max_limit=scope.max_limit
         )
 
     async def validate(
@@ -282,13 +318,27 @@ class SqlValidator:
         session_id: str | None = None,
     ) -> SqlValidation:
         """``check``, then, when it passes, EXPLAIN as the principal for the cost."""
+        return await self.validate_scope(
+            compiled, scope_of(plan, model), principal, source, session_id=session_id
+        )
+
+    async def validate_scope(
+        self,
+        compiled: CompiledQuery,
+        scope: SqlScope,
+        principal: Principal,
+        source: SourceAdapter,
+        *,
+        session_id: str | None = None,
+    ) -> SqlValidation:
+        """``validate`` for a statement whose scope is given (L2's model-written SQL)."""
         with self._tracer.stage(
             "sql_validation",
             principal=principal,
             session_id=session_id,
-            source_id=plan.source_id,
+            source_id=scope.source_id,
         ) as span:
-            result = await self._validate(compiled, plan, model, principal, source)
+            result = await self._validate(compiled, scope, principal, source)
             span.set_attribute("t2s.sql.ok", result.ok)
             if result.issues:
                 span.set_attribute("t2s.sql.issues", sorted({i.code.value for i in result.issues}))
@@ -299,23 +349,23 @@ class SqlValidator:
     async def _validate(
         self,
         compiled: CompiledQuery,
-        plan: QueryPlan,
-        model: SemanticModel,
+        scope: SqlScope,
         principal: Principal,
         source: SourceAdapter,
     ) -> SqlValidation:
-        issues = self.check(compiled, plan, model, principal)
+        issues = self.check_scope(compiled, scope, principal)
         if issues:
             return SqlValidation(issues=tuple(issues))
         try:
-            explained = await source.explain(compiled, self._explainer(plan.source_id, principal))
+            explained = await source.explain(compiled, self._explainer(scope.source_id, principal))
         except HarnessError as exc:
-            log.warning("EXPLAIN failed for source %s: %s", plan.source_id, exc)
+            log.warning("EXPLAIN failed for source %s: %s", scope.source_id, exc)
             return SqlValidation(
                 issues=(
                     SqlIssue(
                         code=SqlIssueCode.EXPLAIN_FAILED,
                         message="the source could not estimate the query's cost",
+                        detail=str(exc)[:EXPLAIN_DETAIL_CHARS],
                     ),
                 )
             )

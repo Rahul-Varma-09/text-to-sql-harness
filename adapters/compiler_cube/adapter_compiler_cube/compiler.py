@@ -99,7 +99,9 @@ class CubeCompiler:
             raise QueryFailedError("Cube returned no SQL for the query") from None
         values = list(params.values()) if isinstance(params, dict) else list(params)
         return CompiledQuery(
-            engine=plan.source_engine, statement=inline_params(sql, values), native=query
+            engine=plan.source_engine,
+            statement=inline_params(sql, values, plan.source_engine),
+            native=query,
         )
 
     async def execute(self, plan: QueryPlan, principal: Principal) -> QueryResult:

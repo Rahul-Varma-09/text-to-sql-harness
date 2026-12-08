@@ -1,0 +1,55 @@
+{
+  "adapter": "anthropic",
+  "format": 1,
+  "key": "1b8cb2ef1b9829a0b715e0405bfdcbf4fb96997563fed25399c189b1378b8ead",
+  "model": "claude-sonnet-5-5",
+  "request": {
+    "effort": null,
+    "max_tokens": 1500,
+    "messages": [
+      {
+        "content": "Today: 2026-12-02\nRow limit: 10000\nEngine: clickhouse\nQuestion: Rank customers by revenue within each city and show the top 3 in each\n\nSchema (the only tables you may read):\nTable silver.customer_master (engine: ReplacingMergeTree(crm_updated_at)): One row per customer.\n  - customer_id Int64: primary key\n  - city Nullable(String): customers.city\n  - state Nullable(String): customers.state\n  - registration_date Nullable(DateTime): customers.registered_at\n  - total_revenue Decimal(15, 2): summed as customers.lifetime_revenue\n  - customer_segment String: customers.segment\n  - batch_id String\n  - email Nullable(String)\n  - first_name Nullable(String)\n  - last_name Nullable(String)\n  - phone String\n  - country Nullable(String)\n  - postal_code Nullable(String)\n  - total_orders Int32\n  - avg_order_value Decimal(10, 2)\n  - first_order_date Nullable(Date)\n  - last_order_date Nullable(Date)\n  - days_since_last_order Nullable(Int32)\n  - cancelled_orders Int32\n  - returned_orders Int32\n  - cancel_rate Decimal(5, 2)\n  - return_rate Decimal(5, 2)\n  - customer_score Int32\n  - is_active UInt8\n  - oms_updated_at Nullable(DateTime)\n  - created_by String\n  - crm_updated_at DateTime\nTable silver.order_summary (engine: ReplacingMergeTree(crm_loaded_at)): One row per customer order.\n  - order_id String: primary key\n  - customer_id Int64: joins silver.customer_master.customer_id\n  - order_date Date: orders.order_date\n  - order_timestamp DateTime: orders.ordered_at\n  - order_value Decimal(12, 2): Order value before discounts.\n  - discount_amount Decimal(10, 2): summed as orders.discounts\n  - total_amount Decimal(12, 2): Total amount charged for orders.\n  - order_status String: orders.order_status\n  - payment_method Nullable(String): orders.payment_method\n  - is_cancelled UInt8: orders.is_cancelled\n  - batch_id String\n  - tax_amount Decimal(10, 2)\n  - shipping_amount Decimal(10, 2)\n  - is_returned UInt8\n  - oms_updated_at Nullable(DateTime)\n  - created_by String\n  - crm_loaded_at DateTime\nTable silver.sz_vehicle (engine: ReplacingMergeTree(event_ts)): One row per delivery vehicle.\n  - vehicle_id String: primary key\n  - vehicle_type Nullable(String): vehicles.vehicle_type\n  - transporter_name Nullable(String): vehicles.transporter\n  - status Nullable(String): vehicles.status\n  - city Nullable(String): vehicles.city\n  - fc_codes Nullable(String)\n  - is_active Nullable(String)\n  - crate_capacity Nullable(String)\n  - current_trip_id Nullable(String)\n  - created_by Nullable(String)\n  - created_ts Nullable(String)\n  - updated_by Nullable(String)\n  - updated_ts Nullable(String)\n  - driver_name Nullable(String)\n  - driver_mobile_no Nullable(String)\n  - trip_status Nullable(String)\n  - prev_close_km Nullable(Int32)\n  - odometer_reading Nullable(Int32)\n  - state Nullable(String)\n  - event_ts DateTime('UTC')\nTable silver.sz_fc_master (engine: ReplacingMergeTree(event_time)): One row per fulfilment centre (FC), the hub trips and shipments go out from.\n  - fc_code String: Code of the fulfilment centre.\n  - city Nullable(String): fulfilment_centres.city\n  - fc_name String: fulfilment_centres.fc_name\n  - fc_type Nullable(String): fulfilment_centres.fc_type\n  - state Nullable(String): fulfilment_centres.state\n  - cc_number Nullable(String)\n  - created_ts DateTime\n  - enterprise_code Nullable(String)\n  - fc_timing Nullable(String)\n  - fc_types Array(String)\n  - is_active Nullable(String)\n  - is_possible_delay_active Nullable(String)\n  - is_with_da_device_contact_no Nullable(String)\n  - latitude Nullable(String)\n  - longitude Nullable(String)\n  - night_window Nullable(String)\n  - non_working_hour Int32\n  - store_id Nullable(String)\n  - updated_ts DateTime\n  - virtual_return_pup_code Nullable(String)\n  - address Nullable(String)\n  - pwp_multi_shipment_threshold String\n  - cluster_id String\n  - app_cc_number String\n  - max_km_limit1 Int32\n  - max_km_limit2 Int32\n  - event_time DateTime\n  - fc_tenure String\nJoins:\n  - silver.order_summary.customer_id = silver.customer_master.customer_id (many to one)",
+        "role": "user"
+      }
+    ],
+    "purpose": "sql_generation",
+    "response_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "type": "string"
+        },
+        "sql": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "cannot_answer"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "reason",
+        "sql"
+      ],
+      "type": "object"
+    },
+    "stop": [],
+    "system": "# SQL fallback for ClickHouse\n\nYou write SQL for a business question that the semantic layer's measures and breakdowns\ncannot express: listing individual records, ranking inside each group, running totals,\ncomparing one row with another. You get the question, today's date, a row limit and the\n**schema**: the only tables you may read, their columns and types, and the joins known\nbetween them. A validator checks your SQL before it runs as the person who asked, with their\naccess; anything it refuses is not run.\n\n## Answer\n\nAnswer with JSON only:\n\n- `status`: `ok` when you wrote a query, `cannot_answer` when the schema has nothing that\n  answers the question.\n- `reason`: one plain sentence: what the query returns, or what is missing.\n- `sql`: the query for `ok`, otherwise an empty string.\n\n## Rules for the SQL\n\n1. **One SELECT.** A single statement, optionally with `WITH`. Never INSERT, ALTER, CREATE,\n   DROP, SET, SYSTEM, `SETTINGS` or `FORMAT`; never table functions (`url()`, `remote()`,\n   `numbers()`, `file()`), dictionaries (`dictGet`) or `sleep`.\n2. **Only the tables shown**, as `database.table`, exactly as the schema writes them. Use only\n   columns the schema lists for that table. If something the question needs isn't there,\n   answer `cannot_answer` instead of guessing a column.\n3. **FINAL** after every table whose engine is a `ReplacingMergeTree` (or `Collapsing`,\n   `VersionedCollapsing`), so each row counts once. FINAL comes after the alias:\n   `FROM silver.order_summary AS o FINAL`, `LEFT JOIN silver.customer_master AS c FINAL ON \u2026`.\n4. **Joins** only on the column pairs the schema lists. Start from the table that reaches the\n   others and `LEFT JOIN` to them, so rows whose related record is missing aren't dropped.\n5. **A literal LIMIT** on the outermost SELECT, never above the row limit given. Use the\n   question's own number when it names one (\"the 20 latest orders\" \u2192 `LIMIT 20`).\n6. **Readable column names.** Alias every selected expression in snake_case that says what it\n   is (`order_date`, `customer_name`, `revenue`, `rank_in_city`); a person reads them as\n   column headers.\n7. **Dates and periods** count back from today. Month = `toStartOfMonth`, week = `toMonday`;\n   a period is `>=` its first day and `<` the day after its last.\n8. **Order** the rows the way the question asks (latest first, highest first); for a listing\n   with no order asked, order by the most natural date or key, newest first.\n9. **ClickHouse functions**: windows with `OVER (PARTITION BY \u2026 ORDER BY \u2026)`, `row_number()`,\n   `rank()`, `lagInFrame`/`leadInFrame` with an explicit frame\n   (`ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`), `dateDiff('day', a, b)`,\n   `countIf`, `sumIf`, `argMax`. Strings compare case-sensitively; use `ilike` for \"contains\".\n10. **No personal data the question doesn't ask for.** Select the columns the question needs;\n    don't add phone numbers, emails or addresses to make a listing look complete.\n\n## When the validator refuses your SQL\n\nThe validator may send your query back with what it found: a table outside the schema, a\nmissing or too high LIMIT, a write or a table function, or the database's own error (an\nunknown column, a type mismatch). Some mistakes are fixed before it gets to you (FINAL, a\nmissing database name, the LIMIT); what comes back needs your judgement.\n\n- Answer with the whole corrected query, as JSON, not a diff.\n- Fix what was found and nothing else; keep the columns and order the question needs.\n- An unknown column: use a column the schema lists for that table. If none fits, answer\n  `cannot_answer` and say what is missing.\n- Too many rows read: narrow it the way the question allows (a date range it names, the\n  filter it asks for); never drop a condition the question asked for to make it cheaper.\n\n## Examples\n\nQuestion: \"List the 20 most recent orders with their customer names\"\n\n```json\n{\n  \"status\": \"ok\",\n  \"reason\": \"The 20 latest orders with their customer's name, newest first.\",\n  \"sql\": \"SELECT o.order_id AS order_id, o.order_date AS order_date, concat(c.first_name, ' ', c.last_name) AS customer_name, o.total_amount AS total_amount FROM silver.order_summary AS o FINAL LEFT JOIN silver.customer_master AS c FINAL ON o.customer_id = c.customer_id ORDER BY o.order_date DESC LIMIT 20\"\n}\n```\n\nQuestion: \"Which employees joined after their manager?\" with no employee or manager tables in\nthe schema:\n\n```json\n{\"status\": \"cannot_answer\", \"reason\": \"No table here records employees or their managers.\", \"sql\": \"\"}\n```",
+    "tier": "frontier"
+  },
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "stop_reason": "end_turn",
+    "text": "{\"status\": \"ok\", \"reason\": \"Each city's three customers with the most revenue, ranked within the city.\", \"sql\": \"SELECT city, customer_name, revenue, rank_in_city FROM (SELECT c.city AS city, concat(c.first_name, ' ', c.last_name) AS customer_name, sum(o.total_amount) AS revenue, row_number() OVER (PARTITION BY c.city ORDER BY sum(o.total_amount) DESC) AS rank_in_city FROM silver.order_summary AS o FINAL LEFT JOIN silver.customer_master AS c FINAL ON o.customer_id = c.customer_id GROUP BY c.city, c.customer_id, c.first_name, c.last_name) WHERE rank_in_city <= 3 ORDER BY city, rank_in_city LIMIT 10000\"}",
+    "usage": {
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "input_tokens": 3007,
+      "output_tokens": 152
+    }
+  }
+}

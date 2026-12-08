@@ -1,0 +1,71 @@
+# P5.2 known-broken L2 queries that code repairs without a model turn. Each `broken` statement
+# (ClickHouse) is what a model plausibly writes; `fixes` are the repairs that apply, `fixed` the
+# statement they give, which must pass the validator's static checks with the schema's scope
+# (tables below, row limit 100).
+tables:
+  silver.order_summary: ReplacingMergeTree(crm_loaded_at)
+  silver.customer_master: ReplacingMergeTree(crm_updated_at)
+  silver.sz_items: ReplacingMergeTree(event_time)
+  bronze.events_log: MergeTree
+max_limit: 100
+cases:
+  - name: missing FINAL on a replacing table
+    broken: SELECT order_id FROM silver.order_summary AS o ORDER BY order_date DESC LIMIT 20
+    fixes: [final]
+    fixed: SELECT order_id FROM silver.order_summary AS o FINAL ORDER BY order_date DESC LIMIT 20
+  - name: FINAL on both sides of a join, not on a plain MergeTree
+    broken: >-
+      SELECT o.order_id, e.kind FROM silver.order_summary AS o
+      LEFT JOIN bronze.events_log AS e ON o.order_id = e.order_id LIMIT 10
+    fixes: [final]
+    fixed: >-
+      SELECT o.order_id, e.kind FROM silver.order_summary AS o FINAL
+      LEFT JOIN bronze.events_log AS e ON o.order_id = e.order_id LIMIT 10
+  - name: table without its database
+    broken: SELECT customer_id FROM customer_master FINAL LIMIT 5
+    fixes: [qualify]
+    fixed: SELECT customer_id FROM silver.customer_master FINAL LIMIT 5
+  - name: table name in the wrong case, and no FINAL
+    broken: SELECT id FROM SILVER.SZ_ITEMS LIMIT 5
+    fixes: [qualify, final]
+    fixed: SELECT id FROM silver.sz_items FINAL LIMIT 5
+  - name: no LIMIT
+    broken: SELECT order_id FROM silver.order_summary FINAL ORDER BY order_id
+    fixes: [limit]
+    fixed: SELECT order_id FROM silver.order_summary FINAL ORDER BY order_id LIMIT 100
+  - name: LIMIT above the row limit
+    broken: SELECT order_id FROM silver.order_summary FINAL LIMIT 5000
+    fixes: [limit]
+    fixed: SELECT order_id FROM silver.order_summary FINAL LIMIT 100
+  - name: SETTINGS and FORMAT
+    broken: SELECT order_id FROM silver.order_summary FINAL LIMIT 5 SETTINGS max_threads = 1 FORMAT JSON
+    fixes: [clauses]
+    fixed: SELECT order_id FROM silver.order_summary FINAL LIMIT 5
+  - name: the limit on the outer query, FINAL inside a subquery
+    broken: >-
+      SELECT city, n FROM (SELECT c.city AS city, count() AS n FROM silver.order_summary AS o
+      LEFT JOIN silver.customer_master AS c ON o.customer_id = c.customer_id GROUP BY c.city)
+      ORDER BY n DESC
+    fixes: [final, limit]
+    fixed: >-
+      SELECT city, n FROM (SELECT c.city AS city, count() AS n FROM silver.order_summary AS o FINAL
+      LEFT JOIN silver.customer_master AS c FINAL ON o.customer_id = c.customer_id GROUP BY c.city)
+      ORDER BY n DESC LIMIT 100
+  - name: a CTE is not a table to qualify
+    broken: >-
+      WITH recent AS (SELECT order_id FROM silver.order_summary FINAL LIMIT 50)
+      SELECT order_id FROM recent LIMIT 10
+    fixes: []
+    fixed: >-
+      WITH recent AS (SELECT order_id FROM silver.order_summary FINAL LIMIT 50)
+      SELECT order_id FROM recent LIMIT 10
+# Left to the model: code can't know what was meant.
+for_the_model:
+  - sql: SELECT * FROM silver.app_users LIMIT 5
+    codes: [table_not_allowed]
+  - sql: SELECT order_id FROM silver.order_summary FINAL LIMIT 10 + 1
+    codes: [no_limit]
+  - sql: SELECT * FROM numbers(10) LIMIT 5
+    codes: [table_function]
+  - sql: DELETE FROM silver.order_summary WHERE 1
+    codes: [not_a_select]

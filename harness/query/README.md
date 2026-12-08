@@ -48,6 +48,17 @@ Other modules import only `harness.query` (names re-exported from `__init__.py`)
 - `ResultCache(store, clock, *, ttl_s, tracer)` and `SemanticCache(store, clock, *, ttl_s,
   answer_style, tracer)`: `get(..., max_age_s=)` / `put(...)` / invalidation;
   `semantic_version(model)` (P3.10).
+- L2 (P5.1): `build_schema(retrieval, model, catalog, *, engines, max_tables, max_columns)
+  -> SqlSchema | None` (the pruned schema); `SqlGenerator(llm, skills_by_engine, *,
+  max_tokens, max_rows, tracer).generate(question, schema, today=) -> SqlGeneration`;
+  `SqlLane(generator, catalog, *, engines, max_tables, max_columns, max_rows, timeout_s)`
+  for the pipeline. `SqlValidator.check_scope` / `validate_scope` take a `SqlScope` instead of
+  a plan (`scope_of(plan, model)` is L1's); `Executor.run_sql(source, compiled, validation,
+  principal, max_rows=, timeout_s=)`, `describe_rows(result)`; `Composer.compose_rows(...)`,
+  `build_rows_fact_sheet(...)`; `ResultCache.statement_key` / `get_key` / `put_key`;
+  `sql_fields(result)`. Repair (P5.2): `fix_sql(sql, engine, *, tables, max_limit) -> SqlFix`,
+  `repairable(issues)`, `sql_repair_prompt(sql, issues)`; `SqlLane.write(question, schema, *,
+  today, check) -> SqlWritten` runs the loop.
 - `AskPipeline(...)`: `session(principal, session_id)` and `ask(question, state, principal,
   max_age_s=) -> AsyncIterator[AskEvent]`: the whole query plane as a stream (P3.11).
   `Container.ask` builds it from the app's components.
@@ -439,7 +450,8 @@ guard + router -> retrieval -> IR (L1) | follow-up delta (L0, falls back to L1 o
 **Outcomes:**
 - `answered`.
 - `clarify` (the router's question back), `out_of_scope`, `refused` (input guard or model).
-- `not_available` (L2 raw SQL and L3 analysis come in later releases).
+- `not_available`: L2 or L3 turned off (`QUERY_L2_ENABLED`, `AGENT_L3_ENABLED`), or L2 on a
+  source engine with no `sql-fallback-<engine>` skill pinned.
 - `cannot_answer` (no member fits).
 - `failed`, with an `error` event first.
 
@@ -474,6 +486,91 @@ stage keeps its own span.
 
 The app regenerates the Cube model from its catalog at startup, so an app whose catalog is
 empty (a fresh in-memory store) generates, and leaves, no cubes. Ingest the source first.
+
+## The L2 lane: SQL written for the question (P5.1)
+
+Questions the semantic layer can't express (individual records, ranking inside groups,
+running totals, one row against another) route to L2. With `QUERY_L2_ENABLED=true`:
+
+```
+retrieval -> pruned schema -> SQL generation (frontier, sql-fallback-<engine>)
+  -> code fixes -> validate (the same checks, scoped to the schema)
+     -> refused? findings back to the model (at most QUERY_REPAIR_MAX turns) -> code fixes -> ...
+  -> result cache? -> run as the user -> compose (the same output guard) -> done
+```
+
+**The pruned schema** (`build_schema`) is what retrieval found, as tables on one source (the
+best entity's):
+- the tables of the retrieved entities, best first, then catalog tables no entity models;
+- at most `QUERY_L2_SCHEMA_MAX_TABLES` tables and `QUERY_L2_SCHEMA_MAX_COLUMNS` columns each;
+- columns, types and storage engines from the catalog; descriptions from the semantic model;
+- the columns the model names first, and every join key always;
+- joins only from the semantic model, between tables shown.
+
+No table on a configured source: the turn ends `cannot_answer` before any model call.
+
+**Generation** (`SqlGenerator`) is one frontier call following the source engine's pinned
+`sql-fallback-<engine>` skill (`skills/sql-fallback-clickhouse`). It answers JSON
+`{status, reason, sql}`:
+- `cannot_answer`: the turn ends `cannot_answer` with the model's reason.
+- No skill for the engine: `not_available`.
+- A failed or empty answer: `failed` at the query stage.
+
+**Repair** (P5.2) is done by `SqlLane.write`.
+
+Code fixes come first (`harness/query/sqlrepair.py`, `fix_sql`). Each is a sqlglot rewrite:
+- `final`: ClickHouse tables whose engine collapses rows get `FINAL`. The validator can't see
+  this mistake, so it is applied to every statement, not only refused ones.
+- `qualify`: a bare or wrongly cased table name gets the schema's `db.table`, when exactly one
+  shown table has that name.
+- `limit`: a missing LIMIT is added; one above the row limit is lowered to it.
+- `clauses`: `SETTINGS` and `FORMAT` are dropped.
+
+What the validator still refuses goes back to the model as the next turn of the same
+conversation: its own answer, the refused SQL, and each finding.
+- EXPLAIN's database error rides along as the issue's `detail`, which is never shown to users.
+- At most `QUERY_REPAIR_MAX` more turns.
+- Role and engine issues are never repaired.
+- The model may give up with `cannot_answer`.
+
+*How this was calculated* says which fixes applied and how many turns the repair took. Errors
+at execution time are not repaired.
+
+**Validation** is the same `SqlValidator` as L1, with a `SqlScope`:
+- the tables it may read are the schema's;
+- the LIMIT may be at most `QUERY_MAX_ROWS`;
+- then the role policy, the engine, and EXPLAIN as the user against `QUERY_MAX_ROWS_SCANNED`.
+
+A refusal is `error` `refused:<codes>`; memory records the codes and the SQL.
+
+**Execution** runs the statement on the source adapter itself (no compiler), as the user's
+database role, capped at `QUERY_MAX_ROWS` rows and `QUERY_L2_TIMEOUT_S`. The result cache keys
+it by source, statement, role and row limit.
+
+**The answer** goes through the same composer, skill and output guard.
+- The fact sheet has no plan. It states the row count, each numeric column's range, and a
+  preview of the rows.
+- *How this was calculated* names the skill and the tables read.
+- A caveat says the answer is SQL written for this question, not certified metrics.
+- The `result` event carries the SQL as `query`, a table chart, and fields (a numeric column
+  that isn't a key is a metric).
+
+**Evals:** the golden runs turn L2 off (its cases expect `not_available` until Phase 5 adds
+the per-engine section).
+
+**Tests:**
+- `tests/unit/query/test_sqlgen.py`: the schema, the generator, the scope, `run_sql`, and the
+  rows fact sheet.
+- `tests/unit/query/test_sqlrepair.py` (the P5.2 gate): every known-broken query in
+  `fixtures/sql_repairs.yaml` is fixed in code with no model turn, and passes the validator.
+  It also covers what code leaves to the model, the repair turns and their limit, the
+  database error in the prompt, and that role issues get no repair turn.
+- `tests/unit/query/test_sqlgen_replay.py` (T1, replayed): the frontier answer for each
+  `testkit/sqlgen.py` case reads the right tables with the question's LIMIT and passes the
+  validator. One case takes a repair turn and a code fix.
+  - The recordings in `tests/cassettes/sql_generation` are hand-written until `make record`
+    replaces them.
+- `tests/unit/app/test_ask_l2.py`: the endpoint's L2 events, the cache, and every stop.
 
 ## What validate_ir checks (P3.1)
 

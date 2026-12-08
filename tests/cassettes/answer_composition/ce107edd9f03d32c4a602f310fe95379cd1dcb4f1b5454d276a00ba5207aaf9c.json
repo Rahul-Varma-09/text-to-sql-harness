@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"15 shipments have no delivery status, across all dates.\", \"key_findings\": [\"The shipment count with no delivery status is 15 across all dates.\", \"The filter applied was App status has no value, so these are the shipments where that field is empty.\", \"The shipment count is not yet certified, so the figure should be treated as provisional.\", \"The result is a single total with no breakdown by group, so the 15 shipments are not split by any other dimension.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many of these 15 shipments were created in the last month?\", \"Which carriers or regions do these 15 shipments belong to?\", \"Why do these shipments have no app status recorded?\"]}",
+    "text": "{\"headline\":\"15 shipments have no delivery status, across all dates.\",\"key_findings\":[\"The shipment count with no delivery status is 15, covering all dates.\",\"The filter applied is App status has no value, so these are the shipments where that field is empty.\",\"The result is a single figure with no breakdown by group, so there is no leader or laggard to compare.\",\"The shipment count is not certified yet, so treat the figure as provisional until it is.\"],\"breakdown\":\"\",\"trend\":\"\",\"follow_ups\":[\"How do these 15 shipments break down by carrier or origin?\",\"How many shipments with no delivery status were created in the last 30 days?\",\"What share of all shipments do these 15 represent?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2893,
-      "output_tokens": 227
+      "output_tokens": 219
     }
   }
 }

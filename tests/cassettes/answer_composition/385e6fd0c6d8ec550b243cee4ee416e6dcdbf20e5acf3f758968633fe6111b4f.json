@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"There are 160 customers in total across all dates.\", \"key_findings\": [\"The total customer count is 160, covering all dates in the data.\", \"The result is a single figure with no breakdown by group or over time.\", \"This metric is not certified yet, so the figure should be treated as provisional.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many customers do we have by customer city?\", \"How has the customer count changed month by month?\", \"How many customers were added in the last 3 months?\"]}",
+    "text": "{\"headline\": \"There are 160 customers in total, across all dates in the data.\", \"key_findings\": [\"The total customer count is 160, based on a count of all rows in the customers table.\", \"The result is a single figure with no breakdown by group, so there is no leader or laggard to compare.\", \"This metric is not certified yet, so the figure should be treated as provisional until it is verified.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many customers do we have by customer city?\", \"How many customers were added in each month?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2872,
-      "output_tokens": 164
+      "output_tokens": 171
     }
   }
 }

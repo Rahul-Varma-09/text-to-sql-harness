@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"Across order_status_1 and order_status_2 there are 100 orders in total, with order_status_2 leading at 51 orders (51.0%) over order_status_1 at 49 (49.0%).\",\"key_findings\":[\"The total is 100 orders across the two statuses, covering all dates in the data.\",\"**order_status_2** has the most orders at 51, 51.0% of the total.\",\"**order_status_1** has 49 orders, 49.0% of the total.\",\"The two statuses are almost evenly split, with a range of only 49 to 51 orders and a mean of 50 orders per status.\",\"The order count is not yet certified, so treat these figures as provisional.\"],\"breakdown\":\"The two statuses are nearly equal in size. order_status_2 leads with 51 orders (51.0%), and order_status_1 follows with 49 orders (49.0%). The gap between them is just 2 orders, so neither status dominates the result.\",\"trend\":\"\",\"follow_ups\":[\"How do these two order statuses compare by revenue?\",\"How did the order count for each status change over time?\",\"What are the counts for the other order statuses?\"]}",
+    "text": "{\"headline\":\"Across order_status_1 and order_status_2 there are 100 orders in total, and order_status_2 leads with 51 orders, 51.0% of the total.\",\"key_findings\":[\"The total order count for the two statuses is 100 across all dates.\",\"**order_status_2** has the most orders at 51, 51.0% of the total.\",\"**order_status_1** has 49 orders, 49.0% of the total.\",\"The two statuses are almost evenly split, with a range of only 49 to 51 orders and a mean of 50 per status.\",\"The order count is not yet certified, so treat these figures as provisional.\"],\"breakdown\":\"The two statuses are nearly equal in size. order_status_2 accounts for 51 orders (51.0%) and order_status_1 for 49 orders (49.0%). The gap between them is just 2 orders, so neither status dominates the result.\",\"trend\":\"\",\"follow_ups\":[\"How do these order counts change over time?\",\"What is the revenue for each of these order statuses?\",\"How do the counts compare with all other order statuses?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 3000,
-      "output_tokens": 359
+      "output_tokens": 338
     }
   }
 }

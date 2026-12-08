@@ -16,7 +16,13 @@ The **output guard** reads every number and ISO date back out of the model's tex
 each against the fact sheet, to the precision it is written with ("49%" stands for 48.6%;
 "50%" does not). If any fails, the model gets the list in another turn
 (``QUERY_COMPOSE_REPAIR_MAX``); if it still fails, or the call fails, the answer is written
-from the facts by a template instead. No unchecked number reaches the user."""
+from the facts by a template instead. No unchecked number reaches the user.
+
+L2's rows (P5.1) come from SQL written for the question, with no plan: their fact sheet
+(``build_rows_fact_sheet``) states the row count, each numeric column's lowest and highest
+value and a preview of the rows; *How this was calculated* says which tables the query read
+and that it is not a certified metric, and a caveat says so too. The same model, skill and
+output guard write and check the answer."""
 
 import logging
 from collections.abc import Sequence
@@ -187,10 +193,12 @@ class _Writer:
     """Formats values the way the answer writes them, recording each as allowed."""
 
     def label(self, ref: str) -> str:
+        if self.plan is None:  # a result column of L2's SQL: ``customer_name``
+            return words(ref).capitalize()
         member = self.plan.members.get(ref)
         return member_label(ref, metric=member is not None and member.kind == "metric")
 
-    def __init__(self, plan: QueryPlan, grouping: Grouping, currency: str) -> None:
+    def __init__(self, plan: QueryPlan | None, grouping: Grouping, currency: str) -> None:
         self.plan = plan
         self.grouping: Grouping = grouping
         self.currency = currency
@@ -220,7 +228,7 @@ class _Writer:
         day = _as_date(value)
         if day is None:
             return NO_VALUE if value is None else str(value)
-        granularity = self.plan.window.granularity if self.plan.window else None
+        granularity = self.plan.window.granularity if self.plan and self.plan.window else None
         self.dates.add(day)
         self.allowed = self.allowed.with_values(day.day, day.year, (day.month - 1) // 3 + 1)
         return period_label(day, granularity)
@@ -229,14 +237,15 @@ class _Writer:
         """A dimension value or a filter value."""
         if value is None:
             return NO_VALUE
-        if ref is not None and ref == self.plan.time_key:
+        if self.plan is not None and ref is not None and ref == self.plan.time_key:
             return self.period(value)
         if isinstance(value, bool):
             return "yes" if value else "no"
         if isinstance(value, int | float):
             return self.value(value, "number")
-        member = self.plan.members.get(ref or "")
-        if member is not None and member.type is DimensionType.TIME and (day := _as_date(value)):
+        member = self.plan.members.get(ref or "") if self.plan is not None else None
+        is_time = member is not None and member.type is DimensionType.TIME
+        if (is_time or self.plan is None) and (day := _as_date(value)):
             return self.day(day)
         for number in extract(value):  # numbers inside text values ("Zone 4") may be quoted
             self.allowed = self.allowed.with_values(number.value)
@@ -262,7 +271,7 @@ _OPS: Final = {
 def _filter_text(condition: Filter, writer: _Writer) -> str:
     label = writer.label(condition.member)
     values = [writer.scalar(v, condition.member) for v in condition.values]
-    member = writer.plan.members.get(condition.member)
+    member = writer.plan.members.get(condition.member) if writer.plan else None
     if member is not None and member.type is DimensionType.BOOLEAN and len(values) == 1:
         if condition.op is FilterOp.EQUALS:
             return f"{label}: {values[0]}"
@@ -512,6 +521,123 @@ def _metric_facts(metric: MetricSummary, summary: Summary, w: _Writer) -> list[s
     return facts
 
 
+def build_rows_fact_sheet(
+    question: str,
+    execution: Execution,
+    *,
+    today: date,
+    source_id: str,
+    tables: Sequence[str],
+    skill: str,
+    preview_rows: int,
+    grouping: Grouping,
+    currency: str,
+    rows_scanned: int | None = None,
+    repairs: int = 0,
+    fixes: Sequence[str] = (),
+) -> FactSheet:
+    """The fact sheet of L2's rows: SQL written for ``question``, read from ``tables``.
+    ``repairs``: model turns that fixed refused SQL; ``fixes``: code fixes applied (P5.2)."""
+    result = execution.result
+    w = _Writer(None, grouping, currency)
+    for number in extract(question):
+        w.allowed = (
+            w.allowed.with_percents(number.value)
+            if number.percent
+            else w.allowed.with_values(number.value)
+        )
+    shown = w.count(len(result.rows))
+    rows_line = (
+        f"{shown} rows shown; more exist (the answer is limited to {shown})"
+        if result.truncated
+        else f"{shown} rows"
+    )
+    read = f"; about {w.count(rows_scanned)} rows read" if rows_scanned is not None else ""
+    listed = ", ".join(f"`{t}`" for t in tables)
+    lines = [
+        f"Question: {question}",
+        f"Today: {w.day(today)}",
+        "",
+        "What was read: a query written for this question (not a certified metric), over "
+        + ", ".join(tables),
+        f"Rows in the result: {rows_line}",
+        "",
+        "Facts (state numbers exactly as written here)",
+    ]
+    calc = [
+        f"- **Query:** SQL written for this question by the model (skill `{skill}`), checked by "
+        "the SQL validator and run as your database role; it is shown with the result",
+        f"- **Tables read:** {listed}",
+        *(_repair_line(repairs, fixes) if repairs or fixes else ()),
+        "- **Metrics:** none certified; the columns are the query's own",
+        f"- **Result:** {rows_line}{read}, from source `{source_id}`",
+    ]
+    findings: list[str] = [f"The query returned {rows_line}."]
+    lines.append(f"- The query returned {rows_line}.")
+    names = [c.name for c in result.columns]
+    for i, name in enumerate(names):
+        amounts = [a for row in result.rows if (a := _amount(row[i])) is not None]
+        if not amounts or any(isinstance(row[i], str) and _as_date(row[i]) for row in result.rows):
+            continue
+        fact = (
+            f"{w.label(name)} ranges from {w.value(min(amounts), 'number')} to "
+            f"{w.value(max(amounts), 'number')} across the rows shown."
+        )
+        lines.append(f"- {fact}")
+        findings.append(fact)
+    caveats = [
+        "This answer comes from SQL written for this question, not from certified metrics: "
+        "check the query shown with the result before relying on it."
+    ]
+    if result.truncated:
+        caveats.append("The result was cut at the row limit, so ranges cover only the rows shown.")
+    if not result.rows:
+        caveats.append("No rows matched: the question may be narrower than the data.")
+    preview = result.rows[:preview_rows]
+    if preview:
+        lines += ["", f"Result rows (first {w.count(len(preview))} of {shown})"]
+        lines.append(" | ".join(w.label(n) for n in names))
+        for row in preview:
+            cells = []
+            for value in row:
+                amount = _amount(value)
+                if amount is not None and not (isinstance(value, str) and _as_date(value)):
+                    cells.append(w.value(amount, "number"))
+                else:
+                    cells.append(w.scalar(value))
+            lines.append(" | ".join(cells))
+    headline = (
+        f"{shown} rows answer this question; they are in the table below."
+        if result.rows
+        else "No data matched this question."
+    )
+    return FactSheet(
+        text="\n".join(lines),
+        allowed=w.allowed,
+        dates=frozenset(w.dates),
+        calculation=AnswerSection(title="How this was calculated", body="\n".join(calc)),
+        caveats=tuple(caveats),
+        fallback_findings=tuple(findings),
+        fallback_headline=headline,
+    )
+
+
+FIX_TEXT: Final = {
+    "final": "FINAL added so each row counts once",
+    "qualify": "table names qualified",
+    "limit": "the row limit applied",
+    "clauses": "SETTINGS/FORMAT removed",
+}
+
+
+def _repair_line(repairs: int, fixes: Sequence[str]) -> list[str]:
+    parts = [FIX_TEXT.get(f, f) for f in fixes]
+    if repairs:
+        turns = "once" if repairs == 1 else f"{repairs} times"
+        parts.append(f"rewritten by the model {turns} after the validator refused it")
+    return [f"- **Repairs:** {'; '.join(parts)}"]
+
+
 def _fallback_headline(summary: Summary, w: _Writer) -> str:
     if not summary.rows:
         return "No data matched this question."
@@ -604,6 +730,43 @@ class Composer:
     ) -> Answer:
         with self._tracer.stage("compose", principal=principal, session_id=session_id) as span:
             sheet = self.fact_sheet(question, plan, model, execution, rows_scanned)
+            answer = await self._compose(sheet, execution)
+            span.set_attribute("t2s.answer.fallback", answer.fallback)
+            span.set_attribute("t2s.answer.attempts", answer.attempts)
+            span.set_attribute("t2s.answer.rejected", len(answer.rejected))
+            return answer
+
+    async def compose_rows(
+        self,
+        question: str,
+        execution: Execution,
+        *,
+        today: date,
+        source_id: str,
+        tables: Sequence[str],
+        skill: str,
+        rows_scanned: int | None = None,
+        repairs: int = 0,
+        fixes: Sequence[str] = (),
+        principal: Principal | None = None,
+        session_id: str | None = None,
+    ) -> Answer:
+        """The answer for L2's rows (SQL written for the question, no plan)."""
+        with self._tracer.stage("compose", principal=principal, session_id=session_id) as span:
+            sheet = build_rows_fact_sheet(
+                question,
+                execution,
+                today=today,
+                source_id=source_id,
+                tables=tables,
+                skill=skill,
+                preview_rows=self._preview_rows,
+                grouping=self._grouping,
+                currency=self._currency,
+                rows_scanned=rows_scanned,
+                repairs=repairs,
+                fixes=fixes,
+            )
             answer = await self._compose(sheet, execution)
             span.set_attribute("t2s.answer.fallback", answer.fallback)
             span.set_attribute("t2s.answer.attempts", answer.attempts)

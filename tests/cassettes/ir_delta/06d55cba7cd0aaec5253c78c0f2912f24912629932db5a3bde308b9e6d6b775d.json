@@ -379,12 +379,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"status\": \"ok\", \"reason\": \"Vehicles by type, filtered to the city Jaipur.\", \"delta\": {\"replace_metrics\": null, \"add_metrics\": [], \"remove_metrics\": [], \"replace_dimensions\": null, \"add_dimensions\": [], \"remove_dimensions\": [], \"set_filters\": [{\"member\": \"vehicles.city\", \"op\": \"equals\", \"values\": [\"Jaipur\"]}], \"remove_filters\": [], \"time\": null, \"period\": null, \"granularity\": null, \"clear_granularity\": false, \"clear_time\": false, \"order_by\": null, \"limit\": null, \"clear_limit\": false}}",
+    "text": "{\"status\": \"ok\", \"reason\": \"Vehicles by type, filtered to the city of Jaipur.\", \"delta\": {\"replace_metrics\": null, \"add_metrics\": [], \"remove_metrics\": [], \"replace_dimensions\": null, \"add_dimensions\": [], \"remove_dimensions\": [], \"set_filters\": [{\"member\": \"vehicles.city\", \"op\": \"equals\", \"values\": [\"Jaipur\"]}], \"remove_filters\": [], \"time\": null, \"period\": null, \"granularity\": null, \"clear_granularity\": false, \"clear_time\": false, \"order_by\": null, \"limit\": null, \"clear_limit\": false}}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 5143,
-      "output_tokens": 209
+      "output_tokens": 210
     }
   }
 }

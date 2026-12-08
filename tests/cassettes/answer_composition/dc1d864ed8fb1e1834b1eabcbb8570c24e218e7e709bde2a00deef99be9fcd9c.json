@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"3,835,880 shipments on our trips had a geo-coded address, across all dates.\",\"key_findings\":[\"The total number of geo-coded shipments on trips is 3,835,880, covering all dates in the data.\",\"This figure is not certified yet, so it should be treated as provisional.\",\"The result is a single total with no breakdown by group or time period, so it does not show how the count is spread across cities, routes or months.\"],\"breakdown\":\"\",\"trend\":\"\",\"follow_ups\":[\"How many geo-coded shipments were there by month?\",\"What share of trip shipments had a geo-coded address?\",\"Which routes or regions had the most geo-coded shipments?\"]}",
+    "text": "{\"headline\": \"3,835,880 shipments on our trips had a geo-coded address across all dates.\", \"key_findings\": [\"The total number of geo-coded shipments on trips is 3,835,880, covering all dates in the data.\", \"The figure is a single total across 1 row, so there is no split by time period or other grouping.\", \"This metric is not certified yet, so the figure should be treated as provisional.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How does the number of geo-coded shipments break down by month?\", \"What share of all shipments on trips had a geo-coded address?\", \"Which trips have the most geo-coded shipments?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2929,
-      "output_tokens": 212
+      "output_tokens": 213
     }
   }
 }

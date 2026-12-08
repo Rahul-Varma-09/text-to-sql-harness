@@ -1,6 +1,6 @@
 {
   "set": "clickhouse_v1",
-  "recorded_at": "2026-12-03T10:53:49.179933+00:00",
+  "recorded_at": "2026-12-08T09:07:36.447297+00:00",
   "small_model": "claude-haiku-5-5",
   "frontier_model": "claude-sonnet-5-5",
   "cases": 110,

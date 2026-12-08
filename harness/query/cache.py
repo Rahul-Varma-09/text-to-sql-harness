@@ -154,16 +154,24 @@ class ResultCache(_Cache):
 
     @staticmethod
     def key(plan: QueryPlan, compiled: CompiledQuery, principal: Principal) -> str:
+        return ResultCache.statement_key(plan.source_id, compiled, principal, plan.limit)
+
+    @staticmethod
+    def statement_key(
+        source_id: str, compiled: CompiledQuery, principal: Principal, limit: int
+    ) -> str:
+        """The key of a statement's result on a source, as one role, at one row limit. L2's
+        model-written SQL (P5.1) has no plan and is cached by this alone."""
         digest = _digest(
             {
                 "engine": compiled.engine,
                 "statement": compiled.statement,
                 "parameters": dict(compiled.parameters),
                 "db_role": principal.db_role,
-                "limit": plan.limit,
+                "limit": limit,
             }
         )
-        return f"{RESULT_PREFIX}{plan.source_id}:{digest}"
+        return f"{RESULT_PREFIX}{source_id}:{digest}"
 
     async def get(
         self,
@@ -173,9 +181,10 @@ class ResultCache(_Cache):
         *,
         max_age_s: float | None = None,
     ) -> ResultHit | None:
-        entry, age = await self._read(
-            self.key(plan, compiled, principal), CachedResult, max_age_s, "result_cache"
-        )
+        return await self.get_key(self.key(plan, compiled, principal), max_age_s=max_age_s)
+
+    async def get_key(self, key: str, *, max_age_s: float | None = None) -> ResultHit | None:
+        entry, age = await self._read(key, CachedResult, max_age_s, "result_cache")
         if entry is None or age is None:
             return None
         return ResultHit(result=entry.result, fetched_at=entry.fetched_at, age_s=age)
@@ -183,10 +192,10 @@ class ResultCache(_Cache):
     async def put(
         self, plan: QueryPlan, compiled: CompiledQuery, principal: Principal, result: QueryResult
     ) -> None:
-        await self._write(
-            self.key(plan, compiled, principal),
-            CachedResult(result=result, fetched_at=self._clock.now()),
-        )
+        await self.put_key(self.key(plan, compiled, principal), result)
+
+    async def put_key(self, key: str, result: QueryResult) -> None:
+        await self._write(key, CachedResult(result=result, fetched_at=self._clock.now()))
 
     async def invalidate_source(self, source_id: str) -> int:
         """Drop every result from one source (e.g. after a reload)."""

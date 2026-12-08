@@ -140,7 +140,7 @@ export function PageHeader({
   children?: ReactNode | undefined;
 }) {
   return (
-    <header className="space-y-4">
+    <header className="space-y-4 pb-1">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0 space-y-1">
           <h1 className="text-2xl font-semibold tracking-tight text-fg">{title}</h1>
@@ -178,10 +178,10 @@ export function Card({
     <section
       aria-label={named}
       aria-labelledby={named ? undefined : title ? headingId : undefined}
-      className={cx("rounded-lg border border-border bg-surface shadow-xs", className)}
+      className={cx("rounded-xl border border-border bg-surface shadow-sm", className)}
     >
       {(title || actions) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
           <div className="min-w-0">
             {title && (
               <h2 id={headingId} className="text-base font-semibold text-fg">
@@ -193,7 +193,7 @@ export function Card({
           {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
       )}
-      <div className={flush ? undefined : "p-4"}>{children}</div>
+      <div className={flush ? undefined : "p-5"}>{children}</div>
     </section>
   );
 }
@@ -368,7 +368,7 @@ export function StatTile({
     </>
   );
   const frame = cx(
-    "flex flex-col gap-1 rounded-lg border bg-surface px-4 py-3 text-left shadow-xs",
+    "flex flex-col gap-1 rounded-xl border bg-surface px-4 py-3.5 text-left shadow-sm transition-colors",
     active ? "border-accent ring-2 ring-accent/15" : "border-border",
   );
   return onClick ? (
@@ -423,8 +423,8 @@ export function KeyValues({ items }: { items: readonly (readonly [string, ReactN
 export const table = {
   wrap: "overflow-x-auto",
   table: "w-full border-collapse text-sm",
-  head: "sticky top-0 z-10 bg-surface-muted text-left text-xs font-medium text-muted",
-  th: "border-b border-border px-3 py-2 font-medium whitespace-nowrap",
+  head: "sticky top-0 z-10 bg-surface-muted text-left text-xs font-semibold tracking-wide text-muted uppercase",
+  th: "border-b border-border px-3 py-2.5 whitespace-nowrap",
   row: "border-b border-border last:border-b-0 hover:bg-surface-muted/60",
   td: "px-3 py-2 align-top",
   num: "px-3 py-2 text-right align-top tabular-nums",

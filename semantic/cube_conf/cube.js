@@ -57,12 +57,14 @@ module.exports = {
     const type = sourceEnv(dataSource, "ADAPTER");
     if (!type) throw new Error(`no source '${dataSource}' is configured for Cube`);
     const role = knownRole(securityContext);
+    const user = role ?? "no_role";
     return {
       type,
       host: sourceEnv(dataSource, "HOST"),
       port: sourceEnv(dataSource, "PORT"),
       database: sourceEnv(dataSource, "DATABASE"),
-      username: role ?? "no_role",
+      username: user, // the ClickHouse driver's name for it
+      user, // the Postgres driver's (P5.3)
       password: role ? rolePassword(role) : "no_role",
       readOnly: true,
     };

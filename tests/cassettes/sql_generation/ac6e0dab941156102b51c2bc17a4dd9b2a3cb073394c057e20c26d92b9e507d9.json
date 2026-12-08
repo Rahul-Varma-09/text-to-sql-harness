@@ -1,0 +1,63 @@
+{
+  "adapter": "anthropic",
+  "format": 1,
+  "key": "ac6e0dab941156102b51c2bc17a4dd9b2a3cb073394c057e20c26d92b9e507d9",
+  "model": "claude-sonnet-5-5",
+  "request": {
+    "effort": null,
+    "max_tokens": 1500,
+    "messages": [
+      {
+        "content": "Today: 2026-12-02\nRow limit: 10000\nEngine: clickhouse\nQuestion: Show the line items and quantities of the 10 latest orders\n\nSchema (the only tables you may read):\nTable silver.sz_items (engine: ReplacingMergeTree(event_time)): One row per line item of a customer order, as picked at a fulfilment centre.\n  - id String: primary key\n  - created_ts DateTime: items.created_at\n  - discount Nullable(Float64): Discount given on order lines.\n  - fc_code LowCardinality(String): items.fc_code\n  - item_category Nullable(String): items.item_category\n  - item_name LowCardinality(Nullable(String)): items.item_name\n  - item_qty Nullable(Int32): Units ordered.\n  - item_shorted Nullable(Int32): Units that could not be picked.\n  - item_type LowCardinality(Nullable(String)): items.item_type\n  - sales_order_id String: The order the line belongs to.\n  - back_end_note_text Nullable(String)\n  - back_end_offer_text Nullable(String)\n  - cess_perc Nullable(String)\n  - cgst_perc Nullable(String)\n  - crate_id LowCardinality(Nullable(String))\n  - box_id Nullable(String)\n  - dc_cess_perc Nullable(String)\n  - dc_cgst_perc Nullable(String)\n  - dc_igst_perc Nullable(String)\n  - dc_sgst_perc Nullable(String)\n  - ean LowCardinality(Nullable(String))\n  - free_article Nullable(String)\n  - igst_perc Nullable(String)\n  - item_attribute Nullable(String)\n  - item_id LowCardinality(Nullable(String))\n  - item_original_qty Nullable(Int32)\n  - item_split_across_crates Nullable(String)\n  - item_weight Nullable(String)\n  - manufacture_date Nullable(Date)\n  - mrp_batch Nullable(String)\n  - offer_text Nullable(String)\n  - order_type LowCardinality(Nullable(String))\n  - prime_line_no Nullable(String)\n  - return_order_id Nullable(String)\n  - return_qty Nullable(String)\n  - return_reason LowCardinality(Nullable(String))\n  - return_reason_code LowCardinality(Nullable(String))\n  - safety_factor_qty Nullable(String)\n  - selling_price Nullable(String)\n  - sgst_perc Nullable(String)\n  - (9 more columns not shown)\nTable silver.order_summary (engine: ReplacingMergeTree(crm_loaded_at)): One row per customer order.\n  - order_id String: primary key\n  - order_date Date: orders.order_date\n  - order_timestamp DateTime: orders.ordered_at\n  - order_value Decimal(12, 2): Order value before discounts.\n  - discount_amount Decimal(10, 2): summed as orders.discounts\n  - total_amount Decimal(12, 2): Total amount charged for orders.\n  - order_status String: orders.order_status\n  - payment_method Nullable(String): orders.payment_method\n  - is_cancelled UInt8: orders.is_cancelled\n  - batch_id String\n  - customer_id Int64\n  - tax_amount Decimal(10, 2)\n  - shipping_amount Decimal(10, 2)\n  - is_returned UInt8\n  - oms_updated_at Nullable(DateTime)\n  - created_by String\n  - crm_loaded_at DateTime\nTable silver.sz_fc_master (engine: ReplacingMergeTree(event_time)): One row per fulfilment centre (FC), the hub trips and shipments go out from.\n  - fc_code String: Code of the fulfilment centre.\n  - city Nullable(String): fulfilment_centres.city\n  - fc_name String: fulfilment_centres.fc_name\n  - fc_type Nullable(String): fulfilment_centres.fc_type\n  - state Nullable(String): fulfilment_centres.state\n  - cc_number Nullable(String)\n  - created_ts DateTime\n  - enterprise_code Nullable(String)\n  - fc_timing Nullable(String)\n  - fc_types Array(String)\n  - is_active Nullable(String)\n  - is_possible_delay_active Nullable(String)\n  - is_with_da_device_contact_no Nullable(String)\n  - latitude Nullable(String)\n  - longitude Nullable(String)\n  - night_window Nullable(String)\n  - non_working_hour Int32\n  - store_id Nullable(String)\n  - updated_ts DateTime\n  - virtual_return_pup_code Nullable(String)\n  - address Nullable(String)\n  - pwp_multi_shipment_threshold String\n  - cluster_id String\n  - app_cc_number String\n  - max_km_limit1 Int32\n  - max_km_limit2 Int32\n  - event_time DateTime\n  - fc_tenure String\nJoins:\n  - silver.sz_items.sales_order_id = silver.order_summary.order_id (many to one)\n  - silver.sz_items.fc_code = silver.sz_fc_master.fc_code (many to one)",
+        "role": "user"
+      },
+      {
+        "content": "{\"status\": \"ok\", \"reason\": \"The 10 latest orders' line items with their quantities.\", \"sql\": \"SELECT o.order_id AS order_id, o.order_date AS order_date, i.item_name AS item_name, i.item_qty AS quantity FROM (SELECT order_id, order_date FROM silver.order_summary AS o FINAL ORDER BY order_timestamp DESC LIMIT 10) AS o LEFT JOIN silver.order_items AS i ON i.order_id = o.order_id ORDER BY o.order_date DESC, o.order_id LIMIT 10000\"}",
+        "role": "assistant"
+      },
+      {
+        "content": "The SQL validator refused this query, so it was not run:\nSELECT o.order_id AS order_id, o.order_date AS order_date, i.item_name AS item_name, i.item_qty AS quantity FROM (SELECT order_id, order_date FROM silver.order_summary AS o FINAL ORDER BY order_timestamp DESC LIMIT 10) AS o LEFT JOIN silver.order_items AS i ON i.order_id = o.order_id ORDER BY o.order_date DESC, o.order_id LIMIT 10000\n\nWhat it found:\n- table_not_allowed: silver.order_items is not a table this question may read\n\nFix these and answer again as JSON, with the whole corrected query. Use only the tables and columns in the schema; if the question can't be answered from them, answer cannot_answer.",
+        "role": "user"
+      }
+    ],
+    "purpose": "sql_generation",
+    "response_schema": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "type": "string"
+        },
+        "sql": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "cannot_answer"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "reason",
+        "sql"
+      ],
+      "type": "object"
+    },
+    "stop": [],
+    "system": "# SQL fallback for ClickHouse\n\nYou write SQL for a business question that the semantic layer's measures and breakdowns\ncannot express: listing individual records, ranking inside each group, running totals,\ncomparing one row with another. You get the question, today's date, a row limit and the\n**schema**: the only tables you may read, their columns and types, and the joins known\nbetween them. A validator checks your SQL before it runs as the person who asked, with their\naccess; anything it refuses is not run.\n\n## Answer\n\nAnswer with JSON only:\n\n- `status`: `ok` when you wrote a query, `cannot_answer` when the schema has nothing that\n  answers the question.\n- `reason`: one plain sentence: what the query returns, or what is missing.\n- `sql`: the query for `ok`, otherwise an empty string.\n\n## Rules for the SQL\n\n1. **One SELECT.** A single statement, optionally with `WITH`. Never INSERT, ALTER, CREATE,\n   DROP, SET, SYSTEM, `SETTINGS` or `FORMAT`; never table functions (`url()`, `remote()`,\n   `numbers()`, `file()`), dictionaries (`dictGet`) or `sleep`.\n2. **Only the tables shown**, as `database.table`, exactly as the schema writes them. Use only\n   columns the schema lists for that table. If something the question needs isn't there,\n   answer `cannot_answer` instead of guessing a column.\n3. **FINAL** after every table whose engine is a `ReplacingMergeTree` (or `Collapsing`,\n   `VersionedCollapsing`), so each row counts once. FINAL comes after the alias:\n   `FROM silver.order_summary AS o FINAL`, `LEFT JOIN silver.customer_master AS c FINAL ON \u2026`.\n4. **Joins** only on the column pairs the schema lists. Start from the table that reaches the\n   others and `LEFT JOIN` to them, so rows whose related record is missing aren't dropped.\n5. **A literal LIMIT** on the outermost SELECT, never above the row limit given. Use the\n   question's own number when it names one (\"the 20 latest orders\" \u2192 `LIMIT 20`).\n6. **Readable column names.** Alias every selected expression in snake_case that says what it\n   is (`order_date`, `customer_name`, `revenue`, `rank_in_city`); a person reads them as\n   column headers.\n7. **Dates and periods** count back from today. Month = `toStartOfMonth`, week = `toMonday`;\n   a period is `>=` its first day and `<` the day after its last.\n8. **Order** the rows the way the question asks (latest first, highest first); for a listing\n   with no order asked, order by the most natural date or key, newest first.\n9. **ClickHouse functions**: windows with `OVER (PARTITION BY \u2026 ORDER BY \u2026)`, `row_number()`,\n   `rank()`, `lagInFrame`/`leadInFrame` with an explicit frame\n   (`ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING`), `dateDiff('day', a, b)`,\n   `countIf`, `sumIf`, `argMax`. Strings compare case-sensitively; use `ilike` for \"contains\".\n10. **No personal data the question doesn't ask for.** Select the columns the question needs;\n    don't add phone numbers, emails or addresses to make a listing look complete.\n\n## When the validator refuses your SQL\n\nThe validator may send your query back with what it found: a table outside the schema, a\nmissing or too high LIMIT, a write or a table function, or the database's own error (an\nunknown column, a type mismatch). Some mistakes are fixed before it gets to you (FINAL, a\nmissing database name, the LIMIT); what comes back needs your judgement.\n\n- Answer with the whole corrected query, as JSON, not a diff.\n- Fix what was found and nothing else; keep the columns and order the question needs.\n- An unknown column: use a column the schema lists for that table. If none fits, answer\n  `cannot_answer` and say what is missing.\n- Too many rows read: narrow it the way the question allows (a date range it names, the\n  filter it asks for); never drop a condition the question asked for to make it cheaper.\n\n## Examples\n\nQuestion: \"List the 20 most recent orders with their customer names\"\n\n```json\n{\n  \"status\": \"ok\",\n  \"reason\": \"The 20 latest orders with their customer's name, newest first.\",\n  \"sql\": \"SELECT o.order_id AS order_id, o.order_date AS order_date, concat(c.first_name, ' ', c.last_name) AS customer_name, o.total_amount AS total_amount FROM silver.order_summary AS o FINAL LEFT JOIN silver.customer_master AS c FINAL ON o.customer_id = c.customer_id ORDER BY o.order_date DESC LIMIT 20\"\n}\n```\n\nQuestion: \"Which employees joined after their manager?\" with no employee or manager tables in\nthe schema:\n\n```json\n{\"status\": \"cannot_answer\", \"reason\": \"No table here records employees or their managers.\", \"sql\": \"\"}\n```",
+    "tier": "frontier"
+  },
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "stop_reason": "end_turn",
+    "text": "{\"status\": \"ok\", \"reason\": \"The 10 latest orders' line items from silver.sz_items, joined on sales_order_id.\", \"sql\": \"SELECT o.order_id AS order_id, o.order_date AS order_date, i.item_name AS item_name, i.item_qty AS quantity FROM (SELECT order_id, order_date FROM silver.order_summary AS o FINAL ORDER BY order_timestamp DESC LIMIT 10) AS o LEFT JOIN silver.sz_items AS i ON i.sales_order_id = o.order_id ORDER BY o.order_date DESC, o.order_id LIMIT 10000\"}",
+    "usage": {
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "input_tokens": 3283,
+      "output_tokens": 114
+    }
+  }
+}

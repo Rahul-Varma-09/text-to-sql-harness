@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"There are 12 customers in Pune across all dates.\", \"key_findings\": [\"The total customer count for Pune is 12, counted over all dates with the filter Customer city is Pune.\", \"The customer count is not certified yet, so treat this figure as provisional.\", \"The result is a single row, so there is no breakdown by other groups or time periods.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many customers are in Pune compared with other cities?\", \"How has the number of customers in Pune changed over time?\"]}",
+    "text": "{\"headline\": \"There are 12 customers in Pune across all dates.\", \"key_findings\": [\"The customer count for Pune is 12, covering all dates with the filter Customer city is Pune.\", \"The result is a single row, so there is no split by other groups or over time.\", \"The customer count metric is not certified yet, so treat the figure as provisional.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How does the Pune customer count compare with other cities?\", \"How many of these Pune customers placed orders in the last 3 months?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2887,
-      "output_tokens": 176
+      "output_tokens": 177
     }
   }
 }

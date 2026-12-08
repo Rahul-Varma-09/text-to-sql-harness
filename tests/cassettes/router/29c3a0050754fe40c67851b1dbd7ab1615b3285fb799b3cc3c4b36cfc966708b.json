@@ -52,12 +52,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"L1\",\"reason\":\"Asks for a total count of a business measure (crates carried) with no breakdown or follow-up needed.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"L1\",\"reason\":\"Asks for a total count of a business measure (crates carried) with no breakdown or follow-up context needed.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 1013,
-      "output_tokens": 58
+      "output_tokens": 59
     }
   }
 }

@@ -4,21 +4,61 @@ table: silver.sz_items
 domain: sales
 primary_key: id
 description: One row per line item of a customer order, as picked at a fulfilment centre.
-synonyms: [order lines, line items, articles ordered]
+synonyms:
+- order lines
+- line items
+- articles ordered
 dimensions:
-  - {name: sales_order_id, column: sales_order_id, type: string, description: The order the line belongs to.}
-  - {name: item_name, column: item_name, type: string}
-  - {name: item_category, column: item_category, type: string, synonyms: [product category]}
-  - {name: item_type, column: item_type, type: string}
-  - {name: fc_code, column: fc_code, type: string}
-  - {name: created_at, column: created_ts, type: time}
+- name: sales_order_id
+  column: sales_order_id
+  type: string
+  description: The order the line belongs to.
+- name: item_name
+  column: item_name
+  type: string
+- name: item_category
+  column: item_category
+  type: string
+  synonyms:
+  - product category
+- name: item_type
+  column: item_type
+  type: string
+- name: fc_code
+  column: fc_code
+  type: string
+- name: created_at
+  column: created_ts
+  type: time
 metrics:
-  - {name: line_count, aggregation: count, description: Number of order lines., synonyms: [number of order lines]}
-  - {name: quantity, aggregation: sum, column: item_qty, description: Units ordered.}
-  - {name: units_shorted, aggregation: sum, column: item_shorted, description: Units that could not be picked.}
-  - {name: item_discount, aggregation: sum, column: discount, format: currency, description: Discount given on order lines.}
+- name: line_count
+  aggregation: count
+  description: Number of order lines.
+  synonyms:
+  - number of order lines
+  certified: true
+- name: quantity
+  aggregation: sum
+  column: item_qty
+  description: Units ordered.
+  certified: true
+- name: units_shorted
+  aggregation: sum
+  column: item_shorted
+  description: Units that could not be picked.
+  certified: true
+- name: item_discount
+  aggregation: sum
+  column: discount
+  description: Discount given on order lines.
+  format: currency
+  certified: true
 joins:
-  - to: orders
-    keys: [{column: sales_order_id, to_column: order_id}]
-  - to: fulfilment_centres
-    keys: [{column: fc_code, to_column: fc_code}]
+- to: orders
+  keys:
+  - column: sales_order_id
+    to_column: order_id
+- to: fulfilment_centres
+  keys:
+  - column: fc_code
+    to_column: fc_code

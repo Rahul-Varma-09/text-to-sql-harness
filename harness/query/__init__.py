@@ -21,6 +21,7 @@ from harness.query.ask import (
     SessionEvent,
     StatusEvent,
     safe_message,
+    sql_fields,
 )
 from harness.query.ask import Stage as AskStage
 from harness.query.cache import (
@@ -37,10 +38,17 @@ from harness.query.compose import (
     Composer,
     FactSheet,
     build_fact_sheet,
+    build_rows_fact_sheet,
     member_label,
     unsupported,
 )
-from harness.query.execute import Execution, Executor, NotValidatedError, SourcePool
+from harness.query.execute import (
+    Execution,
+    Executor,
+    NotValidatedError,
+    SourcePool,
+    describe_rows,
+)
 from harness.query.followup import DeltaGenerator, FollowUp, FollowUpStatus
 from harness.query.generate import Generation, GenerationStatus, IRGenerator
 from harness.query.guard import GuardCode, GuardHit, GuardResult, InputGuard
@@ -79,11 +87,30 @@ from harness.query.router import PreviousTurn, Route, RouteDecision, Router
 from harness.query.sqlcheck import (
     SqlIssue,
     SqlIssueCode,
+    SqlScope,
     SqlValidation,
     SqlValidator,
     allowed_tables,
     check_statement,
+    scope_of,
 )
+from harness.query.sqlgen import PURPOSE as SQL_GENERATION_PURPOSE
+from harness.query.sqlgen import SKILL_PREFIX as SQL_SKILL_PREFIX
+from harness.query.sqlgen import (
+    SqlColumn,
+    SqlGeneration,
+    SqlGenerator,
+    SqlJoin,
+    SqlLane,
+    SqlSchema,
+    SqlStatus,
+    SqlTable,
+    SqlWritten,
+    build_schema,
+)
+from harness.query.sqlgen import skill_name as sql_fallback_skill
+from harness.query.sqlrepair import SqlFix, fix_sql, repairable
+from harness.query.sqlrepair import repair_prompt as sql_repair_prompt
 from harness.query.summary import Change, MetricSummary, Ranked, Summary, summarise
 from harness.query.validate import (
     IRIssue,
@@ -94,6 +121,8 @@ from harness.query.validate import (
 )
 
 __all__ = [
+    "SQL_GENERATION_PURPOSE",
+    "SQL_SKILL_PREFIX",
     "AgentStepEvent",
     "Allowed",
     "Answer",
@@ -154,10 +183,21 @@ __all__ = [
     "SemanticHit",
     "SessionEvent",
     "SourcePool",
+    "SqlColumn",
+    "SqlFix",
+    "SqlGeneration",
+    "SqlGenerator",
     "SqlIssue",
     "SqlIssueCode",
+    "SqlJoin",
+    "SqlLane",
+    "SqlSchema",
+    "SqlScope",
+    "SqlStatus",
+    "SqlTable",
     "SqlValidation",
     "SqlValidator",
+    "SqlWritten",
     "Stage",
     "StatusEvent",
     "Summary",
@@ -165,10 +205,14 @@ __all__ = [
     "ValueHint",
     "allowed_tables",
     "build_fact_sheet",
+    "build_rows_fact_sheet",
+    "build_schema",
     "check_statement",
     "clean_question",
+    "describe_rows",
     "directed_path",
     "extract",
+    "fix_sql",
     "format_date",
     "format_share",
     "format_value",
@@ -184,9 +228,14 @@ __all__ = [
     "pick_chart",
     "previous_members",
     "reach",
+    "repairable",
     "resolve_period",
     "safe_message",
+    "scope_of",
     "semantic_version",
+    "sql_fallback_skill",
+    "sql_fields",
+    "sql_repair_prompt",
     "summarise",
     "supported",
     "unsupported",

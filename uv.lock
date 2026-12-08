@@ -12,6 +12,7 @@ members = [
     "t2s-adapter-compiler-cube",
     "t2s-adapter-llm",
     "t2s-adapter-src-clickhouse",
+    "t2s-adapter-src-postgres",
     "t2s-adapter-store-postgres",
     "t2s-adapter-vector-qdrant",
     "t2s-harness",
@@ -2628,6 +2629,21 @@ requires-dist = [
 ]
 
 [[package]]
+name = "t2s-adapter-src-postgres"
+version = "0.1.0"
+source = { editable = "adapters/src_postgres" }
+dependencies = [
+    { name = "psycopg", extra = ["binary"] },
+    { name = "t2s-harness" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "psycopg", extras = ["binary"], specifier = ">=3.3.9" },
+    { name = "t2s-harness", editable = "." },
+]
+
+[[package]]
 name = "t2s-adapter-store-postgres"
 version = "0.1.0"
 source = { editable = "adapters/store_postgres" }
@@ -2704,6 +2720,7 @@ dev = [
     { name = "t2s-adapter-compiler-cube" },
     { name = "t2s-adapter-llm" },
     { name = "t2s-adapter-src-clickhouse" },
+    { name = "t2s-adapter-src-postgres" },
     { name = "t2s-adapter-store-postgres" },
     { name = "t2s-adapter-vector-qdrant" },
     { name = "types-jsonschema" },
@@ -2750,6 +2767,7 @@ dev = [
     { name = "t2s-adapter-compiler-cube", editable = "adapters/compiler_cube" },
     { name = "t2s-adapter-llm", editable = "adapters/llm" },
     { name = "t2s-adapter-src-clickhouse", editable = "adapters/src_clickhouse" },
+    { name = "t2s-adapter-src-postgres", editable = "adapters/src_postgres" },
     { name = "t2s-adapter-store-postgres", editable = "adapters/store_postgres" },
     { name = "t2s-adapter-vector-qdrant", editable = "adapters/vector_qdrant" },
     { name = "types-jsonschema", specifier = "==4.26.0.20261006" },

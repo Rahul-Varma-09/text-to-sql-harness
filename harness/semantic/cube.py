@@ -60,6 +60,10 @@ HEADER = (
 VERSIONED_ENGINES = ("ReplacingMergeTree", "CollapsingMergeTree", "VersionedCollapsingMergeTree")
 """ClickHouse engines that keep several versions of a row until a merge: read with FINAL."""
 _PLAIN_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_TEXT_TYPE = re.compile(
+    r"^(Nullable\()?(LowCardinality\()?(Nullable\()?"
+    r"(String|FixedString.*|text|character varying.*|varchar.*)\)*$"
+)
 _INTEGER_TYPE = re.compile(r"^(Nullable\()?(U?Int\d+)\)?$")
 _NUMERIC_TYPE = re.compile(r"^(Nullable\()?(U?Int\d+|Float\d+|Decimal.*)\)?$")
 _OPERATORS: Mapping[FilterOp, str] = {
@@ -182,6 +186,13 @@ class _Cube:
             and _INTEGER_TYPE.match(native)
         ):
             return f"toBool({sql})"
+        if kind is DimensionType.TIME and _TEXT_TYPE.match(native):
+            # dates stored as text: parsed, and a value that isn't a date reads as empty
+            if self.engine == "clickhouse":
+                return f"parseDateTimeBestEffortOrNull({sql})"
+            return (
+                f"CASE WHEN {sql} ~ '^\\d{{4}}-\\d{{2}}-\\d{{2}}' THEN CAST({sql} AS timestamp) END"
+            )
         return sql
 
     def dimensions(self) -> list[dict[str, Any]]:

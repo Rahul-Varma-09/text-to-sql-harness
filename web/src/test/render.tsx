@@ -11,6 +11,7 @@ import { FakeForecastsBackend } from "./forecastsBackend";
 import { FakeGovernanceBackend } from "./governanceBackend";
 import { FakeInsightsBackend } from "./insightsBackend";
 import { FakeReviewBackend } from "./reviewBackend";
+import { FakeSemanticBackend } from "./semanticBackend";
 import { FakeSourcesBackend } from "./sourcesBackend";
 import { server } from "./server";
 
@@ -59,6 +60,13 @@ export function installInsightsBackend(config: RuntimeConfig): FakeInsightsBacke
 /** A fake forecasts API served through MSW for this test. */
 export function installForecastsBackend(config: RuntimeConfig): FakeForecastsBackend {
   const backend = new FakeForecastsBackend(config);
+  server.use(...backend.handlers());
+  return backend;
+}
+
+/** A fake semantic store API served through MSW for this test. */
+export function installSemanticBackend(config: RuntimeConfig): FakeSemanticBackend {
+  const backend = new FakeSemanticBackend(config);
   server.use(...backend.handlers());
   return backend;
 }

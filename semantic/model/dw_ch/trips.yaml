@@ -4,18 +4,50 @@ table: silver.sz_trip
 domain: operations
 primary_key: trip_id
 description: One row per delivery trip a vehicle makes from a fulfilment centre.
-synonyms: [delivery runs]
+synonyms:
+- delivery runs
 dimensions:
-  - {name: trip_id, column: trip_id, type: string}
-  - {name: fc_code, column: fc_code, type: string}
-  - {name: channel, column: channel, type: string}
-  - {name: job_type, column: employee_job_type, type: string}
+- name: trip_id
+  column: trip_id
+  type: string
+- name: fc_code
+  column: fc_code
+  type: string
+- name: channel
+  column: channel
+  type: string
+- name: job_type
+  column: employee_job_type
+  type: string
+- name: trip_date
+  column: trip_created_timestamp
+  type: time
+  description: When the trip was created.
+  synonyms:
+  - trip created
 metrics:
-  - {name: trip_count, aggregation: count, description: Number of trips., synonyms: [number of trips]}
-  - {name: crates, aggregation: sum, column: group_crates_count, description: Crates carried on trips.}
-  - {name: geo_coded_shipments, aggregation: sum, column: geo_coded_shipment_count, description: Shipments on trips with a geo-coded address.}
+- name: trip_count
+  aggregation: count
+  description: Number of trips.
+  synonyms:
+  - number of trips
+  certified: true
+- name: crates
+  aggregation: sum
+  column: group_crates_count
+  description: Crates carried on trips.
+  certified: true
+- name: geo_coded_shipments
+  aggregation: sum
+  column: geo_coded_shipment_count
+  description: Shipments on trips with a geo-coded address.
+  certified: true
 joins:
-  - to: fulfilment_centres
-    keys: [{column: fc_code, to_column: fc_code}]
-  - to: vehicles
-    keys: [{column: vehicle_id, to_column: vehicle_id}]
+- to: fulfilment_centres
+  keys:
+  - column: fc_code
+    to_column: fc_code
+- to: vehicles
+  keys:
+  - column: vehicle_id
+    to_column: vehicle_id

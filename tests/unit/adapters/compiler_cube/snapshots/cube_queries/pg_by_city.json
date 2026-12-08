@@ -1,0 +1,18 @@
+{
+  "dimensions": [
+    "pg_vehicles.city"
+  ],
+  "filters": [],
+  "limit": 10001,
+  "measures": [
+    "pg_vehicles.vehicle_count"
+  ],
+  "order": [
+    [
+      "pg_vehicles.vehicle_count",
+      "desc"
+    ]
+  ],
+  "timeDimensions": [],
+  "timezone": "Asia/Kolkata"
+}

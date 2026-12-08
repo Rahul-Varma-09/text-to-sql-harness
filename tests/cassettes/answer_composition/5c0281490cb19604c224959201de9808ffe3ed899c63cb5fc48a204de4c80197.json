@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"There are 45 vehicles across 5 status groups, and status_2 holds the most with 14 vehicles, 31.1% of the total.\", \"key_findings\": [\"Total vehicle count across all statuses is 45, with no date filter applied.\", \"**status_2** is the largest group at 14 vehicles, 31.1% of the total.\", \"**status_3** follows with 12 vehicles (26.7%) and **status_1** has 11 (24.4%), so the three groups together make up most of the fleet.\", \"**status_0** has 7 vehicles, 15.6% of the total, among the smallest of the named statuses.\", \"1 vehicle has no status recorded; it appears as (no value) and makes up 2.2% of the total.\", \"Counts range from 1 to 14 per status, with an average of 9 vehicles per row.\"], \"breakdown\": \"The vehicles are spread across four named statuses plus one unattributed group. status_2 leads with 14 vehicles (31.1%), followed closely by status_3 with 12 (26.7%) and status_1 with 11 (24.4%). status_0 trails the named groups with 7 vehicles (15.6%). The single vehicle with no status is the smallest group at 2.2% of the total. The spread is fairly even among the top three, so no single status dominates.\", \"trend\": \"\", \"follow_ups\": [\"How has the number of vehicles in each status changed over time?\", \"Which vehicle types make up each status?\", \"Which vehicle is missing a status, and why?\"]}",
+    "text": "{\"headline\":\"There are 45 vehicles across five statuses, and status_2 holds the most with 14 vehicles, 31.1% of the total.\",\"key_findings\":[\"The total fleet count is 45 vehicles, measured across all dates.\",\"**status_2** is the largest group with 14 vehicles, 31.1% of the total.\",\"**status_3** follows with 12 vehicles (26.7%) and **status_1** has 11 (24.4%), so the top three statuses hold most of the fleet.\",\"**status_0** has 7 vehicles, 15.6% of the total, placing it fourth.\",\"**(no value)** is the smallest group with 1 vehicle (2.2%), meaning one vehicle has no recorded status.\",\"Counts range from 1 to 14 across the five rows, with an average of 9 vehicles per status.\"],\"breakdown\":\"The vehicles are spread across four named statuses plus one unattributed record. status_2 leads with 14 vehicles (31.1%), followed closely by status_3 with 12 (26.7%) and status_1 with 11 (24.4%). status_0 trails the named statuses with 7 vehicles (15.6%). The single vehicle with no status makes up 2.2% of the total and should be checked in the source data.\",\"trend\":\"\",\"follow_ups\":[\"How many vehicles are in each status by vehicle type?\",\"Which vehicle is missing a status, and can it be assigned one?\",\"Why does status_0 have fewer vehicles than the other named statuses?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 3087,
-      "output_tokens": 495
+      "output_tokens": 487
     }
   }
 }

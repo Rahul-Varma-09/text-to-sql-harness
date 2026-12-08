@@ -1,4 +1,5 @@
-"""The compose stack, its env file and .env.integration agree with each other."""
+"""The integration stack (native Postgres and ClickHouse, the rest in compose), its env file and
+.env.integration agree with each other."""
 
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -18,8 +19,6 @@ def _port(url: str) -> int | None:
 
 def test_compose_publishes_every_port_on_loopback_only() -> None:
     for var in (
-        "T2S_PG_PORT",
-        "T2S_CH_HTTP_PORT",
         "T2S_QDRANT_PORT",
         "T2S_REDIS_PORT",
         "T2S_CUBE_PORT",
@@ -42,15 +41,42 @@ def test_stores_point_at_compose_ports() -> None:
 
 
 def test_sources_use_the_read_only_role() -> None:
-    expected_ports = {"clickhouse": INFRA.ch_http_port}
-    assert set(SETTINGS.sources) == {"dw_ch"}
+    expected = {
+        "clickhouse": (INFRA.ch_http_port, ("silver", "bronze")),  # the seed's, modelled first
+        "postgres": (INFRA.pg_port, (INFRA.pg_warehouse_db,)),  # its modelled tables (P5.3)
+    }
+    assert {sid: s.adapter for sid, s in SETTINGS.sources.items()} == {
+        "dw_ch": "clickhouse",
+        "dw_pg": "postgres",
+    }
     for source in SETTINGS.sources.values():
-        assert source.port == expected_ports[source.adapter]
+        assert (source.port, source.database) == expected[source.adapter]
         assert source.host == INFRA.host
         assert source.user == INFRA.ro_user == source.role
         assert source.password is not None
         assert source.password.get_secret_value() == INFRA.ro_password
-        assert source.database == ("silver", "bronze")  # the seed's databases, modelled first
+        assert source.query_roles == (INFRA.ro_user, INFRA.pune_user)
+
+
+def test_cube_reaches_every_source() -> None:
+    for source_id, source in SETTINGS.sources.items():
+        prefix = f"SOURCE__{source_id.upper()}__"
+        assert f"{prefix}ADAPTER: {source.adapter}" in COMPOSE
+        # the databases run natively: Cube, in a container, reaches them on the host
+        assert f"{prefix}HOST: host.docker.internal" in COMPOSE
+
+
+def test_postgres_and_clickhouse_are_native_not_compose_services() -> None:
+    assert "image: postgres" not in COMPOSE
+    assert "image: clickhouse" not in COMPOSE
+    assert "SOURCE__DW_CH__PORT: ${T2S_CH_HTTP_PORT}" in COMPOSE
+    assert "SOURCE__DW_PG__PORT: ${T2S_PG_PORT}" in COMPOSE
+    native = REPO_ROOT / "tests" / "infra" / "native"
+    assert {p.name for p in native.iterdir()} >= {
+        "postgres_setup.sh",
+        "clickhouse_setup.sh",
+        "clickhouse_system_logs.xml",
+    }
 
 
 def test_integration_env_keeps_tests_offline_for_llms() -> None:

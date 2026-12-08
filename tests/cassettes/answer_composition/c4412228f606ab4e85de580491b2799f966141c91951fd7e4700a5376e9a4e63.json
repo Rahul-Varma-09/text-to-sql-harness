@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"Across all dates, 98 orders were cancelled, and order_status_3 had the most with 32, 32.7% of the total.\", \"key_findings\": [\"The total is 98 cancelled orders across all dates, spread over the 4 order statuses in the result.\", \"**order_status_3** has the most cancellations at 32, 32.7% of the total.\", \"**order_status_1** follows with 26 cancelled orders (26.5%), and **order_status_0** has 21 (21.4%).\", \"**order_status_2** has the fewest at 19 cancelled orders, 19.4% of the total.\", \"The spread is fairly even: the counts range from 19 to 32, with an average of 24.50 cancelled orders per status.\", \"This figure is not certified yet, so treat it as provisional.\"], \"breakdown\": \"Cancellations are spread across all four order statuses without one dominating. order_status_3 leads with 32 (32.7%), followed by order_status_1 with 26 (26.5%) and order_status_0 with 21 (21.4%). order_status_2 trails with 19 (19.4%). The gap between the highest and lowest status is 13 orders, and no status accounts for more than a third of the total.\", \"trend\": \"\", \"follow_ups\": [\"How do cancelled orders compare with total orders for each order status?\", \"Which customer cities have the most cancelled orders?\", \"How have cancelled orders changed month by month?\"]}",
+    "text": "{\"headline\":\"Across all dates, 98 orders were cancelled, and order_status_3 accounted for the most with 32, 32.7% of the total.\",\"key_findings\":[\"Total cancelled orders across all dates is 98, counted from orders where the cancellation flag is set.\",\"**order_status_3** has the most cancelled orders at 32, or 32.7% of the total.\",\"**order_status_1** follows with 26 cancelled orders (26.5%), and **order_status_0** has 21 (21.4%).\",\"**order_status_2** has the fewest cancelled orders at 19, or 19.4% of the total.\",\"The four statuses are fairly evenly spread: counts range from 19 to 32, with an average of 24.50 per status.\",\"This metric is not certified yet, so the figures should be treated as provisional.\"],\"breakdown\":\"Cancellations are spread across all four order statuses rather than concentrated in one. order_status_3 leads with 32 cancelled orders (32.7%), followed by order_status_1 with 26 (26.5%) and order_status_0 with 21 (21.4%). order_status_2 trails with 19 (19.4%). The gap between the highest and lowest status is 13 orders, so no single status dominates the cancellations.\",\"trend\":\"\",\"follow_ups\":[\"How do cancelled orders compare with total orders for each order status?\",\"Which customer cities have the most cancelled orders?\",\"Why does order_status_3 have the most cancelled orders?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 3064,
-      "output_tokens": 466
+      "output_tokens": 476
     }
   }
 }

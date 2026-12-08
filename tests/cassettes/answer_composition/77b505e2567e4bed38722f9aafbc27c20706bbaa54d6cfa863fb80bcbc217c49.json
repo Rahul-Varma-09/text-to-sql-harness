@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"Bengaluru has 6 vehicles across 3 vehicle types, and vehicle_type_1 leads with 3, 50.0% of the total.\",\"key_findings\":[\"The total vehicle count in Bengaluru across all dates is 6, filtered to vehicles in the city of Bengaluru.\",\"**vehicle_type_1** is the largest group with 3 vehicles, exactly half of the total (50.0%).\",\"**vehicle_type_2** follows with 2 vehicles, 33.3% of the total.\",\"**vehicle_type_0** is the smallest group with 1 vehicle, 16.7% of the total.\",\"The spread is narrow: the groups range from 1 to 3 vehicles, with an average of 2 vehicles per type.\",\"The figures are a plain count of vehicle records, and the count is not yet certified.\"],\"breakdown\":\"Vehicle_type_1 holds half of Bengaluru's vehicles, making it the dominant type. Vehicle_type_2 is in the middle with 2 vehicles (33.3%). Vehicle_type_0 trails with a single vehicle (16.7%). The gap between the largest and smallest group is 2 vehicles, so the mix is fairly spread out across the three types rather than concentrated in one.\",\"trend\":\"\",\"follow_ups\":[\"How does the vehicle count by type compare across other cities?\",\"What does the vehicle type breakdown look like for a narrower date range?\",\"Why does vehicle_type_0 have the fewest vehicles in Bengaluru?\"]}",
+    "text": "{\"headline\":\"Bengaluru has 6 vehicles across all dates, and vehicle_type_1 is the largest type with 3 vehicles, 50.0% of the total.\",\"key_findings\":[\"The total vehicle count in Bengaluru is 6, covering all dates and filtered to vehicles whose city is Bengaluru.\",\"**vehicle_type_1** is the largest group with 3 vehicles, exactly half of the total (50.0%).\",\"**vehicle_type_2** follows with 2 vehicles, 33.3% of the total.\",\"**vehicle_type_0** is the smallest group with 1 vehicle, 16.7% of the total.\",\"Across the three vehicle types the count ranges from 1 to 3, with an average of 2 vehicles per type.\",\"The figures are a count of vehicle records, not a measure of value, and the result is not yet certified.\"],\"breakdown\":\"Vehicle types in Bengaluru are spread across three groups. vehicle_type_1 leads with 3 vehicles and half of the total, vehicle_type_2 has 2 vehicles (33.3%), and vehicle_type_0 trails with 1 vehicle (16.7%). The gap between the largest and smallest group is 2 vehicles, so the spread is fairly even with one type holding a larger share than the others.\",\"trend\":\"\",\"follow_ups\":[\"How do these vehicle counts compare with other cities?\",\"What does each vehicle type look like in terms of registration or age?\",\"Why does vehicle_type_0 have so few vehicles in Bengaluru?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 3065,
-      "output_tokens": 503
+      "output_tokens": 508
     }
   }
 }

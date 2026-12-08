@@ -50,6 +50,7 @@ t2s-adapter-compiler-cube = { workspace = true }
 t2s-adapter-llm = { workspace = true }
 t2s-adapter-store-postgres = { workspace = true }
 t2s-adapter-src-clickhouse = { workspace = true }
+t2s-adapter-src-postgres = { workspace = true }
 t2s-adapter-vector-qdrant = { workspace = true }
 
 [tool.uv.workspace]
@@ -151,6 +152,7 @@ dev = [
     "t2s-adapter-compiler-cube",
     "t2s-adapter-llm",
     "t2s-adapter-src-clickhouse",
+    "t2s-adapter-src-postgres",
     "t2s-adapter-store-postgres",
     "t2s-adapter-vector-qdrant",
     "types-pyyaml>=6.0.12.20261122",

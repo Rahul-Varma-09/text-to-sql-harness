@@ -144,3 +144,6 @@ isn't in the catalog, or whose source Cube doesn't serve are left out and logged
 Tests: the starter model's output is a snapshot (`tests/unit/semantic/snapshots/cube_model`,
 `pytest --update-snapshots` to accept a change); `tests/integration/cube` has Cube (started by
 `make infra-up`) serve the generated model on the seed.
+
+
+**Dates stored as text.** The warehouse keeps many dates as text (`silver.sz_shipment.delivery_date` holds `2026-10-07`). A `time` dimension may read a text column: validation accepts it, and the generated cube parses it (`parseDateTimeBestEffortOrNull` on ClickHouse, a guarded cast on Postgres), so a value that isn't a date reads as empty. A time dimension on a number column is still an error.

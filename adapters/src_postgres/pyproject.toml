@@ -1,0 +1,22 @@
+[project]
+name = "t2s-adapter-src-postgres"
+version = "0.1.0"
+description = "SourceAdapter for Postgres: catalog introspection with declared keys, sample profiling, pg_stat_statements, guarded read-only execution."
+requires-python = ">=3.14"
+dependencies = [
+    "psycopg[binary]>=3.3.9",
+    "t2s-harness",
+]
+
+[project.entry-points."t2s.sources"]
+postgres = "adapter_src_postgres:postgres_source"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["adapter_src_postgres"]
+
+[tool.uv.sources]
+t2s-harness = { workspace = true }

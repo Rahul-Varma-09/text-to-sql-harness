@@ -52,12 +52,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"clarify\",\"reason\":\"The request names no measure, so it is too vague to answer.\",\"clarification\":\"Which numbers do you want to see, such as sales, orders, trips, or revenue, and over what period?\",\"injection\":false}",
+    "text": "{\"route\":\"clarify\",\"reason\":\"The request names no business measure, so it is too vague to answer.\",\"clarification\":\"Which measure would you like to see, such as orders, revenue, or trips, and for what period or breakdown?\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 1009,
-      "output_tokens": 76
+      "output_tokens": 78
     }
   }
 }

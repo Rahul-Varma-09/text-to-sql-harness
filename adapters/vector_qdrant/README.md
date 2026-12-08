@@ -11,6 +11,7 @@
 | `VECTOR_DENSE_MODEL` | FastEmbed dense model, e.g. `BAAI/bge-small-en-v1.5` (384 dimensions) |
 | `VECTOR_SPARSE_MODEL` | FastEmbed sparse model for hybrid search, e.g. `Qdrant/bm25` (Qdrant applies IDF) |
 | `VECTOR_MODEL_CACHE_DIR` | Where the models are downloaded once and read from afterwards |
+| `VECTOR_TIMEOUT_S` | Seconds one call to Qdrant may take before it fails (raise it on a busy machine) |
 
 - Collections are created on first upsert (cosine distance; dense size from the model).
 - Point ids are UUID5s of the document ids; the document id, text and metadata are the payload,

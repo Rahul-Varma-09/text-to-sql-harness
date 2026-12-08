@@ -4,9 +4,10 @@ The `QueryCompiler` port on Cube Core (P3.5), selected by `SEMANTIC_ENGINE=cube`
 `t2s.compilers` entry point. Needs `CUBE_API_URL` and `CUBE_API_SECRET`.
 
 - `compile(plan, principal)`: the plan as a Cube query (`to_cube_query`), sent to `/v1/sql`.
-  Cube's `?` parameters are inlined as quoted literals (`inline_params`), the way Cube's
-  ClickHouse driver sends them, so the statement validated and EXPLAINed (P3.6) is the one
-  that runs. `native` holds the Cube query.
+  Cube's parameters are inlined as quoted literals (`inline_params`), the way Cube's driver
+  for the plan's engine sends them, so the statement validated and EXPLAINed (P3.6) is the one
+  that runs: ClickHouse's `?` in order with backslash escapes, Postgres' numbered `$1`
+  (P5.3) with doubled quotes and backslashes kept as text. `native` holds the Cube query.
 - `execute(plan, principal)`: `/v1/load`, columns in the order dimensions, time bucket
   (`<dimension>.<granularity>`), metrics; numbers and booleans converted from Cube's strings;
   `plan.fetch_limit` rows asked for, `plan.limit` kept, `truncated` set when more came back.

@@ -31,6 +31,10 @@ cubes:
   - name: customer_type
     sql: '{CUBE}.customer_type'
     type: string
+  - name: delivery_date
+    sql: parseDateTimeBestEffortOrNull({CUBE}.delivery_date)
+    type: time
+    description: The day the shipment was delivered (stored as text in the warehouse, parsed).
   - name: shipment_id
     sql: '{CUBE}.shipment_id'
     type: string

@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"Revenue for orders dated 1 Mar 2026 to 31 Mar 2026 was 510,186.27.\",\"key_findings\":[\"Total revenue for March 2026 was 510,186.27, the total amount charged for orders placed in that period.\",\"The result is a single figure for the whole month, so it has no split by city, payment method or other dimension.\",\"The figure covers orders dated from 1 Mar 2026 to 31 Mar 2026 inclusive.\"],\"breakdown\":\"\",\"trend\":\"\",\"follow_ups\":[\"How did revenue split by week within March 2026?\",\"How does March 2026 revenue compare with February 2026?\",\"Which customer cities contributed the most revenue in March 2026?\"]}",
+    "text": "{\"headline\":\"Revenue for orders dated 1 Mar 2026 to 31 Mar 2026 was 510,186.27, a single total for the month.\",\"key_findings\":[\"Total revenue for March 2026 was 510,186.27, summed from the total amount charged on orders placed in that period.\",\"The result is a single figure with no breakdown by group, so it shows the month's overall level but not where the revenue came from.\",\"The result covers 1 row, so no other metrics or groups were measured alongside revenue.\"],\"breakdown\":\"\",\"trend\":\"\",\"follow_ups\":[\"How did revenue move week by week during March 2026?\",\"How does March 2026 revenue compare with February 2026?\",\"What was March 2026 revenue broken down by payment method?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2912,
-      "output_tokens": 550
+      "output_tokens": 575
     }
   }
 }

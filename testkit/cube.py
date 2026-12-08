@@ -1,5 +1,12 @@
-"""Cube on the integration stack: the generated model written where Cube reads it."""
+"""Cube on the integration stack: the generated model written where Cube reads it.
 
+``write_starter_model(settings, postgres=True)`` adds a test-only entity on the Postgres copy
+of the seed (``pg_vehicles`` on ``dw_pg``, P5.3) next to the starter model. It never joins
+``semantic/model``: a new entity there would change retrieval, and every recorded replay with
+it."""
+
+import shutil
+import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -10,6 +17,9 @@ from harness.knowledge import IngestionService
 from harness.semantic import CubeModelWriter, YamlSemanticStore
 
 REPO = Path(__file__).resolve().parents[1]
+POSTGRES_MODEL = Path(__file__).resolve().parent / "fixtures" / "semantic_postgres"
+"""Test-only semantic entities on the Postgres source, one folder per source like the store."""
+POSTGRES_SOURCE = "dw_pg"
 
 
 async def seed_catalog(
@@ -23,7 +33,7 @@ async def seed_catalog(
     await catalog.upsert_source(
         CatalogSource(
             source_id=source_id,
-            engine="clickhouse",
+            engine=settings.sources[source_id].adapter,
             display_name="Warehouse",
             created_at=now,
             updated_at=now,
@@ -40,10 +50,25 @@ async def seed_catalog(
     return catalog
 
 
-async def write_starter_model(settings: Settings) -> None:
-    """Generate the starter semantic model into CUBE_MODEL_DIR; Cube recompiles on change."""
-    store = YamlSemanticStore(REPO / "semantic" / "model")
-    writer = CubeModelWriter(store, await seed_catalog(settings), REPO / settings.cube.model_dir)
-    result = await writer.write()
+def with_postgres_model(directory: Path) -> Path:
+    """The starter model and the test-only Postgres entities, copied into ``directory``."""
+    shutil.copytree(REPO / "semantic" / "model", directory)
+    shutil.copytree(POSTGRES_MODEL, directory, dirs_exist_ok=True)
+    return directory
+
+
+async def write_starter_model(settings: Settings, *, postgres: bool = False) -> None:
+    """Generate the starter semantic model into CUBE_MODEL_DIR; Cube recompiles on change.
+    ``postgres``: with the test-only entities on the Postgres source as well."""
+    catalog = await seed_catalog(settings)
+    with tempfile.TemporaryDirectory() as scratch:
+        directory = REPO / "semantic" / "model"
+        if postgres:
+            directory = with_postgres_model(Path(scratch) / "model")
+            await seed_catalog(settings, POSTGRES_SOURCE, catalog)
+        writer = CubeModelWriter(
+            YamlSemanticStore(directory), catalog, REPO / settings.cube.model_dir
+        )
+        result = await writer.write()
     if result.skipped:
         raise AssertionError(f"Cube model left out entities: {result.skipped}")

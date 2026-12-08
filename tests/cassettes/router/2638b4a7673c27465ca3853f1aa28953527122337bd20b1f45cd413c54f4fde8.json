@@ -52,12 +52,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"L1\",\"reason\":\"Counting fulfilment centres in a city is a count question over a business entity with a filter, so it is a standard measure query.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"L1\",\"reason\":\"Counting a business entity (fulfilment centres) with a filter (Pune) is a measure question answerable by aggregation.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 1018,
-      "output_tokens": 63
+      "output_tokens": 65
     }
   }
 }

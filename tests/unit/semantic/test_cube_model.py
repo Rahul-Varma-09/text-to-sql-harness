@@ -294,3 +294,54 @@ async def test_an_entity_that_stops_validating_is_left_out(writer: CubeModelWrit
     assert "joins" not in yaml.safe_load(files["shipments.yml"])["cubes"][0] or all(
         j["name"] != "trips" for j in yaml.safe_load(files["shipments.yml"])["cubes"][0]["joins"]
     )
+
+
+def test_time_dimensions_on_text_are_parsed() -> None:
+    """The warehouse keeps many dates as text: a time dimension on one parses it, per engine."""
+    dimensions = (
+        Dimension(name="shipped_on", column="shipped", type=DimensionType.TIME),
+        Dimension(name="seen_at", column="seen", type=DimensionType.TIME),
+    )
+    model = SemanticModel(
+        entities=(
+            Entity(
+                name="ch",
+                source="dw_ch",
+                table="silver.t",
+                domain="sales",
+                primary_key="x",
+                dimensions=dimensions,
+            ),
+            Entity(
+                name="pgt",
+                source="pg",
+                table="public.t",
+                domain="sales",
+                primary_key="x",
+                dimensions=dimensions,
+            ),
+        )
+    )
+    columns = {"x": "Int64", "shipped": "Nullable(String)", "seen": "DateTime"}
+    files, skipped = generate(
+        model,
+        {
+            ("dw_ch", "silver.t"): _table("silver.t", columns),
+            ("pg", "public.t"): _table(
+                "public.t", {"x": "integer", "shipped": "text", "seen": "timestamp"}
+            ),
+        },
+        {"dw_ch": "clickhouse", "pg": "postgres"},
+    )
+    assert skipped == []
+    sql = {
+        c["name"]: {d["name"]: d["sql"] for d in c["dimensions"]}
+        for c in (_cube(files, "ch"), _cube(files, "pgt"))
+    }
+    assert sql["ch"]["shipped_on"] == "parseDateTimeBestEffortOrNull({CUBE}.shipped)"
+    assert sql["ch"]["seen_at"] == "{CUBE}.seen"  # already a date: untouched
+    assert sql["pgt"]["shipped_on"] == (
+        "CASE WHEN {CUBE}.shipped ~ '^\\d{4}-\\d{2}-\\d{2}' "
+        "THEN CAST({CUBE}.shipped AS timestamp) END"
+    )
+    assert sql["pgt"]["seen_at"] == "{CUBE}.seen"

@@ -259,6 +259,8 @@ class StoreSettings(BaseModel):
     """Sparse model for exact words in hybrid search, e.g. ``Qdrant/bm25``."""
     vector_model_cache_dir: str
     """Where embedding models are downloaded once and read from."""
+    vector_timeout_s: PositiveInt
+    """How long one call to the vector store may take before it fails."""
 
     def _connection(self, prefix: str) -> DbConnection:
         return DbConnection(
@@ -452,7 +454,8 @@ class QuerySettings(BaseModel):
     delta_max_tokens: PositiveInt
     """Output budget of each follow-up delta call (P3.9)."""
     repair_max: NonNegativeInt
-    """Extra IR generation turns that fix what the validator found (P3.4)."""
+    """Extra model turns that fix what a validator found: IR generation (P3.4), and L2's SQL
+    after its code fixes (P5.2)."""
     timezone: str
     """IANA zone for "today", day boundaries and time buckets (P3.5), e.g. Asia/Kolkata."""
     max_rows_scanned: PositiveInt
@@ -475,6 +478,16 @@ class QuerySettings(BaseModel):
     """Digit grouping in answers: 1,234,567 or 12,34,567."""
     currency_symbol: OptionalStr
     """Written before money in answers (empty: none)."""
+    l2_enabled: bool
+    """Answer L2 questions with SQL written for them (P5.1); off: they close as not available."""
+    l2_max_tokens: PositiveInt
+    """Output budget of each L2 SQL generation call (frontier tier)."""
+    l2_schema_max_tables: PositiveInt
+    """Tables the pruned schema shows the SQL generator; it may read only those."""
+    l2_schema_max_columns: PositiveInt
+    """Columns shown per table in the pruned schema (the semantic model's first)."""
+    l2_timeout_s: PositiveFloat
+    """How long an L2 query may run on the source."""
 
     @field_validator("timezone")
     @classmethod

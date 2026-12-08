@@ -52,12 +52,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"L1\",\"reason\":\"Asks for a business measure (revenue) over a specific period, which is a standard aggregate question.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"L1\",\"reason\":\"A new question asking for a business measure (revenue) over a specific time period (March 2026), which is a simple total.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 1010,
-      "output_tokens": 56
+      "output_tokens": 60
     }
   }
 }

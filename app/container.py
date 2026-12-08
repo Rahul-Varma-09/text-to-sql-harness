@@ -134,6 +134,7 @@ from harness.orchestration import (
     TaskHandler,
 )
 from harness.query import (
+    SQL_SKILL_PREFIX,
     AskPipeline,
     Composer,
     DeltaGenerator,
@@ -146,6 +147,8 @@ from harness.query import (
     Router,
     SemanticCache,
     SourcePool,
+    SqlGenerator,
+    SqlLane,
     SqlValidator,
 )
 from harness.semantic import (
@@ -794,6 +797,35 @@ class Container:
             unrestricted_roles=frozenset(s.role for s in self.settings.sources.values() if s.role),
             forecasts=ChatForecasts(self.forecast_service),
             investigator=self.analyst_investigator if self.settings.agent.l3_enabled else None,
+            sql_lane=self.sql_lane if self.settings.query.l2_enabled else None,
+            tracer=self.retriever_tracer,
+        )
+
+    @cached_property
+    def sql_lane(self) -> SqlLane:
+        """L2 (P5.1): SQL written for the question over the pruned schema, one
+        ``sql-fallback-<engine>`` skill per source engine that has one pinned."""
+        q = self.settings.query
+        skills = {
+            name.removeprefix(SQL_SKILL_PREFIX): slot
+            for name, slot in self.skill_slots.items()
+            if name.startswith(SQL_SKILL_PREFIX)
+        }
+        return SqlLane(
+            SqlGenerator(
+                self.llm,
+                skills,
+                max_tokens=q.l2_max_tokens,
+                max_rows=q.max_rows,
+                tracer=self.retriever_tracer,
+            ),
+            self.stores.catalog,
+            engines={sid: source.adapter for sid, source in self.settings.sources.items()},
+            max_tables=q.l2_schema_max_tables,
+            max_columns=q.l2_schema_max_columns,
+            max_rows=q.max_rows,
+            timeout_s=q.l2_timeout_s,
+            repair_max=q.repair_max,
             tracer=self.retriever_tracer,
         )
 
@@ -853,6 +885,8 @@ def build_container(
             ANALYST_SKILL,
             GROWTH_SKILL,
             STEWARD_SKILL,
+            # L2's SQL skill per engine (P5.1): each sql-fallback-<engine> pinned
+            *sorted(n for n in pins if n.startswith(SQL_SKILL_PREFIX)),
         )
     }
     compose_skill = slots[COMPOSE_SKILL]

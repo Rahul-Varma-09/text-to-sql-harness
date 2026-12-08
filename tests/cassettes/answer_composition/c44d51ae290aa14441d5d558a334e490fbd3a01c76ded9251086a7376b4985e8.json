@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"The total booked value of shipments across all dates is 106,071.53.\", \"key_findings\": [\"Total booked value of shipments across all dates is 106,071.53.\", \"The result is a single total with no breakdown by group, so no leaders or laggards can be identified.\", \"The figure is not yet certified, so it should be treated as provisional.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How does booked value break down by shipment status or carrier?\", \"What is the booked value for a specific recent period, such as the last month?\", \"How does the booked value total compare with the previous period?\"]}",
+    "text": "{\"headline\":\"The total booked value of shipments across all dates is 106,071.53.\",\"key_findings\":[\"Total booked value of shipments across all dates is 106,071.53.\",\"The result is a single overall figure with no breakdown by group, so there is no leader or laggard to compare.\",\"This figure has not yet been certified, so it should be treated as provisional.\"],\"breakdown\":\"\",\"trend\":\"\",\"follow_ups\":[\"How does booked value break down by shipment status or carrier?\",\"What is the booked value for a specific recent period, such as the last 3 months?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2882,
-      "output_tokens": 196
+      "output_tokens": 178
     }
   }
 }

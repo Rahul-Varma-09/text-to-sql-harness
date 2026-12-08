@@ -1,20 +1,25 @@
-"""Load the seed into the integration stack's ClickHouse: python -m testkit.seed"""
+"""Load the seed into the integration stack: python -m testkit.seed [clickhouse|postgres]
+(both when none is named)."""
 
 import sys
 
 from testkit.seed.infra import load_infra_env
-from testkit.seed.load import load_clickhouse
+from testkit.seed.load import LoadReport, load_clickhouse, load_postgres
+
+LOADERS = {"clickhouse": load_clickhouse, "postgres": load_postgres}
 
 
 def main(argv: list[str]) -> int:
-    if argv not in ([], ["clickhouse"]):
-        print("usage: python -m testkit.seed [clickhouse]", file=sys.stderr)
+    if len(argv) > 1 or (argv and argv[0] not in LOADERS):
+        print("usage: python -m testkit.seed [clickhouse|postgres]", file=sys.stderr)
         return 2
-    report = load_clickhouse(load_infra_env())
-    print(
-        f"{report.engine}: {report.rows} rows in {report.tables} tables "
-        f"and {report.views} materialized views, {report.seconds:.1f}s"
-    )
+    infra = load_infra_env()
+    for engine in argv or list(LOADERS):
+        report: LoadReport = LOADERS[engine](infra)
+        print(
+            f"{report.engine}: {report.rows} rows in {report.tables} tables "
+            f"and {report.views} materialized views, {report.seconds:.1f}s"
+        )
     return 0
 
 

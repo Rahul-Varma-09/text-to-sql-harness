@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"Revenue across all dates was 4,741,369.90, and order_status_1 led with 1,366,832.24, 28.8% of the total.\",\"key_findings\":[\"Total revenue across all dates and all four order statuses was 4,741,369.90.\",\"**order_status_1** is the largest group at 1,366,832.24, or 28.8% of the total.\",\"**order_status_3** follows with 1,214,050.69 (25.6%) and **order_status_2** with 1,117,722.22 (23.6%).\",\"**order_status_0** trails at 1,042,764.75, 22.0% of the total.\",\"The spread is fairly even: the highest group is 1,366,832.24 and the lowest is 1,042,764.75, with an average of 1,185,342.48 per status.\",\"The figures cover all dates, so they show the full history rather than a specific period.\"],\"breakdown\":\"Revenue is spread across the four order statuses without any one dominating. order_status_1 leads with 28.8% of the total, followed by order_status_3 at 25.6% and order_status_2 at 23.6%. order_status_0 is the smallest at 22.0%. The gap between the highest and lowest status is 1,366,832.24 against 1,042,764.75, so the four groups are reasonably close in size.\",\"trend\":\"\",\"follow_ups\":[\"How does revenue by order status change month by month?\",\"What is the average order value for each order status?\",\"Which customer cities account for the revenue in order_status_1?\"]}",
+    "text": "{\"headline\":\"Revenue across all dates was 4,741,369.90, and order_status_1 led with 1,366,832.24, 28.8% of the total.\",\"key_findings\":[\"Total revenue across all dates and all four order statuses was 4,741,369.90.\",\"**order_status_1** is the largest group at 1,366,832.24, or 28.8% of the total.\",\"**order_status_3** follows with 1,214,050.69 (25.6% of the total), and **order_status_2** brings in 1,117,722.22 (23.6%).\",\"**order_status_0** is the smallest at 1,042,764.75, or 22.0% of the total.\",\"The spread is fairly even: the highest group is 1,366,832.24 and the lowest is 1,042,764.75, with a mean of 1,185,342.48 per status.\",\"Revenue here is not yet certified, so these figures may change once checked.\"],\"breakdown\":\"Revenue is spread fairly evenly across the four order statuses, with no single status dominating. order_status_1 leads at 28.8% and order_status_3 is close behind at 25.6%. order_status_2 holds 23.6%, and order_status_0 trails at 22.0%. The gap between the highest and lowest status is 1,366,832.24 against 1,042,764.75, so the shares sit within a relatively narrow band.\",\"trend\":\"\",\"follow_ups\":[\"How does revenue by order status change month by month?\",\"What is the average order value for each order status?\",\"Why is order_status_0 the lowest-revenue status?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 3111,
-      "output_tokens": 478
+      "output_tokens": 494
     }
   }
 }

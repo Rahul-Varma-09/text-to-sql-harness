@@ -52,7 +52,7 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"L1\",\"reason\":\"Counts of shipments broken down by delivery status is a business measure with a breakdown, so it is a standard aggregate question.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"L1\",\"reason\":\"Asks how many shipments fall into each delivery status, a count broken down by a category, so it is a measure with a breakdown.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,

@@ -89,14 +89,14 @@ test-eval: ## T5 evals against the live LLM: costs money, needs LLM_API_KEY
 COMPOSE := docker compose --env-file tests/infra/compose.env -f tests/infra/compose.yaml
 CUBE_MODEL_DIR_INT := $(shell grep '^T2S_CUBE_MODEL_DIR=' tests/infra/compose.env | cut -d= -f2)
 
-infra-up: ## Start the integration stack (Postgres, ClickHouse, Qdrant, Redis, Cube) and wait for health
+infra-up: ## Start the integration stack's containers (Qdrant, Redis, Cube); Postgres and ClickHouse run natively (tests/infra/native)
 	@mkdir -p $(CUBE_MODEL_DIR_INT)
 	$(COMPOSE) up -d --wait
 
-infra-seed: ## Load the bronze/silver seed (schema + generated rows) into ClickHouse
-	$(RUN) python -m testkit.seed clickhouse
+infra-seed: ## Load the bronze/silver seed into ClickHouse, and its modelled tables into Postgres
+	$(RUN) python -m testkit.seed
 
-infra-down: ## Stop the integration stack and delete its volumes
+infra-down: ## Stop the integration containers and delete their volumes (native Postgres and ClickHouse keep their data)
 	$(COMPOSE) down -v
 
 DEV_COMPOSE := docker compose --env-file .env --env-file infra/dev/cube.env -f infra/dev/compose.yaml

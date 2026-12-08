@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"Delivery charges collected across all dates totalled 103,882.63.\",\"key_findings\":[\"Total delivery charges collected across all dates were 103,882.63, measured as the sum of delivery_charges in shipments.\",\"The figure is not yet certified, so it should be treated as provisional.\",\"The result is a single total with no breakdown by group, so no leaders or laggards can be identified from it.\"],\"breakdown\":\"\",\"trend\":\"\",\"follow_ups\":[\"How do delivery charges break down by month?\",\"Which shipment region or carrier collected the most in delivery charges?\",\"How much of the total came from the most recent 30 days?\"]}",
+    "text": "{\"headline\":\"Delivery charges collected across all dates totalled 103,882.63.\",\"key_findings\":[\"Total delivery charges collected over all dates were 103,882.63, summed from the shipments records.\",\"The result is a single total with no breakdown by group, so there is no leader or laggard to compare.\",\"This figure has not yet been certified, so it should be treated as provisional.\"],\"breakdown\":\"\",\"trend\":\"\",\"follow_ups\":[\"How do delivery charges break down by month?\",\"Which shipment region or carrier collected the most in delivery charges?\",\"How do delivery charges compare with the previous period?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2896,
-      "output_tokens": 205
+      "output_tokens": 194
     }
   }
 }

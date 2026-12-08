@@ -22,6 +22,7 @@ import { ChatPage } from "../features/chat/ChatPage";
 import { ForecastsPage } from "../features/forecasts/ForecastsPage";
 import { InsightsPage } from "../features/insights/InsightsPage";
 import { ReviewPage } from "../features/review/ReviewPage";
+import { SemanticPage } from "../features/semantic/SemanticPage";
 import { SourcesPage } from "../features/sources/SourcesPage";
 import { Placeholder } from "./pages";
 
@@ -89,7 +90,15 @@ export const FEATURE_MODULES: readonly FeatureModule[] = [
     group: "Data",
     icon: Table2,
   },
-  planned("semantic", "Semantic catalog", ["data_steward", "domain_head", "admin"], "P2", "Data", Layers),
+  {
+    key: "semantic",
+    label: "Semantic catalog",
+    // READERS in app/routers/semantic.py; only stewards, domain heads and admins edit
+    roles: ["analyst", "data_engineer", "data_steward", "domain_head", "admin"],
+    Page: SemanticPage,
+    group: "Data",
+    icon: Layers,
+  },
   {
     key: "review",
     label: "Review queue",

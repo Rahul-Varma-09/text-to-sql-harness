@@ -211,8 +211,8 @@ async def test_types_must_fit(starter: SemanticModel, catalog: InMemoryCatalogSt
             "dimensions": (
                 *shipments.dimensions,
                 Dimension(
-                    name="delivered_on", column="delivery_date", type=DimensionType.TIME
-                ),  # text
+                    name="delivered_on", column="delivery_month", type=DimensionType.TIME
+                ),  # a number; text dates are parsed, so text would fit
             ),
             "metrics": (
                 *shipments.metrics,
@@ -233,7 +233,7 @@ async def test_types_must_fit(starter: SemanticModel, catalog: InMemoryCatalogSt
         ("error", "type_mismatch", "shipments", "delivered_on"),
         ("error", "unknown_dimension", "shipments", "pending"),
     ]
-    assert issues[1].message.startswith("dimension delivered_on is time but delivery_date is")
+    assert issues[1].message.startswith("dimension delivered_on is time but delivery_month is")
 
 
 async def test_broken_joins_are_refused(

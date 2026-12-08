@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"Revenue by order status totals 2,580,882.93 across all dates, and order_status_1 has the highest revenue at 1,366,832.24, 53.0% of the total.\",\"key_findings\":[\"Total revenue across all dates is 2,580,882.93, covering the two order statuses in the result.\",\"**order_status_1** leads with 1,366,832.24, 53.0% of the total.\",\"**order_status_3** follows with 1,214,050.69, 47.0% of the total.\",\"The two statuses are fairly evenly split, with the top status holding a modest lead over the second.\",\"The range runs from 1,214,050.69 to 1,366,832.24, with a mean of 1,290,441.46 per status.\",\"Revenue is the total amount charged for orders and is not yet certified.\"],\"breakdown\":\"Revenue is split between two order statuses. order_status_1 is the top status at 1,366,832.24 (53.0%), and order_status_3 is second at 1,214,050.69 (47.0%). Because the gap between them is small, neither status dominates the total. The result shows only these two statuses, so no other order statuses are included.\",\"trend\":\"\",\"follow_ups\":[\"How does revenue by order status change month by month?\",\"Which customer cities contribute most to order_status_1?\",\"What is the average order value for each order status?\"]}",
+    "text": "{\"headline\":\"Revenue by order status across all dates totals 2,580,882.93, and order_status_1 has the highest revenue at 1,366,832.24, 53.0% of the total.\",\"key_findings\":[\"Total revenue across all dates was 2,580,882.93, counting total amount charged for orders; the figure is not certified yet.\",\"**order_status_1** has the highest revenue at 1,366,832.24, which is 53.0% of the total.\",\"**order_status_3** is second at 1,214,050.69, 47.0% of the total.\",\"The two statuses are fairly evenly split, with the top status ahead by a moderate margin rather than dominating.\",\"The mean revenue per status is 1,290,441.46, and the range runs from 1,214,050.69 to 1,366,832.24.\",\"The result has only two order statuses, so no other statuses appear in the revenue figures.\"],\"breakdown\":\"Revenue is split between two order statuses. order_status_1 leads with 1,366,832.24 (53.0%), and order_status_3 follows with 1,214,050.69 (47.0%). The gap between them is modest, and the mean per status is 1,290,441.46, which sits between the two values.\",\"trend\":\"\",\"follow_ups\":[\"How does revenue by order status change month by month?\",\"What is the revenue split by payment method for order_status_1?\",\"Why do only two order statuses appear in the results?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 3038,
-      "output_tokens": 426
+      "output_tokens": 449
     }
   }
 }

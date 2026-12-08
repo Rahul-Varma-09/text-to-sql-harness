@@ -138,6 +138,7 @@ async def test_cube_serves_the_generated_model(writer: CubeModelWriter) -> None:
     assert sorted(c["name"] for c in meta["cubes"]) == [
         "customers",
         "fulfilment_centres",
+        "items",
         "orders",
         "shipments",
         "trips",

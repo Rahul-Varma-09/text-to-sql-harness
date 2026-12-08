@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"The two cities with the largest fleets are Jaipur, with 10 vehicles (62.5% of the total), and Bengaluru, with 6 vehicles (37.5%), for 16 vehicles across all dates.\",\"key_findings\":[\"The total fleet across both cities is 16 vehicles, counted over all dates.\",\"**Jaipur** has the largest fleet at 10 vehicles, 62.5% of the total.\",\"**Bengaluru** is second with 6 vehicles, 37.5% of the total.\",\"The result shows only two cities, so the two together account for the entire count of 16 vehicles.\",\"The gap between the two is 4 vehicles at the lowest and 10 at the highest, with a mean of 8 vehicles per city.\",\"The vehicle count has not been certified yet, so these figures should be treated as provisional.\"],\"breakdown\":\"Jaipur and Bengaluru are the only two cities in the result, and they split the fleet unevenly. Jaipur holds 10 of the 16 vehicles, or 62.5%, while Bengaluru holds 6, or 37.5%. Jaipur's fleet is clearly the larger of the two, with the mean of 8 vehicles per city sitting between them.\",\"trend\":\"\",\"follow_ups\":[\"How has the fleet size in Jaipur and Bengaluru changed over time?\",\"Which vehicle types make up each city's fleet?\",\"Are there any vehicles in other cities that are not included in this result?\"]}",
+    "text": "{\"headline\": \"The two cities with the largest fleets are Jaipur, with 10 vehicles (62.5% of the total), and Bengaluru, with 6 vehicles (37.5%), for a combined fleet of 16 vehicles across all dates.\", \"key_findings\": [\"The total fleet across both cities is 16 vehicles, covering all dates in the vehicles data.\", \"**Jaipur** has the largest fleet at 10 vehicles, 62.5% of the total.\", \"**Bengaluru** has the second-largest fleet at 6 vehicles, 37.5% of the total.\", \"The result contains only 2 cities, so the spread is wide: the gap between the largest and smallest fleet is 4 vehicles, and the mean is 8 vehicles per city.\", \"The vehicle count is a count of vehicle records, and the figures have not yet been certified.\"], \"breakdown\": \"Jaipur and Bengaluru are the only two cities in the result, so together they make up the whole fleet of 16 vehicles. Jaipur holds a clear majority at 62.5%, while Bengaluru holds 37.5%. With only two groups, there is no middle tier to compare.\", \"trend\": \"\", \"follow_ups\": [\"How have the fleet sizes in Jaipur and Bengaluru changed over time?\", \"How do the vehicles in each city break down by vehicle type?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2996,
-      "output_tokens": 480
+      "output_tokens": 453
     }
   }
 }

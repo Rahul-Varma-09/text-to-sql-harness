@@ -52,12 +52,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"L0\",\"reason\":\"The user narrows the previous vehicle-by-type answer to a single city, which is a filter change on the same measure.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"L0\",\"reason\":\"The message narrows the previous vehicles-by-type answer with a city filter, so it is a follow-up on the prior turn.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 1078,
-      "output_tokens": 61
+      "output_tokens": 65
     }
   }
 }

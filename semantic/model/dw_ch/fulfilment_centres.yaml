@@ -4,12 +4,34 @@ table: silver.sz_fc_master
 domain: operations
 primary_key: fc_code
 description: One row per fulfilment centre (FC), the hub trips and shipments go out from.
-synonyms: [fulfilment centre, fulfilment centres, dark store]
+synonyms:
+- fulfilment centre
+- fulfilment centres
+- dark store
 dimensions:
-  - {name: fc_code, column: fc_code, type: string, description: Code of the fulfilment centre.}
-  - {name: fc_name, column: fc_name, type: string}
-  - {name: city, column: city, type: string}
-  - {name: state, column: state, type: string}
-  - {name: fc_type, column: fc_type, type: string, synonyms: [centre type]}
+- name: fc_code
+  column: fc_code
+  type: string
+  description: Code of the fulfilment centre.
+- name: fc_name
+  column: fc_name
+  type: string
+- name: city
+  column: city
+  type: string
+- name: state
+  column: state
+  type: string
+- name: fc_type
+  column: fc_type
+  type: string
+  synonyms:
+  - centre type
 metrics:
-  - {name: fc_count, aggregation: count_distinct, column: fc_code, description: Number of fulfilment centres., synonyms: [number of FCs]}
+- name: fc_count
+  aggregation: count_distinct
+  column: fc_code
+  description: Number of fulfilment centres.
+  synonyms:
+  - number of FCs
+  certified: true

@@ -1,0 +1,13 @@
+name: pg_vehicles
+source: dw_pg
+table: silver.sz_vehicle
+domain: operations
+primary_key: vehicle_id
+description: One row per delivery vehicle, from the Postgres copy of the warehouse (P5.3 tests).
+dimensions:
+  - {name: vehicle_type, column: vehicle_type, type: string}
+  - {name: status, column: status, type: string}
+  - {name: city, column: city, type: string}
+  - {name: transporter, column: transporter_name, type: string}
+metrics:
+  - {name: vehicle_count, aggregation: count, description: Number of vehicles.}

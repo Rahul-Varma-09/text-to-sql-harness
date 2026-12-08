@@ -5,12 +5,17 @@ Execution goes through the compiler, which runs the plan as the user's own datab
 (Cube: one database user per role, so the source's grants and row policies apply to the
 user, not to the harness). Only a plan whose compiled statement passed the SQL validator
 runs; the compiler generates the same statement for the same plan and user, which the T3
-tests check by running both."""
+tests check by running both.
+
+L2's model-written SQL (P5.1) has no plan: ``run_sql`` runs the validated statement on the
+source adapter itself, as the same user's database role, capped at the row limit. Its rows
+are a listing, so its summary states only how many there are and its chart is the table."""
 
 from collections.abc import Mapping
 
 from harness.config import SourceSettings
 from harness.core import (
+    CompiledQuery,
     CoreModel,
     HarnessError,
     Principal,
@@ -21,7 +26,7 @@ from harness.core import (
 )
 from harness.knowledge import SourceAdapterFactory, release
 from harness.observability import Tracer
-from harness.query.chart import ChartSpec, pick_chart
+from harness.query.chart import ChartSpec, ChartType, pick_chart
 from harness.query.sqlcheck import SqlValidation
 from harness.query.summary import Summary, summarise
 
@@ -108,3 +113,41 @@ class Executor:
             chart = pick_chart(plan, result, summary, **self._chart)
             span.set_attribute("t2s.chart.type", chart.type.value)
         return Execution(result=result, summary=summary, chart=chart)
+
+    async def run_sql(
+        self,
+        source: SourceAdapter,
+        compiled: CompiledQuery,
+        validation: SqlValidation,
+        principal: Principal,
+        *,
+        max_rows: int,
+        timeout_s: float,
+        session_id: str | None = None,
+    ) -> Execution:
+        """Run L2's validated statement on ``source`` as ``principal``'s database role."""
+        if not validation.ok:
+            raise NotValidatedError("the query did not pass the SQL validator")
+        with self._tracer.stage(
+            "execute", principal=principal, session_id=session_id, source_id=source.source_id
+        ) as span:
+            result = await source.execute(compiled, principal, max_rows, timeout_s)
+            span.set_attribute("t2s.result.rows", len(result.rows))
+            span.set_attribute("t2s.result.truncated", result.truncated)
+            span.set_attribute("t2s.result.elapsed_ms", result.elapsed_ms)
+        return describe_rows(result)
+
+
+def describe_rows(result: QueryResult) -> Execution:
+    """A plan-free result (L2): its row count, shown as a table."""
+    return Execution(
+        result=result,
+        summary=Summary(
+            rows=len(result.rows),
+            truncated=result.truncated,
+            groups=(),
+            empty_groups=0,
+            metrics=(),
+        ),
+        chart=ChartSpec(type=ChartType.TABLE, reason="rows from a query written for this question"),
+    )

@@ -30,6 +30,10 @@ cubes:
   - name: job_type
     sql: '{CUBE}.employee_job_type'
     type: string
+  - name: trip_date
+    sql: '{CUBE}.trip_created_timestamp'
+    type: time
+    description: When the trip was created.
   measures:
   - name: trip_count
     type: count

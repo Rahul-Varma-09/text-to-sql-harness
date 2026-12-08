@@ -1,0 +1,297 @@
+{
+  "adapter": "anthropic",
+  "format": 1,
+  "key": "bbb8761b53a87d71d701ce8df80b9aad6c53aac53655b51613396a7b0196fd3e",
+  "model": "claude-haiku-5-5",
+  "request": {
+    "effort": null,
+    "max_tokens": 1500,
+    "messages": [
+      {
+        "content": "Today: 2026-12-01\nRow limit: 10000\nQuestion: Trips by fulfilment centre city\n\nSemantic layer:\nDomains: operations, sales\n## fulfilment_centres (domain operations) One row per fulfilment centre (FC), the hub trips and shipments go out from. Also: fulfilment centre, fulfilment centres, dark store, FC.\n- fulfilment_centres.city [dimension: string] Values: Pune, Bengaluru, Chennai, Kolkata, Hyderabad, Mumbai, Delhi, Jaipur.\n- fulfilment_centres.fc_code [dimension: string] Code of the fulfilment centre.\n- fulfilment_centres.state [dimension: string] Values: state_0, state_3, state_2, state_1.\n- fulfilment_centres.fc_count [metric: count_distinct(fc_code), number] Number of fulfilment centres. Also: number of FCs.\n- fulfilment_centres.fc_type [dimension: string] Also: centre type. Values: fc_type_2, fc_type_1, fc_type_3, fc_type_0.\n- fulfilment_centres.fc_name [dimension: string]\n## trips (domain operations) One row per delivery trip a vehicle makes from a fulfilment centre. Also: delivery runs.\n- trips.channel [dimension: string]\n- trips.trip_id [dimension: string]\n- trips.crates [metric: sum(group_crates_count), number] Crates carried on trips.\n- trips.geo_coded_shipments [metric: sum(geo_coded_shipment_count), number] Shipments on trips with a geo-coded address.\n- trips.trip_count [metric: count(rows), number] Number of trips. Also: number of trips.\n- trips.trip_date [dimension: time] When the trip was created. Also: trip created.\n- trips.fc_code [dimension: string]\n- trips.job_type [dimension: string] Values: employee_job_type_1, employee_job_type_0, employee_job_type_3, employee_job_type_2.\n## customers (domain sales) One row per customer.\n- customers.city [dimension: string] Values: Bengaluru, Jaipur, Hyderabad, Mumbai, Chennai, Kolkata, Delhi, Pune.\n- customers.registered_at [dimension: time]\n- customers.segment [dimension: string] Also: customer segment. Values: customer_segment_1, customer_segment_2, customer_segment_3, customer_segment_0.\n- customers.state [dimension: string] Values: state_1, state_3, state_2, state_0.\n- customers.customer_count [metric: count(rows), number] Number of customers.\n- customers.lifetime_revenue [metric: sum(total_revenue), currency]\n## vehicles (domain operations) One row per delivery vehicle. Also: fleet, fleets.\n- vehicles.city [dimension: string] Values: Jaipur, Bengaluru, Chennai, Hyderabad, Kolkata, Pune, Mumbai, Delhi.\n- vehicles.vehicle_count [metric: count(rows), number] Number of vehicles. Also: fleet size.\n- vehicles.status [dimension: string] Values: status_2, status_3, status_1, status_0.\n- vehicles.transporter [dimension: string]\n- vehicles.vehicle_type [dimension: string] Values: vehicle_type_2, vehicle_type_0, vehicle_type_3, vehicle_type_1.\nNot in the semantic layer: dw_ch.silver.sz_region, dw_ch.silver.multi_trip_incentive_rule_config, dw_ch.silver.sz_vehicle_productivity, dw_ch.silver.sz_multi_trip_incentive_rule\nJoins (from the many side to the one side):\n- trips -> fulfilment_centres on trips.fc_code = fulfilment_centres.fc_code\n- trips -> vehicles on trips.vehicle_id = vehicles.vehicle_id\nA question over all of these is asked from: none (ask about fewer entities)",
+        "role": "user"
+      }
+    ],
+    "purpose": "ir_generation",
+    "response_schema": {
+      "$defs": {
+        "AbsoluteRange": {
+          "additionalProperties": false,
+          "description": "Inclusive calendar dates.",
+          "properties": {
+            "end": {
+              "format": "date",
+              "type": "string"
+            },
+            "kind": {
+              "const": "absolute",
+              "type": "string"
+            },
+            "start": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "start",
+            "end"
+          ],
+          "type": "object"
+        },
+        "Filter": {
+          "additionalProperties": false,
+          "properties": {
+            "member": {
+              "type": "string"
+            },
+            "op": {
+              "$ref": "#/$defs/FilterOp"
+            },
+            "values": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "member",
+            "op",
+            "values"
+          ],
+          "type": "object"
+        },
+        "FilterOp": {
+          "enum": [
+            "equals",
+            "not_equals",
+            "in",
+            "not_in",
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "between",
+            "contains",
+            "is_set",
+            "is_not_set"
+          ],
+          "type": "string"
+        },
+        "Granularity": {
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "quarter",
+            "year"
+          ],
+          "type": "string"
+        },
+        "OrderBy": {
+          "additionalProperties": false,
+          "properties": {
+            "direction": {
+              "$ref": "#/$defs/SortDirection"
+            },
+            "member": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "member",
+            "direction"
+          ],
+          "type": "object"
+        },
+        "QueryIR": {
+          "additionalProperties": false,
+          "properties": {
+            "dimensions": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "filters": {
+              "items": {
+                "$ref": "#/$defs/Filter"
+              },
+              "type": "array"
+            },
+            "limit": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "metrics": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "order_by": {
+              "items": {
+                "$ref": "#/$defs/OrderBy"
+              },
+              "type": "array"
+            },
+            "time": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TimeWindow"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "version": {
+              "const": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "version",
+            "metrics",
+            "dimensions",
+            "filters",
+            "time",
+            "order_by",
+            "limit"
+          ],
+          "type": "object"
+        },
+        "RelativeRange": {
+          "additionalProperties": false,
+          "description": "``count`` whole ``unit``s back from today; ``include_current`` adds the current one.\n\nlast 30 days = (day, 30); last month = (month, 1); this month = (month, 1, current).",
+          "properties": {
+            "count": {
+              "type": "integer"
+            },
+            "include_current": {
+              "type": "boolean"
+            },
+            "kind": {
+              "const": "relative",
+              "type": "string"
+            },
+            "unit": {
+              "$ref": "#/$defs/Granularity"
+            }
+          },
+          "required": [
+            "kind",
+            "unit",
+            "count",
+            "include_current"
+          ],
+          "type": "object"
+        },
+        "SortDirection": {
+          "enum": [
+            "asc",
+            "desc"
+          ],
+          "type": "string"
+        },
+        "TimeWindow": {
+          "additionalProperties": false,
+          "properties": {
+            "dimension": {
+              "type": "string"
+            },
+            "granularity": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Granularity"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "period": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AbsoluteRange"
+                },
+                {
+                  "$ref": "#/$defs/RelativeRange"
+                }
+              ]
+            }
+          },
+          "required": [
+            "dimension",
+            "period",
+            "granularity"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QueryIR"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "cannot_answer"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "reason",
+        "query"
+      ],
+      "type": "object"
+    },
+    "stop": [],
+    "system": "# Query IR generation\n\nYou write the query for a business question as a QueryIR: a small JSON object that names\nmembers of the semantic layer. A compiler turns it into SQL; you never write SQL.\n\n## Input\n\n- **Today:** the date relative periods count back from.\n- **Row limit:** the largest `limit` allowed.\n- **Question:** the user's question, possibly with a previous turn for context.\n- **Semantic layer:** the entities and members that may answer it, one per line:\n  `- orders.revenue [metric: sum(total_amount), currency, certified] ... Also: sales`.\n  Values the question names and how entities join follow.\n\n## Output\n\nAnswer with JSON only: `{\"status\": ..., \"reason\": ..., \"query\": ...}`.\n\n- `\"status\": \"ok\"` with the `query`, and a one-sentence `reason` saying how it answers.\n- `\"status\": \"cannot_answer\"` with `\"query\": null` when no listed member measures what is\n  asked; `reason` says what is missing, in the user's terms. Never stretch a member to mean\n  something it doesn't.\n\n## Rules\n\n1. **Only listed members.** Write members exactly as listed: `entity.member`. Never invent\n   one, never write a column or table name.\n2. **Metrics vs dimensions.** What is measured (`[metric: ...]`) goes in `metrics`; what it is\n   broken down by (`[dimension: ...]`) goes in `dimensions`. A member never goes in both.\n   \"Also:\" lists other words people use for the member (\"GMV\", \"sales\").\n3. **Time.** A period (\"last month\", \"in March\", \"since 1 Jan\") goes in `time`, on a\n   `[dimension: time]` of the entity the metric is on, never in `filters`.\n   - Relative, counting back from today: `{\"kind\": \"relative\", \"unit\": ..., \"count\": ...,\n     \"include_current\": ...}`. \"last month\" = month, 1, false. \"last 30 days\" = day, 30,\n     false. \"this quarter\" = quarter, 1, true. \"this year so far\" = year, 1, true.\n   - Absolute, inclusive dates: `{\"kind\": \"absolute\", \"start\": \"2026-03-01\", \"end\":\n     \"2026-03-31\"}`. A month without a year is the latest one that has started.\n   - `granularity` buckets results: \"trend\", \"by month\", \"daily\" set it; a single total over\n     the period leaves it `null`.\n   - No period mentioned: `\"time\": null`.\n4. **Filters.** `{\"member\": ..., \"op\": ..., \"values\": [...]}` with values of the member's\n   type: text in quotes, numbers as numbers, booleans as `true`/`false`, dates as\n   `\"YYYY-MM-DD\"`.\n   - Text: `equals`, `not_equals`, `in`, `not_in`, `contains`, `is_set`, `is_not_set`.\n   - Numbers and metrics: `equals`, `not_equals`, `in`, `not_in`, `gt`, `gte`, `lt`, `lte`,\n     `between`, `is_set`, `is_not_set`. A filter on a metric filters the aggregated result\n     (\"cities with revenue over 1,00,000\").\n   - Booleans: `equals`, `not_equals`, `is_set`, `is_not_set`.\n   - `between` takes two values; `is_set` and `is_not_set` take none; `in` takes one or more.\n   - Use the value as given under \"Values named in the question\" and filter the dimension\n     it names.\n   - A dimension line may end with `Values: ...` (every value the column holds) or\n     `Values include: ..., \u2026` (its most common ones). Filter such a dimension only with a\n     listed value, spelled exactly as listed. When the condition the question names is not\n     one of the values (it asks for \"cancelled\" and the values are codes), express it with\n     a yes/no dimension or a metric that names it instead (`orders.is_cancelled`,\n     `orders.cancelled_orders`). With `Values include`, a value missing from the list may\n     still exist, so use it when the question names it outright.\n5. **Joins.** Members of several entities can be combined only when one of those entities\n   reaches all the others through the listed joins (from the many side to the one side);\n   the line \"asked from\" names it. When the question needs entities none of which reaches\n   the rest, use the members of the entity that does (count shipments by vehicle type,\n   not orders).\n6. **Top N and sorting.** \"top 5\", \"highest\", \"lowest\" set `order_by` on the measured member\n   (`desc` for highest) and `limit`. Sort only by selected members. Otherwise leave\n   `order_by` empty and `limit` null; never set `limit` above the row limit.\n7. **Prefer certified metrics** when two listed metrics fit equally.\n8. Every field of the query is present: empty lists, `null` where there is nothing.\n\n## Examples\n\nThese show the shape of an answer; the members in them may not exist in the semantic layer\nyou are given. Always use the listed members.\n\nQuestion: what was GMV last month by city\n```json\n{\"status\": \"ok\", \"reason\": \"Gross order value for last month, per customer city.\",\n \"query\": {\"version\": 1, \"metrics\": [\"orders.gross_order_value\"], \"dimensions\": [\"customers.city\"],\n  \"filters\": [], \"time\": {\"dimension\": \"orders.order_date\",\n  \"period\": {\"kind\": \"relative\", \"unit\": \"month\", \"count\": 1, \"include_current\": false},\n  \"granularity\": null}, \"order_by\": [], \"limit\": null}}\n```\n\nQuestion: top 5 transporters by fleet size\n```json\n{\"status\": \"ok\", \"reason\": \"Vehicles per transporter, the five largest.\",\n \"query\": {\"version\": 1, \"metrics\": [\"vehicles.vehicle_count\"], \"dimensions\": [\"vehicles.transporter\"],\n  \"filters\": [], \"time\": null, \"order_by\": [{\"member\": \"vehicles.vehicle_count\", \"direction\": \"desc\"}],\n  \"limit\": 5}}\n```\n\nQuestion: monthly orders from Pune customers this year, excluding cancelled\n```json\n{\"status\": \"ok\", \"reason\": \"Orders per month this year from customers in Pune, cancelled ones left out.\",\n \"query\": {\"version\": 1, \"metrics\": [\"orders.order_count\"], \"dimensions\": [],\n  \"filters\": [{\"member\": \"customers.city\", \"op\": \"equals\", \"values\": [\"Pune\"]},\n   {\"member\": \"orders.is_cancelled\", \"op\": \"equals\", \"values\": [false]}],\n  \"time\": {\"dimension\": \"orders.order_date\",\n  \"period\": {\"kind\": \"relative\", \"unit\": \"year\", \"count\": 1, \"include_current\": true},\n  \"granularity\": \"month\"}, \"order_by\": [], \"limit\": null}}\n```\n\nQuestion: average employee attendance by team\n```json\n{\"status\": \"cannot_answer\", \"reason\": \"Employee attendance is not in the semantic layer.\", \"query\": null}\n```",
+    "tier": "small"
+  },
+  "response": {
+    "model": "claude-haiku-5-5",
+    "stop_reason": "end_turn",
+    "text": "{\"status\": \"ok\", \"reason\": \"Number of trips broken down by the city of the fulfilment centre they leave from.\", \"query\": {\"version\": 1, \"metrics\": [\"trips.trip_count\"], \"dimensions\": [\"fulfilment_centres.city\"], \"filters\": [], \"time\": null, \"order_by\": [], \"limit\": null}}",
+    "usage": {
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "input_tokens": 5551,
+      "output_tokens": 222
+    }
+  }
+}

@@ -16,6 +16,8 @@ class InfraEnv:
     pg_port: int
     pg_admin_user: str
     pg_admin_password: str
+    pg_warehouse_db: str
+    """The Postgres database the seed is mirrored into, a source (P1.4, P5.3)."""
     ch_http_port: int
     ch_admin_user: str
     ch_admin_password: str
@@ -38,6 +40,7 @@ def load_infra_env(path: Path = COMPOSE_ENV) -> InfraEnv:
         pg_port=int(values["T2S_PG_PORT"]),
         pg_admin_user=values["T2S_PG_ADMIN_USER"],
         pg_admin_password=values["T2S_PG_ADMIN_PASSWORD"],
+        pg_warehouse_db=values["T2S_PG_WAREHOUSE_DB"],
         ch_http_port=int(values["T2S_CH_HTTP_PORT"]),
         ch_admin_user=values["T2S_CH_ADMIN_USER"],
         ch_admin_password=values["T2S_CH_ADMIN_PASSWORD"],

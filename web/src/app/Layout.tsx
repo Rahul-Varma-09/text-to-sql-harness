@@ -12,8 +12,10 @@ const ENV_TONE: Record<string, Tone> = { dev: "accent", staging: "warning", prod
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   [
-    "group flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium transition-colors",
-    isActive ? "bg-accent-soft text-accent" : "text-muted hover:bg-surface-muted hover:text-fg",
+    "group relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium transition-colors",
+    isActive
+      ? "bg-sidebar-active text-sidebar-fg before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-r before:bg-accent"
+      : "text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-fg",
   ].join(" ");
 
 function initials(name: string): string {
@@ -31,15 +33,15 @@ function Sidebar({ features, drawer = false }: { features: FeatureModule[]; draw
   return (
     <div
       className={cx(
-        "flex h-screen w-60 shrink-0 flex-col border-r border-border bg-surface",
+        "flex h-screen w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-fg",
         drawer ? "shadow-lg" : "sticky top-0",
       )}
     >
-      <div className="flex h-14 items-center gap-2.5 border-b border-border px-4">
-        <span aria-hidden className="flex size-7 items-center justify-center rounded-md bg-accent text-xs font-bold text-accent-fg">
+      <div className="flex h-14 items-center gap-2.5 border-b border-sidebar-border px-4">
+        <span aria-hidden className="flex size-7 items-center justify-center rounded-md bg-gradient-to-br from-accent to-accent-hover text-xs font-bold text-white shadow-sm ring-1 ring-white/10">
           {initials(config.ui.appTitle)}
         </span>
-        <span className="truncate text-sm font-semibold text-fg">{config.ui.appTitle}</span>
+        <span className="truncate text-sm font-semibold tracking-tight text-sidebar-fg">{config.ui.appTitle}</span>
       </div>
       <nav aria-label="Main" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
         {NAV_GROUPS.map((group) => {
@@ -48,7 +50,7 @@ function Sidebar({ features, drawer = false }: { features: FeatureModule[]; draw
           if (items.length === 0 && !extra) return null;
           return (
             <div key={group} className="space-y-0.5">
-              <p className="px-2.5 pb-1 text-[0.6875rem] font-semibold tracking-wider text-subtle uppercase">{group}</p>
+              <p className="px-2.5 pb-1 text-[0.6875rem] font-semibold tracking-wider text-sidebar-muted uppercase">{group}</p>
               {items.map(({ key, label, icon: Icon }) => (
                 <NavLink key={key} to={config.uiRoutes[key]} className={navClass}>
                   <Icon aria-hidden className="size-4 shrink-0" />
@@ -65,7 +67,7 @@ function Sidebar({ features, drawer = false }: { features: FeatureModule[]; draw
           );
         })}
       </nav>
-      <p className="border-t border-border px-4 py-3 text-xs text-subtle">
+      <p className="border-t border-sidebar-border px-4 py-3 text-xs text-sidebar-muted">
         {config.app.name} · {config.app.env}
       </p>
     </div>
@@ -161,7 +163,7 @@ function TopBar({
   const current = useCurrent(features);
   const name = auth.me?.display_name ?? "Account";
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-surface/95 px-3 backdrop-blur sm:gap-4 sm:px-6">
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-surface/90 px-3 shadow-xs backdrop-blur sm:gap-4 sm:px-6">
       {menu && (
         <button
           ref={menuButton}

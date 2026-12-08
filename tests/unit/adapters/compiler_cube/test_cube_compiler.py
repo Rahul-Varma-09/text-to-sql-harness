@@ -1,8 +1,11 @@
 """P3.5 CubeCompiler without Cube: IR-to-Cube-query snapshots, parameter inlining, and the
-HTTP behaviour against a mocked API (security context, polling, refusals, result rows)."""
+HTTP behaviour against a mocked API (security context, polling, refusals, result rows).
+P5.3: the same for a Postgres source (the test-only ``pg_vehicles`` entity on ``dw_pg``),
+whose Cube driver numbers its placeholders."""
 
 import asyncio
 import json
+import tempfile
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -27,6 +30,7 @@ from harness.core import (
 )
 from harness.query import Planner
 from harness.semantic import YamlSemanticStore
+from testkit.cube import with_postgres_model
 from testkit.snapshots import assert_snapshot
 
 REPO = Path(__file__).resolve().parents[4]
@@ -35,6 +39,7 @@ MODEL = asyncio.run(YamlSemanticStore(REPO / "semantic" / "model").load())
 NOW = datetime(2026, 12, 2, 9, 30, tzinfo=UTC)
 PLANNER = Planner({"dw_ch": "clickhouse"}, FakeClock(NOW), max_rows=10_000, timezone="Asia/Kolkata")
 SECRET = "test-secret-with-at-least-thirty-two-characters"
+ENGINES = {"dw_ch": "clickhouse", "dw_pg": "postgres"}
 
 CASES: dict[str, dict[str, Any]] = {
     "metric_only": {"metrics": ["orders.revenue"]},
@@ -102,16 +107,52 @@ CASES: dict[str, dict[str, Any]] = {
 }
 
 
+POSTGRES_CASES: dict[str, dict[str, Any]] = {
+    "pg_by_city": {
+        "metrics": ["pg_vehicles.vehicle_count"],
+        "dimensions": ["pg_vehicles.city"],
+        "order_by": [{"member": "pg_vehicles.vehicle_count", "direction": "desc"}],
+    },
+    "pg_filtered_top_3": {
+        "metrics": ["pg_vehicles.vehicle_count"],
+        "dimensions": ["pg_vehicles.transporter"],
+        "filters": [
+            {"member": "pg_vehicles.status", "op": "in", "values": ["Active", "Idle"]},
+            {"member": "pg_vehicles.city", "op": "not_equals", "values": ["Pune"]},
+            {"member": "pg_vehicles.vehicle_type", "op": "contains", "values": ["truck"]},
+        ],
+        "limit": 3,
+    },
+}
+
+
+def _postgres_model() -> Any:
+    with tempfile.TemporaryDirectory() as scratch:
+        directory = with_postgres_model(Path(scratch) / "model")
+        return asyncio.run(YamlSemanticStore(directory).load())
+
+
+PG_MODEL = _postgres_model()
+PG_PLANNER = Planner(ENGINES, FakeClock(NOW), max_rows=10_000, timezone="Asia/Kolkata")
+
+
 def _plan(name: str) -> QueryPlan:
+    if name in POSTGRES_CASES:
+        return PG_PLANNER.plan(QueryIR.model_validate(POSTGRES_CASES[name]), PG_MODEL)
     return PLANNER.plan(QueryIR.model_validate(CASES[name]), MODEL)
 
 
 def test_ir_to_cube_query_snapshots(request: pytest.FixtureRequest) -> None:
     files = {
         f"{name}.json": json.dumps(to_cube_query(_plan(name)), indent=2, sort_keys=True) + "\n"
-        for name in CASES
+        for name in [*CASES, *POSTGRES_CASES]
     }
     assert_snapshot(request, SNAPSHOT, files)
+
+
+def test_postgres_plans_name_their_engine() -> None:
+    plan = _plan("pg_by_city")
+    assert (plan.source_id, plan.source_engine) == ("dw_pg", "postgres")
 
 
 @pytest.mark.parametrize(
@@ -127,6 +168,38 @@ def test_ir_to_cube_query_snapshots(request: pytest.FixtureRequest) -> None:
 )
 def test_parameters_are_inlined_as_literals(sql: str, params: list[object], expected: str) -> None:
     assert inline_params(sql, params) == expected
+
+
+@pytest.mark.parametrize(
+    ("sql", "params", "expected"),
+    [
+        ("WHERE a = $1 AND b > $2", ["Pune", 5], "WHERE a = 'Pune' AND b > 5"),
+        ("WHERE a = $1", ["it's \\ odd"], "WHERE a = 'it''s \\ odd'"),  # quotes double
+        ("WHERE a IN ($2, $1) OR b = $1", ["x", "y"], "WHERE a IN ('y', 'x') OR b = 'x'"),
+        ("WHERE a = '$1' AND b = $1", ["x"], "WHERE a = '$1' AND b = 'x'"),  # quoted $1 kept
+        ('SELECT "x$1" FROM t WHERE c = $1', [True], 'SELECT "x$1" FROM t WHERE c = true'),
+        ("WHERE a = 'it''s $1' AND b = $1", ["y"], "WHERE a = 'it''s $1' AND b = 'y'"),
+        ("WHERE a = 'C:\\' AND b = $1", ["z"], "WHERE a = 'C:\\' AND b = 'z'"),  # no escape
+        ("WHERE a = $10", [*range(9), "ten"], None),
+        ("WHERE a IS $1", [None], "WHERE a IS NULL"),
+    ],
+)
+def test_postgres_parameters_are_inlined_by_number(
+    sql: str, params: list[object], expected: str | None
+) -> None:
+    if expected is None:  # $10 is the tenth parameter, not $1 then 0
+        with pytest.raises(QueryFailedError, match="fewer placeholders"):
+            inline_params(sql, params, "postgres")
+        return
+    assert inline_params(sql, params, "postgres") == expected
+
+
+def test_postgres_placeholders_must_name_a_parameter() -> None:
+    with pytest.raises(QueryFailedError, match="more placeholders"):
+        inline_params("a = $1 AND b = $2", ["x"], "postgres")
+    with pytest.raises(QueryFailedError, match="fewer placeholders"):
+        inline_params("a = $2", ["x", "y"], "postgres")
+    assert inline_params("a = ?", [], "postgres") == "a = ?"  # ? is an operator there
 
 
 def test_placeholder_counts_must_match() -> None:
@@ -199,6 +272,20 @@ async def test_compile_sends_the_security_context_and_inlines_cubes_sql() -> Non
     assert claims["groups"] == ["all_domains", "domain_sales"]
     assert claims["sub"] == "u-7"
     assert claims["exp"] - claims["iat"] == 10
+
+
+async def test_compile_inlines_postgres_sql_by_number() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        sql = (
+            'SELECT "pg_vehicles".city "pg_vehicles__city" FROM silver.sz_vehicle AS '
+            '"pg_vehicles" WHERE ("pg_vehicles".status IN ($1, $2)) LIMIT 10001'
+        )
+        return httpx.Response(200, json={"sql": {"sql": [sql, ["Active", "O'Neil"]]}})
+
+    compiler, _ = _compiler(handler)
+    compiled = await compiler.compile(_plan("pg_filtered_top_3"), _principal())
+    assert compiled.engine == "postgres"
+    assert compiled.statement.endswith("IN ('Active', 'O''Neil')) LIMIT 10001")
 
 
 async def test_no_database_role_is_refused_before_cube_is_asked() -> None:

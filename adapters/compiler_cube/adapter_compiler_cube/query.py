@@ -93,46 +93,67 @@ def to_cube_query(plan: QueryPlan) -> dict[str, Any]:
     return query
 
 
-def _literal(value: object) -> str:
+POSITIONAL_ENGINES = frozenset({"postgres"})
+"""Engines whose Cube driver numbers its placeholders (``$1``); the others send ``?``."""
+
+
+def _literal(value: object, engine: str = "clickhouse") -> str:
     if value is None:
         return "NULL"
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, int | float):
         return repr(value)
+    if engine in POSITIONAL_ENGINES:  # standard strings: a quote doubles, a backslash is text
+        return "'" + str(value).replace("'", "''") + "'"
     text = str(value).replace("\\", "\\\\").replace("'", "\\'")
     return f"'{text}'"
 
 
-def inline_params(sql: str, params: list[object]) -> str:
-    """Put Cube's ``?`` parameters into the SQL as quoted literals, the way Cube's ClickHouse
-    driver sends them; a ``?`` inside a quoted string or identifier is left alone."""
+def inline_params(sql: str, params: list[object], engine: str = "clickhouse") -> str:
+    """Put Cube's parameters into the SQL as quoted literals, the way Cube's driver for
+    ``engine`` sends them: ClickHouse's ``?`` in order, Postgres' numbered ``$1`` (each may
+    appear more than once). A placeholder inside a quoted string or identifier is left alone;
+    every parameter must be used."""
+    positional = engine in POSITIONAL_ENGINES
+    escapes = not positional  # Postgres strings don't escape with a backslash
     out: list[str] = []
     quote: str | None = None
     remaining = iter(params)
-    used = 0
+    used: set[int] = set()
     i = 0
     while i < len(sql):
         char = sql[i]
         if quote is not None:
             out.append(char)
-            if char == "\\" and i + 1 < len(sql):
+            if escapes and char == "\\" and i + 1 < len(sql):
                 out.append(sql[i + 1])
                 i += 1
             elif char == quote:
                 quote = None
-        elif char in "'\"`":
+        elif char in "'\"" or (char == "`" and not positional):
             quote = char
             out.append(char)
-        elif char == "?":
+        elif positional and char == "$" and i + 1 < len(sql) and sql[i + 1].isdigit():
+            end = i + 1
+            while end < len(sql) and sql[end].isdigit():
+                end += 1
+            index = int(sql[i + 1 : end]) - 1
+            if not 0 <= index < len(params):
+                raise QueryFailedError("Cube's SQL has more placeholders than parameters")
+            out.append(_literal(params[index], engine))
+            used.add(index)
+            i = end
+            continue
+        elif not positional and char == "?":
             try:
-                out.append(_literal(next(remaining)))
+                out.append(_literal(next(remaining), engine))
             except StopIteration:
                 raise QueryFailedError("Cube's SQL has more placeholders than parameters") from None
-            used += 1
+            used.add(len(used))
         else:
             out.append(char)
         i += 1
-    if used != len(params):
+    if len(used) != len(params):
         raise QueryFailedError("Cube's SQL has fewer placeholders than parameters")
     return "".join(out)

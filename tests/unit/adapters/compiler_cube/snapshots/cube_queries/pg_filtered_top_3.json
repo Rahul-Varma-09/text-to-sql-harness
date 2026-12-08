@@ -1,0 +1,35 @@
+{
+  "dimensions": [
+    "pg_vehicles.transporter"
+  ],
+  "filters": [
+    {
+      "member": "pg_vehicles.status",
+      "operator": "equals",
+      "values": [
+        "Active",
+        "Idle"
+      ]
+    },
+    {
+      "member": "pg_vehicles.city",
+      "operator": "notEquals",
+      "values": [
+        "Pune"
+      ]
+    },
+    {
+      "member": "pg_vehicles.vehicle_type",
+      "operator": "contains",
+      "values": [
+        "truck"
+      ]
+    }
+  ],
+  "limit": 3,
+  "measures": [
+    "pg_vehicles.vehicle_count"
+  ],
+  "timeDimensions": [],
+  "timezone": "Asia/Kolkata"
+}

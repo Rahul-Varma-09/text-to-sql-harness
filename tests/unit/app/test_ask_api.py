@@ -167,7 +167,6 @@ def test_rows_come_from_the_result_cache_when_the_answer_was_not_cached(
             "out_of_scope",
             "I can only answer questions about your company's data.",
         ),
-        ("list the last 20 shipments with their items", "not_available", "individual records"),
     ],
 )
 def test_turns_without_rows(

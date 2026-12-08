@@ -8,12 +8,18 @@ Every step is also recorded in the conversation's memory (P3.9), so a session ca
 or resumed, and follow-ups build on the last answered turn. The stream is typed events, not
 HTTP; ``app/routers/ask.py`` frames them as server-sent events.
 
+L2 (P5.1), when a ``SqlLane`` is given: retrieval -> pruned schema -> SQL written by the
+frontier model -> the same validator (scoped to the schema's tables) -> result cache? ->
+run on the source as the user -> compose (the same output guard). Without one, L2 closes as
+not available.
+
 Events, in the order a full answer streams them: ``session``, ``status`` (before each stage),
 ``lane``, ``query``, ``cache`` (on a hit), ``result``, ``answer``, ``done``. A stop at any
 stage sends ``error`` then ``done``; ``done`` always comes last, with the outcome. Messages in
 events are safe to show users: internal reasons go to the log and the trace, not the stream."""
 
 import logging
+import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import datetime
@@ -24,6 +30,7 @@ from pydantic import Field, JsonValue
 
 from harness.core import (
     AccessDeniedError,
+    CompiledQuery,
     ConcurrencyConflictError,
     CoreModel,
     Granularity,
@@ -44,13 +51,14 @@ from harness.observability import SpanAttr, Tracer
 from harness.query.cache import ResultCache, SemanticCache, semantic_version
 from harness.query.chart import ChartSpec, ChartType
 from harness.query.compose import Answer, AnswerSection, Composer, member_label
-from harness.query.execute import Execution, Executor
+from harness.query.execute import Execution, Executor, describe_rows
 from harness.query.followup import DeltaGenerator, FollowUpStatus
 from harness.query.generate import GenerationStatus, IRGenerator
 from harness.query.plan import Planner
 from harness.query.retrieval import Retriever
 from harness.query.router import PreviousTurn, Route, Router
-from harness.query.sqlcheck import SqlValidator
+from harness.query.sqlcheck import SqlScope, SqlValidation, SqlValidator
+from harness.query.sqlgen import SqlLane, SqlStatus
 
 log = logging.getLogger(__name__)
 
@@ -174,6 +182,25 @@ def result_fields(plan: QueryPlan) -> tuple[ResultField, ...]:
             )
         )
     return tuple(fields)
+
+
+_NUMERIC: Final = re.compile(r"int|float|decimal|double|real|numeric", re.IGNORECASE)
+_KEY_NAME: Final = re.compile(r"(^|_)(id|key|code)$", re.IGNORECASE)
+
+
+def sql_fields(result: QueryResult) -> tuple[ResultField, ...]:
+    """Fields for L2's rows, which have no plan: a numeric column that isn't a key is a
+    metric (read as a number), every other column a dimension."""
+    return tuple(
+        ResultField(
+            name=c.name,
+            label=c.name.replace("_", " ").strip().capitalize(),
+            role="metric"
+            if _NUMERIC.search(c.native_type) and not _KEY_NAME.search(c.name)
+            else "dimension",
+        )
+        for c in result.columns
+    )
 
 
 class ResultEvent(CoreModel):
@@ -389,6 +416,7 @@ class AskPipeline:
         unrestricted_roles: frozenset[str] = frozenset(),
         forecasts: ForecastLookup | None = None,
         investigator: Investigator | None = None,
+        sql_lane: SqlLane | None = None,
         tracer: Tracer | None = None,
     ) -> None:
         """``unrestricted_roles``: the database roles that see every row (each source's own
@@ -398,6 +426,7 @@ class AskPipeline:
         self._unrestricted_roles = unrestricted_roles
         self._forecasts = forecasts
         self._investigator = investigator
+        self._sql_lane = sql_lane
         self._router = router
         self._retriever = retriever
         self._ir = ir_generator
@@ -552,6 +581,10 @@ class _Run:
                 async for event in self._investigate(decision.question):
                     yield event
                 return
+            case Route.L2 if p._sql_lane is not None:
+                async for event in self._raw_sql(decision.question):
+                    yield event
+                return
             case Route.L2 | Route.L3:
                 lanes = MESSAGES[Outcome.NOT_AVAILABLE]
                 assert isinstance(lanes, dict)  # noqa: S101 - the table above
@@ -643,17 +676,9 @@ class _Run:
             compiled, plan, model, me, p._explain_source(plan.source_id), session_id=sid
         )
         if not validation.ok:
-            codes = ", ".join(sorted({i.code.value for i in validation.issues}))
-            log.warning("query refused by the validator (%s): %s", codes, validation.issues)
-            message = (
-                "This query would read more data than allowed. Try a shorter period or a "
-                "narrower question."
-                if codes == "too_costly"
-                else "The query didn't pass the safety checks, so it wasn't run."
-            )
-            self.outcome, self.message = Outcome.FAILED, message
-            yield ErrorEvent(stage=Stage.VALIDATE, code=f"refused:{codes}", message=message)
-            await self._record_failure(Stage.VALIDATE.value, codes)
+            refused = self._refusal(validation)
+            yield refused
+            await self._record_failure(Stage.VALIDATE.value, refused.code.removeprefix("refused:"))
             raise _TurnEndedError
 
         yield StatusEvent(stage=Stage.EXECUTE, message=STATUS[Stage.EXECUTE])
@@ -694,6 +719,133 @@ class _Run:
         if (forecast := await self._forecast(ir)) is not None:
             yield forecast
         await self._record_answer(execution.result, answer)
+
+    def _refusal(self, validation: SqlValidation) -> ErrorEvent:
+        """The error for a statement the validator refused; ends the turn as failed."""
+        codes = ", ".join(sorted({i.code.value for i in validation.issues}))
+        log.warning("query refused by the validator (%s): %s", codes, validation.issues)
+        message = (
+            "This query would read more data than allowed. Try a shorter period or a "
+            "narrower question."
+            if codes == "too_costly"
+            else "The query didn't pass the safety checks, so it wasn't run."
+        )
+        self.outcome, self.message = Outcome.FAILED, message
+        return ErrorEvent(stage=Stage.VALIDATE, code=f"refused:{codes}", message=message)
+
+    async def _raw_sql(self, question: str) -> AsyncIterator[AskEvent]:
+        """L2: SQL written for the question over the pruned schema, checked like L1's, run as
+        the user and answered under the same output guard."""
+        p, me, sid = self.p, self.principal, self.state.session_id
+        lane = p._sql_lane
+        assert lane is not None  # noqa: S101 - the caller checked
+        if p._executor is None:
+            raise SourceUnavailableError("no executor is configured")
+        model = await p._model()
+        yield StatusEvent(stage=Stage.RETRIEVE, message=STATUS[Stage.RETRIEVE])
+        retrieval = await p._retriever.retrieve(
+            question,
+            model,
+            list_values=me.db_role in p._unrestricted_roles,
+            principal=me,
+            session_id=sid,
+        )
+        schema = await lane.schema(retrieval, model)
+        if schema is None:
+            await self._close_without_answer(
+                Outcome.CANNOT_ANSWER, "No table I can read answers this.", Stage.RETRIEVE
+            )
+            return
+
+        yield StatusEvent(stage=Stage.QUERY, message=STATUS[Stage.QUERY])
+        today = p._planner.today()
+        source = p._explain_source(schema.source_id)
+        scope = SqlScope(
+            source_id=schema.source_id,
+            engine=schema.engine,
+            allowed=schema.allowed,
+            max_limit=lane.max_rows,
+        )
+
+        async def check(sql: str) -> SqlValidation:
+            compiled = CompiledQuery(engine=schema.engine, statement=sql)
+            return await p._validator.validate_scope(compiled, scope, me, source, session_id=sid)
+
+        written = await lane.write(
+            question, schema, today=today, check=check, principal=me, session_id=sid
+        )
+        generated = written.generation
+        if generated.status is SqlStatus.CANNOT_ANSWER:
+            await self._close_without_answer(
+                Outcome.CANNOT_ANSWER,
+                generated.reason or "No table I can read answers this.",
+                Stage.QUERY,
+            )
+        if generated.status is SqlStatus.UNSUPPORTED:
+            lanes = MESSAGES[Outcome.NOT_AVAILABLE]
+            assert isinstance(lanes, dict)  # noqa: S101 - the table above
+            await self._close_without_answer(Outcome.NOT_AVAILABLE, lanes[Route.L2], Stage.QUERY)
+        if generated.status is not SqlStatus.OK:
+            raise HarnessError(f"SQL generation {generated.status.value}: {generated.reason}")
+        compiled = CompiledQuery(engine=schema.engine, statement=written.sql)
+        shown = ShownQuery(
+            source_id=schema.source_id, dialect=schema.engine, statement=compiled.statement
+        )
+
+        # the checks ran with each attempt above; this marks the stage for the stream
+        yield StatusEvent(stage=Stage.VALIDATE, message=STATUS[Stage.VALIDATE])
+        validation = written.validation
+        assert validation is not None  # noqa: S101 - set whenever the model wrote SQL
+        if not validation.ok:
+            refused = self._refusal(validation)
+            yield refused
+            codes = refused.code.removeprefix("refused:")
+            await self._record_failure(Stage.VALIDATE.value, f"{codes}; SQL: {compiled.statement}")
+            raise _TurnEndedError
+
+        yield StatusEvent(stage=Stage.EXECUTE, message=STATUS[Stage.EXECUTE])
+        key = ResultCache.statement_key(schema.source_id, compiled, me, lane.max_rows)
+        cached = await p._result_cache.get_key(key, max_age_s=self.max_age_s)
+        if cached is not None:
+            yield CacheEvent(kind="result", fetched_at=cached.fetched_at, age_s=cached.age_s)
+            execution = describe_rows(cached.result)
+        else:
+            execution = await p._executor.run_sql(
+                source,
+                compiled,
+                validation,
+                me,
+                max_rows=lane.max_rows,
+                timeout_s=lane.timeout_s,
+                session_id=sid,
+            )
+            await p._result_cache.put_key(key, execution.result)
+
+        yield StatusEvent(stage=Stage.COMPOSE, message=STATUS[Stage.COMPOSE])
+        answer = await p._composer.compose_rows(
+            question,
+            execution,
+            today=today,
+            source_id=schema.source_id,
+            tables=[t.name for t in schema.tables],
+            skill=generated.skill,
+            repairs=written.repairs,
+            fixes=written.fixes,
+            rows_scanned=validation.rows_scanned,
+            principal=me,
+            session_id=sid,
+        )
+        result = execution.result
+        yield ResultEvent(
+            columns=result.columns,
+            rows=result.rows,
+            truncated=result.truncated,
+            chart=execution.chart,
+            fields=sql_fields(result),
+            query=shown,
+        )
+        yield AnswerEvent(answer=answer)
+        await self._record_answer(result, answer)
 
     async def _investigate(self, question: str) -> AsyncIterator[AskEvent]:
         """L3: the question goes to the investigator (the Analyst agent); its plan streams as

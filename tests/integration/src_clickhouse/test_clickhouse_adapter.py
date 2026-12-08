@@ -1,6 +1,7 @@
 """T3: the ClickHouse adapter on the seed data, built exactly as the app builds it (entry
 point + .env.integration). Needs `make infra-up` and `make infra-seed`."""
 
+import re
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -96,7 +97,7 @@ def _column(table: str, name: str) -> list[object]:
 async def test_connection_reports_version_and_tables(clickhouse: SourceAdapter) -> None:
     check = await clickhouse.test_connection()
     assert check.ok
-    assert check.detail.startswith("ClickHouse 25.8")
+    assert re.match(r"ClickHouse \d+\.\d+", check.detail)  # the server's own version
     assert check.detail.endswith(f"{len(TABLES) + len(VIEWS)} tables in silver, bronze")
 
 

@@ -1,13 +1,16 @@
 """Checking the semantic model against what ingestion knows about the sources.
 
 **Errors** make a model unusable and block a save: an unregistered source, a table or column
-the catalog doesn't have, a type that doesn't fit (a time dimension on a text column, a sum
+the catalog doesn't have, a type that doesn't fit (a time dimension on a number column, a sum
 over strings), a metric filter on an unknown dimension, and broken joins (an unknown target,
 another source, missing columns, mismatched types, or a join a reviewer rejected), unknown
 vocabulary references and terms that mean two things.
 
 **Warnings** are worth a look but don't block: a join no inferred relationship supports, a
 column on an object the source has since dropped.
+
+A time dimension may read a text column: the warehouse stores many dates as text, and the
+generated Cube model parses them (a value that isn't a date reads as empty).
 """
 
 from collections import defaultdict
@@ -28,6 +31,8 @@ from harness.knowledge import type_family
 
 RELATIONSHIP_KIND = "relationship"
 TIME_FAMILIES = frozenset({"date", "datetime"})
+TEXT_FAMILIES = frozenset({"string"})
+"""A time dimension may read text holding dates; the generated model parses it."""
 NUMBER_FAMILIES = frozenset({"int", "decimal", "float"})
 BOOLEAN_FAMILIES = frozenset({"bool", "int"})
 
@@ -112,7 +117,7 @@ def _check_entity(
         if family is None:
             continue
         fits = {
-            DimensionType.TIME: family in TIME_FAMILIES,
+            DimensionType.TIME: family in TIME_FAMILIES | TEXT_FAMILIES,
             DimensionType.NUMBER: family in NUMBER_FAMILIES,
             DimensionType.BOOLEAN: family in BOOLEAN_FAMILIES,
             DimensionType.STRING: True,

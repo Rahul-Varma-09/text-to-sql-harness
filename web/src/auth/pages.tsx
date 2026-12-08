@@ -45,20 +45,20 @@ export function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-canvas p-4">
-      <div className="w-full max-w-sm space-y-6">
+    <main className="flex min-h-screen items-center justify-center bg-canvas bg-[radial-gradient(ellipse_at_top,var(--color-accent-soft),transparent_60%)] p-4">
+      <div className="w-full max-w-md space-y-7">
         <div className="flex flex-col items-center gap-3 text-center">
-          <span aria-hidden className="flex size-10 items-center justify-center rounded-lg bg-accent text-accent-fg">
+          <span aria-hidden className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-accent to-accent-hover text-white shadow-lg ring-1 ring-white/10">
             <Sparkles className="size-5" />
           </span>
           <div className="space-y-1">
-            <h1 className="text-xl font-semibold tracking-tight text-fg">{ui.appTitle}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-fg">{ui.appTitle}</h1>
             <p className="text-sm text-muted">Sign in with your work account.</p>
           </div>
         </div>
         <form
           onSubmit={(event) => void submit(event)}
-          className="space-y-4 rounded-lg border border-border bg-surface p-6 shadow-sm"
+          className="space-y-5 rounded-xl border border-border bg-surface p-8 shadow-lg"
         >
           <Field label="Email">
             <input className={input} type="email" autoComplete="username" required

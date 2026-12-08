@@ -13,7 +13,7 @@ def qdrant_vectors(settings: Settings) -> QdrantVectorStore:
     if stores.vector_url is None:
         raise ValueError("VECTOR_ADAPTER=qdrant needs VECTOR_URL")
     return QdrantVectorStore(
-        AsyncQdrantClient(url=stores.vector_url),
+        AsyncQdrantClient(url=stores.vector_url, timeout=stores.vector_timeout_s),
         Embedder(
             dense_model=stores.vector_dense_model,
             sparse_model=stores.vector_sparse_model if stores.vector_hybrid else None,
