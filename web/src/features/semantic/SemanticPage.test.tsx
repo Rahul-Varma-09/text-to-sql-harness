@@ -182,7 +182,32 @@ describe("semantic catalog", () => {
     renderApp(testConfig, SEMANTIC + "?view=issues");
     expect(await screen.findByRole("list", { name: "Issues" })).toHaveTextContent("order_date has no description");
     await userEvent.setup().click(screen.getByRole("button", { name: "Rebuild indexes" }));
-    expect(await screen.findByText(/Cards and the value index rebuilt/)).toBeInTheDocument();
+    const bar = await screen.findByRole("progressbar", { name: "Index rebuild progress" });
+    await waitFor(() => expect(bar).toHaveAttribute("aria-valuenow", "38"));
+    expect(screen.getByText("38%")).toBeInTheDocument();
+    expect(screen.getByText(/Embedding 40 cards · 20 of 53/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Rebuilding…" })).toBeDisabled();
+    expect(await screen.findByText(/4 of 40 cards embedded \(the rest were unchanged\); 12 new of 30 values embedded/, {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
     expect(backend.rebuilds).toBe(1);
+  });
+
+  it("lets a Domain Head pick metrics across entities and certify them in one go", async () => {
+    const backend = signedIn("domain_head");
+    renderApp(testConfig, SEMANTIC);
+    const user = userEvent.setup();
+    const orders = await panel("orders");
+    await user.click(within(orders).getByRole("button", { name: "select the 1 not yet certified" }));
+    await user.click(within(orders).getByRole("checkbox", { name: "Select revenue" }));
+    const bar = screen.getByRole("region", { name: "Bulk certification" });
+    expect(bar).toHaveTextContent("2 metrics selected · 1 already certified");
+    expect(within(orders).getByRole("checkbox", { name: "Select every metric of orders" })).toBeChecked();
+    fireEvent.change(within(bar).getByLabelText(/Note for all/), { target: { value: "quarterly review" } });
+    await user.click(within(bar).getByRole("button", { name: "Certify 1" }));
+    await waitFor(() => expect(within(orders).getByRole("row", { name: /order_count/ })).toHaveTextContent("certified"));
+    expect(backend.bulk).toEqual([{ refs: ["orders.order_count", "orders.revenue"], certified: true, note: "quarterly review" }]);
+    expect(screen.queryByRole("region", { name: "Bulk certification" })).not.toBeInTheDocument();
+    expect(backend.certifications).toEqual([]); // one bulk request, not one per metric
+    await expectAccessible(document.body);
   });
 });

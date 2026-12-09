@@ -50,6 +50,7 @@
     ],
     "pageSize": 25,
     "pollIntervalMs": 15000,
+    "progressPollMs": 50,
     "streamTransport": "sse",
     "tableVirtualizeAfter": 200,
     "theme": "default"

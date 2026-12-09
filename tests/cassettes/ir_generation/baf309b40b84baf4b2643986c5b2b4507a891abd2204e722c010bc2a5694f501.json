@@ -286,12 +286,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"status\": \"ok\", \"reason\": \"Counts vehicles whose city is Jaipur, using the vehicle count metric on the vehicles entity.\", \"query\": {\"version\": 1, \"metrics\": [\"vehicles.vehicle_count\"], \"dimensions\": [], \"filters\": [{\"member\": \"vehicles.city\", \"op\": \"equals\", \"values\": [\"Jaipur\"]}], \"time\": null, \"order_by\": [], \"limit\": null}}",
+    "text": "{\"status\": \"ok\", \"reason\": \"Counts vehicles whose city is Jaipur, using the vehicle count metric from the vehicles entity.\", \"query\": {\"version\": 1, \"metrics\": [\"vehicles.vehicle_count\"], \"dimensions\": [], \"filters\": [{\"member\": \"vehicles.city\", \"op\": \"equals\", \"values\": [\"Jaipur\"]}], \"time\": null, \"order_by\": [], \"limit\": null}}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 5788,
-      "output_tokens": 222
+      "output_tokens": 245
     }
   }
 }

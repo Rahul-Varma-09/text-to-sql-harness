@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"The total billed value of shipments across all dates is 107,318.55.\", \"key_findings\": [\"The total billed value of shipments is 107,318.55, summed across all dates in the data.\", \"The result is a single total with no breakdown by group, so there are no leaders or laggards to compare.\", \"The figure is based on the actual billed value recorded for each shipment.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How does billed value break down by carrier or shipment origin?\", \"What was the billed value of shipments in the most recent month?\"]}",
+    "text": "{\"headline\": \"The total billed value of shipments across all dates is 107,318.55.\", \"key_findings\": [\"Total billed value for all shipments across all dates is 107,318.55, summed from the actual billed value of each shipment.\", \"The result is a single overall figure with no breakdown by group, so no leading or lagging groups can be identified.\", \"The figure covers all dates in the data, so it is not limited to a particular period.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How does the billed value of shipments break down by month?\", \"Which shipment type or carrier accounts for the largest share of billed value?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2894,
-      "output_tokens": 184
+      "output_tokens": 203
     }
   }
 }

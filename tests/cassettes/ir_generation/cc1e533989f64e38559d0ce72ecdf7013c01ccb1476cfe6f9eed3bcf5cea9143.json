@@ -286,12 +286,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"status\": \"ok\", \"reason\": \"Count of customers grouped by customer segment.\", \"query\": {\"version\": 1, \"metrics\": [\"customers.customer_count\"], \"dimensions\": [\"customers.segment\"], \"filters\": [], \"time\": null, \"order_by\": [], \"limit\": null}}",
+    "text": "{\"status\": \"ok\", \"reason\": \"Number of customers per customer segment, counted from the customers entity.\", \"query\": {\"version\": 1, \"metrics\": [\"customers.customer_count\"], \"dimensions\": [\"customers.segment\"], \"filters\": [], \"time\": null, \"order_by\": [], \"limit\": null}}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 5798,
-      "output_tokens": 181
+      "output_tokens": 201
     }
   }
 }

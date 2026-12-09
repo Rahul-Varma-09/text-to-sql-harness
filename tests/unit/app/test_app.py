@@ -72,6 +72,7 @@ def test_runtime_config_shape(client: TestClient) -> None:
     assert body["ui"]["appTitle"] == "Ask your data"
     assert body["ui"]["features"][0] == "chat"
     assert body["ui"]["pollIntervalMs"] == 15000
+    assert body["ui"]["progressPollMs"] == 50
     assert body["auth"] == {"accessTtlS": 900, "refreshTtlS": 604800, "passwordMinLength": 12}
 
 

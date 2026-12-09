@@ -2,7 +2,7 @@
 
 import logging
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from functools import cached_property
 from pathlib import Path
@@ -13,9 +13,11 @@ from app.capabilities import build_capabilities
 from app.compilers import build_compiler
 from app.delivery import build_delivery
 from app.forecast import ChatForecasts, ForecastQueries
+from app.index_status import IndexProgress
 from app.insights import LayaReviewer, SweepQueries
 from app.llm import build_llm
 from app.orchestrators import Lane, build_orchestrators
+from app.refresh_gate import RefreshGate
 from app.sources import source_adapter_factory
 from app.stores import build_stores
 from app.vectors import build_vectors
@@ -156,6 +158,7 @@ from harness.semantic import (
     CardIndex,
     CardService,
     CubeModelWriter,
+    IndexRebuild,
     SemanticService,
     YamlSemanticStore,
 )
@@ -252,38 +255,66 @@ class Container:
     skill_slots: dict[str, ActiveSkill]
     """The pipeline's skills (P9.2): the pinned SKILL.md at build, then the registry's active
     version from start-up on, swapped by ``refresh_skills``."""
+    refresh_gate: RefreshGate = field(default_factory=RefreshGate)
+    index_progress: IndexProgress = field(default_factory=IndexProgress)
+    """Lets one rebuild of what derives from the semantic store run at a time."""
 
     @property
     def users(self) -> UserStore:
         return self.stores.users
 
     async def refresh_indexes(self) -> None:
-        """Bring the cards and value index up to date with the semantic store and catalog,
-        which may have changed while the app was down (a fresh vector store starts empty,
-        and retrieval would then see only names the question spells out). Cards are
-        re-embedded, values only when new; a failure is logged and leaves the old index."""
-        try:
-            result = await self.cards.refresh_all()
-        except Exception:
-            log.exception("refreshing the cards and value index failed")
-            return
-        log.info("retrieval indexes: %s", result)
+        """Bring the cards, the value index and the Cube model up to date with the semantic
+        store and catalog, which may have changed while the app was down (a fresh vector
+        store starts empty, and retrieval would then see only names the question spells out),
+        or on request (``POST /semantic/index/rebuild``). Only new or changed documents are
+        embedded. It goes through ``RefreshGate`` like a change does, so it never runs beside
+        another refresh, and reports progress; cached answers are kept (the model didn't
+        change). A failure is logged and leaves the old index."""
+        await self.refresh_gate.request(self._refresh_derived, values=True)
 
-    async def semantic_changed(self) -> None:
+    async def semantic_changed(self, *, values: bool = True) -> None:
         """Bring what is derived from the semantic store up to date after a change: the
-        cards and value index, and the Cube model. Runs in the background after a save; a
-        failure leaves the previous version in place and is logged, and the next change or
-        rebuild retries."""
+        cards, the value index (unless ``values`` is False: a certification changes no
+        value), the semantic cache (answers built on the old model are dropped) and the Cube
+        model. Runs in the background after a save, one run at a time: changes made during a
+        run are picked up by one more run after it (``RefreshGate``). A failure leaves the
+        previous version in place and is logged, and the next change or rebuild retries."""
+        self.refresh_gate.model_changed = True
+        await self.refresh_gate.request(self._refresh_derived, values=values)
+
+    def rebuild_requested(self) -> None:
+        """A rebuild was asked for: show it as queued until its run starts."""
+        self.index_progress.queue()
+
+    async def _refresh_derived(self, values: bool) -> None:
+        changed, self.refresh_gate.model_changed = self.refresh_gate.model_changed, False
+        progress = self.index_progress.start(values=values, at=self.clock.now())
+        progress.expect(1)  # the Cube model, regenerated last
+        result: IndexRebuild | None = None
+        error = ""
         try:
-            await self.cards.refresh_all()
-        except Exception:
+            if values:
+                result = await self.cards.refresh_all(progress)
+            else:
+                result = IndexRebuild(cards=await self.cards.refresh(progress), values=None)
+        except Exception as exc:
             log.exception("refreshing the cards and value index failed")
-        try:
-            dropped = await self.semantic_cache.invalidate()  # answers built on the old model
-            log.info("semantic change: %d cached answers dropped", dropped)
-        except Exception:
-            log.exception("clearing the semantic cache failed")
+            error = f"refreshing the cards and value index failed: {exc}"
+        else:
+            log.info("retrieval indexes: %s", result)
+        if changed:
+            try:
+                dropped = await self.semantic_cache.invalidate()  # built on the old model
+                log.info("semantic change: %d cached answers dropped", dropped)
+            except Exception:
+                log.exception("clearing the semantic cache failed")
+        progress.at("Regenerating the Cube model")
         await self.regenerate_cube_model()
+        progress.advance()
+        self.index_progress.finish(
+            at=self.clock.now(), result=result, error=error, more=self.refresh_gate.pending
+        )
 
     async def close_stores(self) -> None:
         """Close the stores once the cost writes still in flight have landed: the ledger

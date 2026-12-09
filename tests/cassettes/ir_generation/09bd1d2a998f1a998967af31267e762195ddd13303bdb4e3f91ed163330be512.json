@@ -286,12 +286,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"status\": \"ok\", \"reason\": \"Average order value across all orders, using the certified avg_order_value metric (AOV).\", \"query\": {\"version\": 1, \"metrics\": [\"orders.avg_order_value\"], \"dimensions\": [], \"filters\": [], \"time\": null, \"order_by\": [], \"limit\": null}}",
+    "text": "{\"status\": \"ok\", \"reason\": \"AOV is average order value, which maps to the certified orders.avg_order_value metric; no period or breakdown was given, so it is a single overall figure.\", \"query\": {\"version\": 1, \"metrics\": [\"orders.avg_order_value\"], \"dimensions\": [], \"filters\": [], \"time\": null, \"order_by\": [], \"limit\": null}}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 5783,
-      "output_tokens": 171
+      "output_tokens": 222
     }
   }
 }

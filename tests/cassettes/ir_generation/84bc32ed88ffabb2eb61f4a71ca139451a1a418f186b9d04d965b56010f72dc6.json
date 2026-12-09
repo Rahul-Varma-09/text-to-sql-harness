@@ -286,12 +286,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"status\": \"ok\", \"reason\": \"Lifetime revenue summed per customer segment, using the certified customers.lifetime_revenue metric with no time period.\", \"query\": {\"version\": 1, \"metrics\": [\"customers.lifetime_revenue\"], \"dimensions\": [\"customers.segment\"], \"filters\": [], \"time\": null, \"order_by\": [], \"limit\": null}}",
+    "text": "{\"status\": \"ok\", \"reason\": \"Lifetime revenue per customer segment, using the certified lifetime revenue metric on customers with no time period.\", \"query\": {\"version\": 1, \"metrics\": [\"customers.lifetime_revenue\"], \"dimensions\": [\"customers.segment\"], \"filters\": [], \"time\": null, \"order_by\": [], \"limit\": null}}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 5798,
-      "output_tokens": 361
+      "output_tokens": 255
     }
   }
 }

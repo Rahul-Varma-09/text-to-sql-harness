@@ -58,7 +58,7 @@ All are `runtime_checkable` Protocols, listed in `harness.core.PORTS`. I/O ports
 | `QueryCompiler` | P3.5 Cube | `compile(plan, principal)` (the source's SQL, `native` engine query), `execute(plan, principal)` (under `db_role`, `plan.limit` rows, `truncated`), `warm(db_roles)`; plans are `QueryPlan` (IR plus resolved dates, limits, member types, source) |
 | `CatalogStore` | P1.1 `adapter_store_postgres` | sources, ingest runs, objects and columns (with object hashes for incremental runs), latest column profiles, and artifacts keyed by (source, kind, subject) whose content changes create versions with evidence; identical content is not a new version |
 | `UserStore` | P1.1 `adapter_store_postgres` | users, refresh sessions, app-role to database-role mappings |
-| `AuditLog` | P2.7 `adapter_store_postgres` (`audit_log`, append-only) | `record` (append; duplicate ids refused), `entries(subject=, action_prefix=, limit=)` newest first, ties in recording order |
+| `AuditLog` | P2.7 `adapter_store_postgres` (`audit_log`, append-only) | `record` (append; duplicate ids refused), `entries(subject=, action_prefix=, limit=)` newest first, ties in recording order; `latest(subjects, action_prefix=)` the newest entry per subject in one read (Postgres: `DISTINCT ON` over the `(subject, at, seq)` index) |
 | `SemanticStore` | P2.5 `harness.semantic.YamlSemanticStore` | `load`, `put_entity`, `delete_entity`, `put_vocabulary` |
 | `StoreBundle` | `memory` (built in), `postgres` | `users` + `catalog`, `open()` / `close()`; chosen by `META_DB_ADAPTER` through the `t2s.stores` entry points |
 | `EventStore` | P3.9 Postgres | `append` with optimistic concurrency (`expected_last_seq`, `NEW_STREAM`), `read` by seq range |

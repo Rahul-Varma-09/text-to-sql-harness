@@ -286,12 +286,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"status\": \"ok\", \"reason\": \"Counts shipments whose customer city is Pune, using the shipment count metric with the shipment's own customer_city dimension filter.\", \"query\": {\"version\": 1, \"metrics\": [\"shipments.shipment_count\"], \"dimensions\": [], \"filters\": [{\"member\": \"shipments.customer_city\", \"op\": \"equals\", \"values\": [\"Pune\"]}], \"time\": null, \"order_by\": [], \"limit\": null}}",
+    "text": "{\"status\": \"ok\", \"reason\": \"Counts shipments whose customer city is Pune, using the shipment count metric filtered on the shipment's customer city.\", \"query\": {\"version\": 1, \"metrics\": [\"shipments.shipment_count\"], \"dimensions\": [], \"filters\": [{\"member\": \"shipments.customer_city\", \"op\": \"equals\", \"values\": [\"Pune\"]}], \"time\": null, \"order_by\": [], \"limit\": null}}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 5840,
-      "output_tokens": 150
+      "output_tokens": 219
     }
   }
 }

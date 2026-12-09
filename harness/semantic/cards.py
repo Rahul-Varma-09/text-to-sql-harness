@@ -13,12 +13,17 @@ Card text is written for both halves of hybrid search: identifiers are spelled o
 A card's id is ``<kind>:<ref>``; its metadata carries level, kind, ref, domain, source and
 whether it is certified, so searches can filter and results can be routed.
 
-``CardIndex.rebuild`` makes the collection match the cards exactly: it upserts every card
-and deletes the ones that no longer exist (an entity removed, a table now modelled).
+``CardIndex.rebuild`` makes the collection match the cards exactly. A stored document's id is
+the card id plus a hash of its text and metadata (``metric:orders.revenue#3f2a...``), so a
+rebuild embeds only cards that are new or changed (a certification changes one card, not all
+of them) and deletes the ids no card has any more (an entity removed, a card's text changed).
 """
 
-from collections import defaultdict
+import hashlib
+import json
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from enum import IntEnum, StrEnum
 
 from pydantic import NonNegativeInt, PositiveInt
@@ -28,13 +33,22 @@ from harness.core import (
     CoreModel,
     Entity,
     Metric,
+    Scalar,
     SearchHit,
     SemanticModel,
     SemanticStore,
     VectorDocument,
     VectorStore,
 )
-from harness.knowledge import CatalogBrowser, ObjectSummary, ValueIndex, ValueRebuild, column_key
+from harness.knowledge import (
+    CatalogBrowser,
+    ObjectSummary,
+    Progress,
+    ValueIndex,
+    ValueRebuild,
+    column_key,
+    upsert_in_batches,
+)
 
 CARDS_COLLECTION = "cards"
 
@@ -83,19 +97,18 @@ class Card(CoreModel):
         return LEVELS[self.kind]
 
     def document(self) -> VectorDocument:
-        return VectorDocument(
-            id=self.id,
-            text=self.text,
-            metadata={
-                "level": int(self.level),
-                "kind": self.kind.value,
-                "ref": self.ref,
-                "title": self.title,
-                "domain": self.domain,
-                "source": self.source,
-                "certified": self.certified,
-            },
-        )
+        metadata: dict[str, Scalar] = {
+            "level": int(self.level),
+            "kind": self.kind.value,
+            "ref": self.ref,
+            "title": self.title,
+            "domain": self.domain,
+            "source": self.source,
+            "certified": self.certified,
+        }
+        content = json.dumps({"text": self.text, **metadata}, sort_keys=True)
+        digest = hashlib.sha256(content.encode()).hexdigest()[:12]
+        return VectorDocument(id=f"{self.id}#{digest}", text=self.text, metadata=metadata)
 
 
 class CardHit(CoreModel):
@@ -114,7 +127,7 @@ class CardHit(CoreModel):
     def of(cls, hit: SearchHit) -> CardHit:
         meta = hit.metadata
         return cls(
-            id=hit.id,
+            id=hit.id.partition("#")[0],  # the card id, without the content hash
             score=hit.score,
             level=CardLevel(int(meta["level"])),
             kind=CardKind(str(meta["kind"])),
@@ -129,6 +142,8 @@ class CardHit(CoreModel):
 
 class RebuildResult(CoreModel):
     cards: NonNegativeInt
+    embedded: NonNegativeInt = 0
+    """New or changed cards (the rest were already indexed as they are)."""
     removed: NonNegativeInt
     by_kind: dict[str, NonNegativeInt]
 
@@ -297,17 +312,38 @@ class CardIndex:
         self._vectors = vectors
         self._collection = collection
 
-    async def rebuild(self, cards: Sequence[Card]) -> RebuildResult:
-        ids = [c.id for c in cards]
-        if duplicates := sorted({i for i in ids if ids.count(i) > 1}):
+    async def plan(self, cards: Sequence[Card]) -> CardPlan:
+        """What ``apply`` will change: the documents not yet indexed as they are, and the
+        indexed ids no card has any more."""
+        if duplicates := sorted(i for i, n in Counter(c.id for c in cards).items() if n > 1):
             raise ValueError(f"cards with the same id: {', '.join(duplicates)}")
-        stale = sorted(await self._vectors.ids(self._collection) - set(ids))
-        await self._vectors.upsert(self._collection, [c.document() for c in cards])
-        await self._vectors.delete(self._collection, stale)
+        documents = {d.id: d for d in (c.document() for c in cards)}
+        indexed = await self._vectors.ids(self._collection)
+        return CardPlan(
+            cards=tuple(cards),
+            fresh=tuple(d for i, d in documents.items() if i not in indexed),
+            stale=tuple(sorted(indexed - documents.keys())),
+        )
+
+    async def apply(self, plan: CardPlan, progress: Progress | None = None) -> RebuildResult:
+        """Embed the plan's new or changed cards (counted on ``progress``, which should already
+        expect ``len(plan.fresh)``) and delete the stale ones."""
+        await upsert_in_batches(
+            lambda batch: self._vectors.upsert(self._collection, batch), plan.fresh, progress
+        )
+        await self._vectors.delete(self._collection, list(plan.stale))
         by_kind = dict.fromkeys((k.value for k in CardKind), 0)
-        for card in cards:
+        for card in plan.cards:
             by_kind[card.kind.value] += 1
-        return RebuildResult(cards=len(cards), removed=len(stale), by_kind=by_kind)
+        return RebuildResult(
+            cards=len(plan.cards),
+            embedded=len(plan.fresh),
+            removed=len(plan.stale),
+            by_kind=by_kind,
+        )
+
+    async def rebuild(self, cards: Sequence[Card]) -> RebuildResult:
+        return await self.apply(await self.plan(cards))
 
     async def search(
         self,
@@ -330,6 +366,15 @@ class CardIndex:
             filters["source"] = source
         hits = await self._vectors.search(self._collection, query, top_k, filters or None)
         return [CardHit.of(h) for h in hits]
+
+
+@dataclass(frozen=True)
+class CardPlan:
+    """What a card rebuild will do (``CardIndex.plan``), worked out before any embedding."""
+
+    cards: tuple[Card, ...]
+    fresh: tuple[VectorDocument, ...]
+    stale: tuple[str, ...]
 
 
 class IndexRebuild(CoreModel):
@@ -373,13 +418,39 @@ class CardService:
         }
         return build_cards(await self._semantic.load(), tables)
 
-    async def refresh(self) -> RebuildResult:
-        return await self.index.rebuild(await self.cards())
+    async def refresh(self, progress: Progress | None = None) -> RebuildResult:
+        """Bring the cards up to date: only new or changed ones are embedded. ``progress``
+        learns how many, then counts them."""
+        if progress is not None:
+            progress.at("Reading the semantic model and catalog")
+        plan = await self.index.plan(await self.cards())
+        if progress is not None:
+            progress.expect(len(plan.fresh))
+            progress.at(f"Embedding {len(plan.fresh)} new or changed cards")
+        return await self.index.apply(plan, progress)
 
     async def refresh_values(self) -> ValueRebuild | None:
         if self.values is None:
             return None
         return await self.values.rebuild(dimension_columns(await self._semantic.load()))
 
-    async def refresh_all(self) -> IndexRebuild:
-        return IndexRebuild(cards=await self.refresh(), values=await self.refresh_values())
+    async def refresh_all(self, progress: Progress | None = None) -> IndexRebuild:
+        """Cards and the value index. Everything to embed is worked out first, so
+        ``progress`` knows the whole amount before the first batch."""
+        if progress is not None:
+            progress.at("Reading the semantic model and catalog")
+        cards = await self.index.plan(await self.cards())
+        values = (
+            await self.values.plan(dimension_columns(await self._semantic.load()))
+            if self.values is not None
+            else None
+        )
+        if progress is not None:
+            progress.expect(len(cards.fresh) + (len(values.fresh) if values else 0))
+            progress.at(f"Embedding {len(cards.fresh)} new or changed cards")
+        rebuilt = await self.index.apply(cards, progress)
+        if self.values is None or values is None:
+            return IndexRebuild(cards=rebuilt, values=None)
+        if progress is not None:
+            progress.at(f"Embedding {len(values.fresh)} new values")
+        return IndexRebuild(cards=rebuilt, values=await self.values.apply(values, progress))

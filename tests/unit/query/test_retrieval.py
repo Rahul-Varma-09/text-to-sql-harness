@@ -27,7 +27,7 @@ from harness.query import (
     mentioned,
     previous_members,
 )
-from harness.query.retrieval import _values
+from harness.query.retrieval import _partial_roots, _take_turns, _values
 from harness.semantic import CardIndex, build_cards, dimension_columns
 from testkit.catalogs import ingested_catalog
 from testkit.seed import TABLES, fake_tables
@@ -361,3 +361,38 @@ def test_no_budget_is_ever_exceeded(
         for e in found.entities
         for m in MODEL.entity(e).members()  # type: ignore[union-attr]
     }  # a member is shown only under its entity
+
+
+async def test_an_overflowing_budget_is_shared_so_every_entity_keeps_its_count() -> None:
+    """With many members the first entity used to fill the budget with all of its own, and a
+    later entity was shown with none: "how many trips" saw trips without trip_count."""
+    question = "how many trips and shipments last quarter"
+    tight = SETTINGS.model_copy(update={"budget_members": 300})
+    found = await _retrieve(question, tight)
+    _assert_within(found, tight)
+    assert found.dropped["members"] > 0
+    assert {"trips.trip_count", "shipments.shipment_count"} <= set(found.members)
+    small = await _retrieve(question, SETTINGS.model_copy(update={"budget_members": 80}))
+    assert {"trips.trip_count", "shipments.shipment_count"} <= set(small.members)
+
+
+def test_tiers_take_turns_across_entities() -> None:
+    assert _take_turns([["a1", "a2", "a3"], [], ["c1"]]) == ["a1", "c1", "a2", "a3"]
+    assert _take_turns([]) == []
+
+
+def test_without_a_root_the_entities_that_combine_are_named() -> None:
+    """A bare "asked from: none" read as "these never combine": trips with shipments then
+    went unanswered whenever an unrelated entity was shown beside them."""
+    assert _partial_roots(MODEL, ["trips", "vehicles", "customers"]) == "trips (with vehicles)"
+    assert _partial_roots(MODEL, ["trips", "customers"]) == ""
+
+
+async def test_an_overflowing_budget_keeps_the_dates_a_period_needs() -> None:
+    """An entity's metrics used to fill the budget before any of its time dimensions, so
+    "last month" had nothing to apply to (fc_scorecards: 135 certified metrics, no dates)."""
+    tight = SETTINGS.model_copy(update={"budget_members": 300})
+    found = await _retrieve("discounts given last month", tight)
+    _assert_within(found, tight)
+    assert found.dropped["members"] > 0
+    assert {"orders.discounts", "orders.order_date"} <= set(found.members)

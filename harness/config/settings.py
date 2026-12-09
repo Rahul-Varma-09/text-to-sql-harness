@@ -915,6 +915,8 @@ class UiSettings(BaseModel):
     currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
     stream_transport: Literal["sse", "websocket"]
     poll_interval_ms: PositiveInt
+    progress_poll_ms: PositiveInt
+    """How often a page checks on work it is showing progress for (an index rebuild)."""
     page_size: PositiveInt
     chart_renderer: Literal["chartjs", "uplot"]
     table_virtualize_after: PositiveInt

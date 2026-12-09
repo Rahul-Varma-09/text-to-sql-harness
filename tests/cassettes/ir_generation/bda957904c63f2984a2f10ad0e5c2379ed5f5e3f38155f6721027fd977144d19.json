@@ -286,12 +286,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"status\": \"ok\", \"reason\": \"Order count and total revenue broken down by order status, across all orders.\", \"query\": {\"version\": 1, \"metrics\": [\"orders.order_count\", \"orders.revenue\"], \"dimensions\": [\"orders.order_status\"], \"filters\": [], \"time\": null, \"order_by\": [], \"limit\": null}}",
+    "text": "{\"status\": \"ok\", \"reason\": \"Order count and total revenue for each order status, using the orders entity.\", \"query\": {\"version\": 1, \"metrics\": [\"orders.order_count\", \"orders.revenue\"], \"dimensions\": [\"orders.order_status\"], \"filters\": [], \"time\": null, \"order_by\": [], \"limit\": null}}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 5798,
-      "output_tokens": 257
+      "output_tokens": 248
     }
   }
 }

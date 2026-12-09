@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BadgeCheck, BookOpen, Boxes, FilePlus2, History, Layers, Plus, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
-import { useMemo, useState } from "react";
+import { BadgeCheck, BookOpen, Boxes, FilePlus2, History, Layers, Plus, RefreshCw, Trash2, TriangleAlert, X } from "lucide-react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 
 import { useApi } from "../../api";
@@ -19,6 +19,7 @@ import {
   KeyValues,
   Loading,
   PageHeader,
+  ProgressBar,
   ScrollRegion,
   SearchInput,
   StatTile,
@@ -30,11 +31,16 @@ import {
   aggregationText,
   auditKey,
   filterText,
+  INDEX_KEY,
+  isBusy,
   ISSUES_KEY,
+  metricRef,
   MODEL_KEY,
+  rebuildSummary,
   saveProblems,
   type AuditEntry,
   type Entity,
+  type IndexStatus,
   type Issue,
   type Metric,
   type Saved,
@@ -79,6 +85,121 @@ function useEditor() {
 function useRefresh() {
   const queries = useQueryClient();
   return () => queries.invalidateQueries({ queryKey: ["semantic"] });
+}
+
+/** Metrics picked for certifying in bulk (``entity.metric``), kept while moving between
+ * entities so a Domain Head can pick across several and certify them in one go. */
+interface Selection {
+  picked: ReadonlySet<string>;
+  toggle: (refs: string[], on: boolean) => void;
+  clear: () => void;
+}
+
+const SelectionContext = createContext<Selection>({ picked: new Set(), toggle: () => {}, clear: () => {} });
+
+function useSelectionState(): Selection {
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  return {
+    picked,
+    toggle: (refs, on) =>
+      setPicked((current) => {
+        const next = new Set(current);
+        for (const ref of refs) {
+          if (on) next.add(ref);
+          else next.delete(ref);
+        }
+        return next;
+      }),
+    clear: () => setPicked(new Set()),
+  };
+}
+
+/** The selected metrics' certification, all at once: one request, one note, one index
+ * refresh after it (the server's ``POST /semantic/certifications``). */
+function BulkCertifyBar({ model, onDone }: { model: SemanticModel; onDone: (message: string) => void }) {
+  const api = useApi();
+  const refresh = useRefresh();
+  const { picked, clear } = useContext(SelectionContext);
+  const [note, setNote] = useState("");
+  const refs = [...picked].map((ref) => {
+    const [entity = "", metric = ""] = ref.split(".");
+    return { entity, metric };
+  });
+  const certifiedNow = new Set(
+    model.entities.flatMap((e) => e.metrics.filter((m) => m.certified).map((m) => metricRef(e.name, m.name))),
+  );
+  const toCertify = refs.filter((r) => !certifiedNow.has(metricRef(r.entity, r.metric))).length;
+  const entities = new Set(refs.map((r) => r.entity)).size;
+  const bulk = useMutation({
+    mutationFn: (certified: boolean) => api.postJson<Metric[]>("semantic", "certifications", { certified, note, metrics: refs }),
+    onSuccess: async (metrics, certified) => {
+      clear();
+      setNote("");
+      onDone(`${certified ? "Certified" : "Withdrew certification of"} ${metrics.length} metric${metrics.length === 1 ? "" : "s"}. The search index is refreshing once for the whole batch.`);
+      await refresh();
+    },
+  });
+  if (picked.size === 0) return null;
+  return (
+    <div
+      role="region"
+      aria-label="Bulk certification"
+      className="sticky top-14 z-[15] flex flex-wrap items-end gap-3 rounded-lg border border-accent/40 bg-surface px-4 py-3 shadow-md"
+    >
+      <p className="text-sm text-fg">
+        <span className="font-medium">{picked.size}</span> metric{picked.size === 1 ? "" : "s"} selected
+        {entities > 1 && <> across {entities} entities</>}
+        {toCertify < picked.size && <span className="text-muted"> · {picked.size - toCertify} already certified</span>}
+      </p>
+      <div className="min-w-64 flex-1">
+        <Note value={note} onChange={setNote} label="Note for all of them (kept in the history)" />
+      </div>
+      <Button variant="primary" icon={BadgeCheck} disabled={bulk.isPending || toCertify === 0} onClick={() => bulk.mutate(true)}>
+        {bulk.isPending ? "Saving…" : `Certify ${toCertify}`}
+      </Button>
+      <Button disabled={bulk.isPending || toCertify === picked.size} onClick={() => bulk.mutate(false)}>
+        Withdraw {picked.size - toCertify}
+      </Button>
+      <Button icon={X} disabled={bulk.isPending} onClick={clear}>
+        Clear
+      </Button>
+      {bulk.isError && (
+        <div className="w-full">
+          <Problems error={bulk.error} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Where the latest index refresh stands, polled while one runs (``GET /semantic/index/rebuild``). */
+function useIndexStatus(enabled: boolean) {
+  const api = useApi();
+  const { ui } = useConfig();
+  return useQuery({
+    queryKey: INDEX_KEY,
+    queryFn: () => api.getJson<IndexStatus>("semantic", "index/rebuild"),
+    enabled,
+    refetchInterval: (query) => (isBusy(query.state.data) ? ui.progressPollMs : false),
+  });
+}
+
+function RebuildProgress({ status }: { status: IndexStatus }) {
+  const label = status.state === "queued" ? "Waiting to start…" : status.stage || "Starting…";
+  return (
+    <Card>
+      <div className="space-y-2" aria-live="polite">
+        <div className="flex items-baseline justify-between gap-3 text-sm">
+          <span className="font-medium text-fg">{status.values ? "Rebuilding the indexes" : "Refreshing the search cards"}</span>
+          <span className="text-muted">
+            {label}
+            {status.total > 0 && ` · ${status.done} of ${status.total}`}
+          </span>
+        </div>
+        <ProgressBar percent={status.percent} label="Index rebuild progress" />
+      </div>
+    </Card>
+  );
 }
 
 function IssueList({ issues, title }: { issues: Issue[]; title?: string }) {
@@ -242,14 +363,44 @@ function CertifyControl({ entity, metric }: { entity: Entity; metric: Metric }) 
 
 function MetricsTable({ entity }: { entity: Entity }) {
   const { canCertify } = useEditor();
+  const { picked, toggle } = useContext(SelectionContext);
   const certifier = canCertify(entity);
   if (entity.metrics.length === 0) return <p className="text-sm text-muted">No metrics.</p>;
+  const refs = entity.metrics.map((m) => metricRef(entity.name, m.name));
+  const allOn = refs.every((r) => picked.has(r));
+  const someOn = !allOn && refs.some((r) => picked.has(r));
+  const uncertified = entity.metrics.filter((m) => !m.certified).map((m) => metricRef(entity.name, m.name));
   return (
     <ScrollRegion label="Metrics table" className="rounded-md border border-border">
       <table aria-label="Metrics" className={table.table}>
         <thead className={table.head}>
           <tr>
-            <th className={table.th}>Metric</th>
+            {certifier && (
+              <th className={`${table.th} w-10`}>
+                <input
+                  type="checkbox"
+                  aria-label={`Select every metric of ${entity.name}`}
+                  checked={allOn}
+                  ref={(el) => {
+                    if (el) el.indeterminate = someOn;
+                  }}
+                  onChange={(e) => toggle(refs, e.target.checked)}
+                  className="accent-accent"
+                />
+              </th>
+            )}
+            <th className={table.th}>
+              Metric
+              {certifier && uncertified.length > 0 && (
+                <button
+                  type="button"
+                  className="ml-2 text-xs font-normal text-accent hover:underline"
+                  onClick={() => toggle(uncertified, true)}
+                >
+                  select the {uncertified.length} not yet certified
+                </button>
+              )}
+            </th>
             <th className={table.th}>Definition</th>
             <th className={table.th}>Description</th>
             <th className={table.th}>Certified</th>
@@ -259,6 +410,17 @@ function MetricsTable({ entity }: { entity: Entity }) {
         <tbody>
           {entity.metrics.map((m) => (
             <tr key={m.name} className={table.row}>
+              {certifier && (
+                <td className={table.td}>
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${m.name}`}
+                    checked={picked.has(metricRef(entity.name, m.name))}
+                    onChange={(e) => toggle([metricRef(entity.name, m.name)], e.target.checked)}
+                    className="accent-accent"
+                  />
+                </td>
+              )}
               <th scope="row" className={`${table.td} text-left font-normal`}>
                 <span className="font-mono text-xs font-medium text-fg">{m.name}</span>
                 {m.synonyms.length > 0 && <span className="block text-xs text-muted">also: {m.synonyms.join(", ")}</span>}
@@ -766,10 +928,27 @@ export function SemanticPage() {
   const [rebuilt, setRebuilt] = useState<string | null>(null);
   const model = useQuery({ queryKey: MODEL_KEY, queryFn: () => api.getJson<SemanticModel>("semantic", "model") });
   const issues = useQuery({ queryKey: ISSUES_KEY, queryFn: () => api.getJson<Issue[]>("semantic", "issues") });
+  const queries = useQueryClient();
+  const selection = useSelectionState();
+  const indexStatus = useIndexStatus(canEdit);
+  const busy = isBusy(indexStatus.data);
   const rebuild = useMutation({
-    mutationFn: () => api.postJson<Record<string, unknown>>("semantic", "index/rebuild"),
-    onSuccess: () => setRebuilt("Cards and the value index rebuilt; the Cube model regenerated."),
+    mutationFn: () => api.postJson<IndexStatus>("semantic", "index/rebuild"),
+    onSuccess: (status) => {
+      setRebuilt(null);
+      queries.setQueryData(INDEX_KEY, status); // polling starts at once
+    },
   });
+  // A run seen under way here that has now ended: say how it went.
+  const watching = useRef(false);
+  useEffect(() => {
+    const status = indexStatus.data;
+    if (isBusy(status)) watching.current = true;
+    else if (watching.current && status) {
+      watching.current = false;
+      setRebuilt(status.state === "failed" ? null : rebuildSummary(status.result));
+    }
+  }, [indexStatus.data]);
   const view = (params.get(VIEW_PARAM) ?? "entities") as View;
   const entities = model.data?.entities ?? [];
   const selected = params.get(ENTITY_PARAM) ?? entities[0]?.name ?? null;
@@ -796,20 +975,29 @@ export function SemanticPage() {
               <Button icon={FilePlus2} onClick={() => go({ view: "entities", entity: NEW_ENTITY })}>
                 New entity
               </Button>
-              <Button icon={RefreshCw} disabled={rebuild.isPending} onClick={() => rebuild.mutate()}>
-                {rebuild.isPending ? "Rebuilding…" : "Rebuild indexes"}
+              <Button icon={RefreshCw} disabled={rebuild.isPending || busy} onClick={() => rebuild.mutate()}>
+                {busy ? "Rebuilding…" : "Rebuild indexes"}
               </Button>
             </>
           )
         }
       />
-      {rebuilt && <Alert tone="success">{rebuilt}</Alert>}
+      {busy && indexStatus.data && <RebuildProgress status={indexStatus.data} />}
+      {rebuilt && !busy && <Alert tone="success">{rebuilt}</Alert>}
+      {indexStatus.data?.state === "failed" && <Alert>{indexStatus.data.error}</Alert>}
       {rebuild.isError && <Alert>{errorText(rebuild.error)}</Alert>}
       {model.isPending && <Loading>Loading the semantic model…</Loading>}
       {model.isError && <Alert>{errorText(model.error)}</Alert>}
       {issues.isError && <Alert>{errorText(issues.error)}</Alert>}
       {model.isSuccess && (
-        <>
+        <SelectionContext.Provider value={selection}>
+          <BulkCertifyBar
+            model={model.data}
+            onDone={(message) => {
+              setRebuilt(message);
+              void queries.invalidateQueries({ queryKey: INDEX_KEY });
+            }}
+          />
           <ModelStats model={model.data} issues={allIssues} />
           <Tabs<View>
             label="Semantic catalog sections"
@@ -871,7 +1059,7 @@ export function SemanticPage() {
               )}
             </Card>
           )}
-        </>
+        </SelectionContext.Provider>
       )}
     </section>
   );

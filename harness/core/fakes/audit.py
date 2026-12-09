@@ -1,6 +1,6 @@
 """In-memory AuditLog."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 
 from harness.core.errors import ConflictError
 from harness.core.ports.audit import AuditEntry
@@ -30,3 +30,13 @@ class InMemoryAuditLog:
         ]
         found.sort(key=lambda item: (item[1].at, item[0]), reverse=True)
         return tuple(e for _, e in found[:limit])
+
+    async def latest(
+        self, subjects: Collection[str], *, action_prefix: str | None = None
+    ) -> Mapping[str, AuditEntry]:
+        wanted = set(subjects)
+        found: dict[str, AuditEntry] = {}
+        for e in await self.entries(action_prefix=action_prefix, limit=len(self._entries) or 1):
+            if e.subject in wanted:
+                found.setdefault(e.subject, e)  # newest first: the first seen is the latest
+        return found

@@ -266,7 +266,9 @@ class Retriever:
     async def _search(
         self, question: str, top_k: int, level: CardLevel, domain: str | None = None
     ) -> list[CardHit]:
-        hits = await self._cards.search(question, top_k=top_k, level=level, domain=domain)
+        hits = await self._cards.search(
+            search_text(question), top_k=top_k, level=level, domain=domain
+        )
         return [h for h in hits if h.score > 0]
 
     def _render(
@@ -339,9 +341,9 @@ class Retriever:
                 shown_tables.pop()
             entity_budget.dropped += len(unmodelled) - len(shown_tables)
 
-            # members: searched hits first, then the rest of each shown entity's members
-            lines: dict[str, dict[str, str]] = {name: {} for name in headers}
-            order: list[str] = []
+            # members: searched hits first, then the rest of each shown entity's members;
+            # when they don't all fit, the rest take turns across entities (``_fair_order``)
+            candidates: dict[str, str] = {}
             for ref in _member_order(model, list(headers), member_scores):
                 owner, member_name = ref.split(".", 1)
                 entity = model.entity(owner)
@@ -349,7 +351,7 @@ class Retriever:
                 if entity is None or member is None:
                     continue
                 member_terms = terms.get(ref, [])
-                line = (
+                candidates[ref] = (
                     _metric_line(entity, member, member_terms)
                     if isinstance(member, Metric)
                     else _dimension_line(
@@ -359,8 +361,15 @@ class Retriever:
                         self._values.known_values(ref) if self._values and list_values else None,
                     )
                 )
+            ranked = list(candidates)
+            if sum(map(self.estimate, candidates.values())) > budgets[Stage.MEMBERS].limit:
+                ranked = _fair_order(model, list(headers), member_scores, set(candidates))
+            lines: dict[str, dict[str, str]] = {name: {} for name in headers}
+            order: list[str] = []
+            for ref in ranked:
+                line = candidates[ref]
                 if budgets[Stage.MEMBERS].fits(line):
-                    lines[owner][ref] = line
+                    lines[ref.split(".", 1)[0]][ref] = line
                     order.append(ref)
             for name, header in headers.items():
                 sections.append("\n".join([header, *lines[name].values()]))
@@ -402,6 +411,10 @@ class Retriever:
                 roots = ", ".join(plan.roots) if plan.roots else "none (ask about fewer entities)"
                 if join_budget.fits(line := f"A question over all of these is asked from: {roots}"):
                     join_lines.append(line)
+                # without this the model read "none" as: these entities never combine
+                groups = "" if plan.roots else _partial_roots(model, list(headers))
+                if groups and join_budget.fits(line := f"Fewer of them are asked from: {groups}"):
+                    join_lines.append(line)
                 sections.append("\n".join([heading, *join_lines]))
             plan = JoinPlan(roots=plan.roots, steps=tuple(kept_steps))
 
@@ -426,6 +439,25 @@ class Retriever:
 
 
 _WORD = re.compile(r"[a-z0-9]+")
+
+
+_PERIOD: Final = re.compile(
+    r"\b(?:(?:in|for|during|over|from)\s+)?(?:the\s+)?"
+    r"(?:last|this|next|previous|past|current|prior)\s+(?:\d+\s+)?"
+    r"(?:days?|weeks?|fortnights?|months?|quarters?|years?)\b"
+    r"|\b(?:yesterday|today|year to date|month to date|ytd|mtd|qtd)\b",
+    re.IGNORECASE,
+)
+
+
+def search_text(question: str) -> str:
+    """The question as the cards are searched with: relative periods ("last month", "this
+    quarter", "past 30 days") left out. The period is applied to a time dimension anyway,
+    and its words matched members named after them (``last_month``, ``last_date``), which
+    then outranked the entity the question is about. The model still reads the question
+    whole."""
+    stripped = re.sub(r"\s+", " ", _PERIOD.sub(" ", question)).strip(" ,")
+    return stripped if re.search(r"\w", stripped) else question
 
 
 def _singular(word: str) -> str:
@@ -488,6 +520,19 @@ def _fuse(scores: dict[str, float], ref: str, rank: int) -> None:
     scores[ref] = scores.get(ref, 0.0) + 1 / (RRF_K + rank + 1)
 
 
+def _partial_roots(model: SemanticModel, entities: Sequence[str]) -> str:
+    """For entities none of which reaches all the others: each one that reaches some of
+    them, with those it reaches, e.g. ``shipments (with trips); top90_shipments (with
+    shipments, trips)``."""
+    shown = [e for e in entities if model.entity(e) is not None]
+    groups = []
+    for name in shown:
+        reached = [e for e in shown if e != name and e in reach(model, name)]
+        if reached:
+            groups.append(f"{name} (with {', '.join(reached)})")
+    return "; ".join(groups)
+
+
 def _bridges(model: SemanticModel, ranked: Sequence[str]) -> list[str]:
     """When no retrieved entity reaches all the others, the one entity of the model that
     does (fewest entities reached, then name), so the question can be asked from it."""
@@ -498,6 +543,51 @@ def _bridges(model: SemanticModel, ranked: Sequence[str]) -> list[str]:
     if not candidates:
         return []
     return [min(candidates, key=lambda e: (len(reach(model, e)), e))]
+
+
+def _fair_order(
+    model: SemanticModel,
+    entities: Sequence[str],
+    scores: dict[str, float],
+    candidates: set[str],
+) -> list[str]:
+    """The order members are kept in when they don't all fit the budget: every shown
+    entity's row count first (one short line each, and ``how many ...?`` needs it), then the
+    searched members by score, then tiers that the entities take turns in, in rank order:
+    time dimensions (a period like "last month" needs one), join-key dimensions ("by FC"
+    needs ``fc_scorecards.fccode``), certified metrics, other metrics, the rest. So a large
+    first entity can't crowd out a later entity's count, its own dates (135 certified
+    metrics did), or leave another entity with nothing."""
+    shown = set(entities)
+    searched = sorted(
+        (r for r in scores if r.split(".", 1)[0] in shown and r in candidates),
+        key=lambda r: (-scores[r], r),
+    )
+    tiers: list[list[list[str]]] = [[], [], [], [], [], []]
+    for name in entities:
+        entity = model.entity(name)
+        if entity is None:
+            continue
+        keys = {k.column for j in entity.joins for k in j.keys}
+        own: list[list[str]] = [[], [], [], [], [], []]
+        for m in sorted(entity.metrics, key=lambda m: m.name):
+            row_count = m.aggregation.value == "count" and not m.filters
+            tier = 0 if row_count else 1 if m.certified else 2
+            own[tier].append(f"{name}.{m.name}")
+        for d in sorted(entity.dimensions, key=lambda d: d.name):
+            tier = 3 if d.type.value == "time" else 4 if d.column in keys else 5
+            own[tier].append(f"{name}.{d.name}")
+        for turns, refs in zip(tiers, own, strict=True):
+            turns.append(refs)
+    counts, certified, other, times, keyed, rest = (_take_turns(tier) for tier in tiers)
+    order = [*counts, *searched, *times, *keyed, *certified, *other, *rest]
+    return [r for r in dict.fromkeys(order) if r in candidates]
+
+
+def _take_turns(lists: Sequence[Sequence[str]]) -> list[str]:
+    """``[[a1, a2], [b1]]`` -> ``[a1, b1, a2]``."""
+    longest = max((len(items) for items in lists), default=0)
+    return [items[i] for i in range(longest) for items in lists if i < len(items)]
 
 
 def _member_order(

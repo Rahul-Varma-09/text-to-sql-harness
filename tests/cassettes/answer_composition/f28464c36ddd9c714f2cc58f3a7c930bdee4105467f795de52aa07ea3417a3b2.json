@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"153 orders have a status other than order_status_0, across all dates.\", \"key_findings\": [\"The total order count for orders whose status is not order_status_0 is 153, covering all dates.\", \"The order count is a certified measure: it counts every order row in the orders data that passes the status filter.\", \"The result is a single total with no breakdown by group or time period, so no further split is available in this answer.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How are these 153 orders split across the individual order statuses?\", \"How many orders are in order_status_0 for comparison?\", \"How many of these orders were placed in the last 3 months?\"]}",
+    "text": "{\"headline\": \"153 orders are not in order_status_0, across all dates.\", \"key_findings\": [\"The total order count, with the filter Order status is not order_status_0 and no date limit, is 153.\", \"The result is a single total with no breakdown by group, so there is no leader or laggard to compare.\", \"The count covers all dates in the data, so it is not limited to a recent period.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many of these 153 orders fall into each order status?\", \"How many orders were placed in the last 3 months outside order_status_0?\", \"What share of all orders do the 153 represent?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2885,
-      "output_tokens": 210
+      "output_tokens": 204
     }
   }
 }

@@ -1,6 +1,6 @@
 """AuditLog on Postgres: one append-only table (a trigger refuses updates and deletes)."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 
 from psycopg import errors
 from psycopg.rows import dict_row
@@ -51,3 +51,21 @@ class PostgresAuditLog:
                 )
             ).fetchall()
         return tuple(AuditEntry.model_validate(row) for row in rows)
+
+    async def latest(
+        self, subjects: Collection[str], *, action_prefix: str | None = None
+    ) -> Mapping[str, AuditEntry]:
+        wanted = sorted(set(subjects))
+        if not wanted:
+            return {}
+        async with self._pool.connection() as conn:
+            rows = await (
+                await conn.cursor(row_factory=dict_row).execute(
+                    "SELECT DISTINCT ON (subject) entry_id, at, actor, action, subject, details, "
+                    "note FROM audit_log WHERE subject = ANY(%(subjects)s) "
+                    "AND (%(prefix)s::text IS NULL OR starts_with(action, %(prefix)s)) "
+                    "ORDER BY subject, at DESC, seq DESC",
+                    {"subjects": wanted, "prefix": action_prefix},
+                )
+            ).fetchall()
+        return {row["subject"]: AuditEntry.model_validate(row) for row in rows}

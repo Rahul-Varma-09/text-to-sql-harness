@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"Total delivery charges collected across all dates were 103,882.63.\", \"key_findings\": [\"Total delivery charges collected over all dates came to 103,882.63, summed from the shipments records.\", \"The figure covers every shipment in the data, with no date restriction applied.\", \"The result is a single total with no breakdown by group, so no leaders or laggards can be identified from it.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How have delivery charges changed month by month?\", \"Which regions or carriers generated the most delivery charges?\"]}",
+    "text": "{\"headline\": \"Total delivery charges collected across all dates were 103,882.63.\", \"key_findings\": [\"Total delivery charges collected over all dates came to 103,882.63, summed from the delivery charges recorded on shipments.\", \"The figure is a single total across all dates, so no split by period, city or other group is available in this result.\", \"The result has one row, so there is no spread or variation to compare across groups.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How did delivery charges collected change month by month?\", \"Which cities or regions contributed the most delivery charges?\", \"How do delivery charges compare with revenue over the same period?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2893,
-      "output_tokens": 186
+      "output_tokens": 212
     }
   }
 }

@@ -2,9 +2,11 @@
 and the store written as files. Tests use a copy of the store in a temporary directory."""
 
 import shutil
+import time
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -60,6 +62,17 @@ async def _token(container: Container, role: Role, domain: str = "operations") -
     )
     pair = await container.auth.login(email, "correct horse battery", client=email)
     return {"Authorization": f"Bearer {pair.access_token}"}
+
+
+def _rebuilt(client: TestClient, path: str, headers: dict[str, str]) -> dict[str, Any]:
+    """The rebuild status once the run in the background has ended (start-up's refresh may
+    still hold the gate when a test asks for a rebuild; the request then folds into it)."""
+    for _ in range(200):
+        status: dict[str, Any] = client.get(f"{path}/index/rebuild", headers=headers).json()
+        if status["state"] in ("done", "failed"):
+            return status
+        time.sleep(0.005)
+    raise AssertionError(f"the rebuild didn't finish: {status}")
 
 
 async def _catalog_with_vehicles(container: Container) -> None:
@@ -181,7 +194,13 @@ async def test_cards_are_searched_rebuilt_and_kept_current(
     steward = await _token(container, Role.DATA_STEWARD)
     search = f"{path}/cards/search"
     assert client.post(f"{path}/index/rebuild", headers=analyst).status_code == 403
-    rebuilt = client.post(f"{path}/index/rebuild", headers=steward).json()["cards"]
+    assert client.get(f"{path}/index/rebuild", headers=analyst).status_code == 403
+    started = client.post(f"{path}/index/rebuild", headers=steward)
+    assert (started.status_code, started.json()["state"]) == (202, "queued")
+    finished = _rebuilt(client, path, steward)  # ran in the background
+    assert (finished["state"], finished["percent"], finished["values"]) == ("done", 100, True)
+    assert finished["done"] == finished["total"] >= 1  # what changed, plus the Cube model
+    rebuilt = finished["result"]["cards"]
     assert (rebuilt["removed"], rebuilt["by_kind"]["entity"], rebuilt["by_kind"]["table"]) == (
         0,
         7,
@@ -235,7 +254,8 @@ async def test_values_resolve_to_columns(
     )
     analyst = await _token(container, Role.ANALYST)
     steward = await _token(container, Role.DATA_STEWARD)
-    rebuilt = client.post(f"{path}/index/rebuild", headers=steward).json()
+    client.post(f"{path}/index/rebuild", headers=steward)
+    rebuilt = _rebuilt(client, path, steward)["result"]
     assert (rebuilt["values"]["columns"], rebuilt["values"]["values"]) == (1, 2)
 
     resolve = f"{path}/values/resolve"
@@ -277,3 +297,97 @@ async def test_saves_regenerate_the_cube_model(
         described = vehicles | {"description": "Every van and truck."}
         assert client.put(f"{path}/entities/vehicles", headers=steward, json=described).is_success
         assert "description: Every van and truck." in generated.read_text()  # in the background
+
+
+async def test_saves_rebuild_values_but_certifications_do_not(
+    container: Container, path: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A certification changes no dimension's values, so it rebuilds the cards and the Cube
+    model only; a saved entity may add dimensions, so it rebuilds the value index too."""
+    asked: list[bool] = []
+
+    async def semantic_changed(self: Container, *, values: bool = True) -> None:
+        asked.append(values)
+
+    monkeypatch.setattr(Container, "semantic_changed", semantic_changed)
+    await _catalog_with_vehicles(container)
+    with TestClient(create_app(container=container)) as client:
+        ops_head = await _token(container, Role.DOMAIN_HEAD, "operations")
+        url = f"{path}/entities/vehicles/metrics/vehicle_count/certification"
+        assert client.post(url, headers=ops_head, json={"certified": True}).status_code == 200
+        assert asked == [False]
+        editor = await _token(container, Role.DATA_STEWARD)
+        entity = client.get(f"{path}/entities/vehicles", headers=editor).json()
+        saved = client.put(f"{path}/entities/vehicles", headers=editor, json=entity)
+        assert saved.status_code == 200
+        assert asked == [False, True]
+
+
+async def test_many_metrics_are_certified_with_one_refresh(
+    container: Container, path: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[bool] = []
+
+    async def semantic_changed(self: Container, *, values: bool = True) -> None:
+        asked.append(values)
+
+    monkeypatch.setattr(Container, "semantic_changed", semantic_changed)
+    await _catalog_with_vehicles(container)  # only vehicles validates against this catalog
+    url = f"{path}/certifications"
+
+    def body(*refs: str, certified: bool = True) -> dict[str, object]:
+        pairs = [r.split(".") for r in refs]
+        return {"certified": certified, "metrics": [{"entity": e, "metric": m} for e, m in pairs]}
+
+    with TestClient(create_app(container=container)) as client:
+        ops_head = await _token(container, Role.DOMAIN_HEAD, "operations")
+        steward = await _token(container, Role.DATA_STEWARD)
+        assert (
+            client.post(url, headers=steward, json=body("vehicles.vehicle_count")).status_code
+            == 403
+        )
+        assert client.post(url, headers=ops_head, json=body()).status_code == 422
+        refused = client.post(
+            url, headers=ops_head, json=body("vehicles.vehicle_count", "orders.order_count")
+        )
+        assert refused.status_code == 403  # sales: not this Domain Head's
+        broken = client.post(
+            url, headers=ops_head, json=body("vehicles.vehicle_count", "trips.trip_count")
+        )
+        assert broken.status_code == 422  # trips' table isn't in this catalog
+        assert asked == []
+        vehicle = client.get(f"{path}/entities/vehicles", headers=steward).json()
+        assert not vehicle["metrics"][0]["certified"]  # all or nothing
+
+        done = client.post(url, headers=ops_head, json=body("vehicles.vehicle_count"))
+        assert done.status_code == 200
+        assert [(m["name"], m["certified"]) for m in done.json()] == [("vehicle_count", True)]
+        assert asked == [False]
+        withdrawn = client.post(
+            url,
+            headers=ops_head,
+            json=body("vehicles.vehicle_count", "trips.trip_count", certified=False),
+        )
+        assert [m["certified"] for m in withdrawn.json()] == [False, False]
+        assert asked == [False, False]  # one refresh per batch
+
+
+async def test_a_rebuild_keeps_cached_answers_but_a_change_drops_them(
+    container: Container, path: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dropped: list[str] = []
+
+    async def invalidate() -> int:
+        dropped.append("cache")
+        return 0
+
+    monkeypatch.setattr(container.semantic_cache, "invalidate", invalidate)
+    await _catalog_with_vehicles(container)
+    with TestClient(create_app(container=container)) as client:
+        steward = await _token(container, Role.DATA_STEWARD)
+        assert client.post(f"{path}/index/rebuild", headers=steward).status_code == 202
+        assert _rebuilt(client, path, steward)["state"] == "done"
+        assert dropped == []  # the model didn't change
+        vehicles = client.get(f"{path}/entities/vehicles", headers=steward).json()
+        assert client.put(f"{path}/entities/vehicles", headers=steward, json=vehicles).is_success
+        assert dropped == ["cache"]

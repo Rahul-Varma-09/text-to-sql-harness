@@ -1,0 +1,485 @@
+# Plan for scripts/dev_semantic_model.py: which silver objects become entities of the dev
+# semantic store, under what name and domain; the hub entities other entities join to; and the
+# filtered counts behind the usual rates (keyed by entity name). Starter entities (semantic/model)
+# keep their own name, domain and description: only their uncovered columns are added.
+source: dw_ch
+namespace: silver
+# Words of column names spelled out in generated descriptions, so questions in plain words
+# ("home delivery", "delivery associates") find the members.
+abbreviations:
+  hd: home delivery
+  pup: pick-up point
+  pups: pick-up points
+  da: delivery associate
+  das: delivery associates
+  fc: fulfilment centre
+  fcs: fulfilment centres
+  qty: quantity
+  csat: customer satisfaction
+  oos: out of stock
+hubs:
+  fulfilment_centres:
+    key: fc_code
+    columns:
+    - fc_code
+    - fccode
+  shipments:
+    key: shipment_id
+    columns:
+    - shipment_id
+    - shipmentid
+  trips:
+    key: trip_id
+    columns:
+    - trip_id
+    - tripid
+  vehicles:
+    key: vehicle_id
+    columns:
+    - vehicle_id
+    - vehicleid
+  employees:
+    key: employee_id
+    columns:
+    - employee_id
+  articles:
+    key: article_id
+    columns:
+    - article_id
+    - articleid
+skip:
+  sz_fc_master_01: same columns as sz_fc_master (fulfilment_centres)
+  sz_fc_mapping: same columns as fc_mapping
+  sz_resource_type_table: same columns as resource_type_table
+  sz_outofstockviewv2_local: same columns as sz_outofstockviewv2
+  sz_fcmaster_local: same columns as sz_fcmaster
+  sz_enterprise_employee_mv: materialised view, same columns as sz_employee
+  sz_da_productivity_mv: materialised view, same columns as sz_da_productivity
+  sz_resource_productivity_pc_mv: materialised view, same columns as sz_resource_productivity_pc
+entities:
+  customer_master:
+    entity: customers
+  sz_fc_master:
+    entity: fulfilment_centres
+  sz_items:
+    entity: items
+  order_summary:
+    entity: orders
+  sz_shipment:
+    entity: shipments
+  sz_trip:
+    entity: trips
+  sz_vehicle:
+    entity: vehicles
+  fc_mapping:
+    entity: fc_mappings
+    domain: operations
+    description: 'One row per fulfilment centre: its first FC, JIT code, location, city and city type.'
+    synonyms:
+    - fc locations
+  multi_trip_incentive_rule_config:
+    entity: multi_trip_incentive_configs
+    domain: operations
+    description: 'Multi-trip incentive settings per fulfilment centre and resource type: the days of the
+      month they apply and the incentive per shipment.'
+  oms_order_address:
+    entity: order_addresses
+    domain: sales
+    description: 'One row per order''s delivery address: city, state and pin code.'
+    synonyms:
+    - delivery addresses
+  resource_type_table:
+    entity: resource_types
+    domain: operations
+    description: The list of workforce resource types (delivery associate, shopper and so on).
+  sz_article:
+    entity: articles
+    domain: sales
+    description: 'One row per article (product): type, dimensions and weight.'
+    synonyms:
+    - products
+    - skus
+  sz_article_incentive_rules:
+    entity: article_incentive_rules
+    domain: operations
+    description: 'Weight-based incentive rules: the article weight threshold and incentive amount per
+      FC and resource type.'
+  sz_boxes:
+    entity: boxes
+    domain: operations
+    description: 'One row per box moved from a plant to a fulfilment centre: when it was created, loaded,
+      received and unloaded, and any exceptions.'
+    synonyms:
+    - totes
+  sz_customer_feedback:
+    entity: customer_feedback
+    domain: sales
+    description: 'One row per customer feedback on a delivery: service rating, delivery associate rating
+      and comments.'
+    synonyms:
+    - csat
+    - customer ratings
+    - feedback
+  sz_customer_penalty:
+    entity: customer_penalties
+    domain: operations
+    description: One row per shipment penalised after a customer complaint.
+  sz_customer_shipment_penalties:
+    entity: customer_shipment_penalties
+    domain: operations
+    description: One row per shipment penalty charged to a delivery associate on a trip.
+  sz_da_badge_unlock_mv:
+    entity: da_badge_unlocks
+    domain: operations
+    description: Badge unlock events for delivery associates (a materialised view over employee badge
+      history).
+  sz_da_daily_incentive:
+    entity: da_daily_incentives
+    domain: operations
+    description: 'One row per delivery associate per day: trips, shipments delivered by complexity, incentives
+      earned and penalties.'
+    synonyms:
+    - daily incentives
+  sz_da_incentive_rules:
+    entity: da_incentive_rules
+    domain: operations
+    description: 'Delivery associate incentive rules per FC, resource type, employment type and tenure:
+      thresholds and incentive per shipment complexity.'
+  sz_da_productivity:
+    entity: da_productivity
+    domain: operations
+    description: 'One row per fulfilment centre per day: delivery associates working and home deliveries
+      they made, by full-time, part-time and DCD.'
+    synonyms:
+    - delivery associate productivity
+  sz_da_rating:
+    entity: da_ratings
+    domain: operations
+    description: 'One row per delivery associate per day: number of customer ratings and their total.'
+    synonyms:
+    - delivery associate ratings
+  sz_delivery_exception_penalty:
+    entity: delivery_exception_penalties
+    domain: operations
+    description: Delivery exception penalty settings per fulfilment centre and resource type, with the
+      FC's details.
+  sz_driver:
+    entity: drivers
+    domain: operations
+    description: 'One row per vehicle driver: transporter, licence, city and status.'
+  sz_ecp_sto_pr_allocation_view_v1:
+    entity: stock_transfer_allocations
+    domain: operations
+    description: 'Stock transfer purchase requests per article: quantity requested, allocated and packed,
+      by FC and delivery plant.'
+    synonyms:
+    - sto allocations
+    - pr allocations
+  sz_employee:
+    entity: employees
+    domain: operations
+    description: 'One row per employee: joining and leaving dates, FC, role, job type, vendor and status.'
+    synonyms:
+    - staff
+    - workforce
+  sz_employee_badge:
+    entity: employee_badges
+    domain: operations
+    description: 'The badge ladder: each badge and level with the days of tenure it needs.'
+  sz_employee_badge_history:
+    entity: employee_badge_history
+    domain: operations
+    description: 'One row per employee badge event: badge and level changes, tenure, leave penalties and
+      loyalty stars.'
+    synonyms:
+    - badge history
+  sz_employee_badge_penalty_override:
+    entity: badge_penalty_overrides
+    domain: operations
+    description: HR overrides of an employee's badge penalty days.
+  sz_employee_daily_attendance:
+    entity: employee_attendance
+    domain: operations
+    description: 'One row per employee per day: present or on leave, log-in and log-out times, regularisation.'
+    synonyms:
+    - attendance
+  sz_employee_profile_records:
+    entity: employee_profiles
+    domain: operations
+    description: 'Employee profile snapshots: badge, tenure, experience and latest reward.'
+  sz_employee_rewards:
+    entity: employee_rewards
+    domain: operations
+    description: 'One row per reward given to an employee: type, badge and claim date.'
+    synonyms:
+    - rewards
+  sz_employee_rewards_mv:
+    entity: employee_rewards_view
+    domain: operations
+    description: Employee rewards (a materialised view over employee rewards).
+  sz_employee_roster:
+    entity: employee_rosters
+    domain: operations
+    description: 'One row per employee per day: the shift they are rostered on and its status.'
+    synonyms:
+    - roster
+  sz_employee_shift:
+    entity: employee_shifts
+    domain: operations
+    description: 'The shift definitions: start and end times and whether it is a night shift.'
+    synonyms:
+    - shifts
+  sz_fc_productivity:
+    entity: fc_productivity
+    domain: operations
+    description: 'One row per fulfilment centre per day: shipments delivered (home and pick-up point),
+      on time and late, and slot capacity set and consumed.'
+    synonyms:
+    - fc performance
+  sz_fc_tenure_config:
+    entity: fc_tenure_configs
+    domain: operations
+    description: 'FC tenure settings: the cycle threshold per configuration.'
+  sz_fc_master_da:
+    entity: fc_tenures
+    domain: operations
+    description: Fulfilment centres with their tenure band, used for delivery associate incentives.
+  sz_fcmaster:
+    entity: fc_master_records
+    domain: operations
+    description: Fulfilment centre master records as loaded from the source system (store id, timings,
+      type, location).
+  sz_fcscorecardview:
+    entity: fc_scorecards
+    domain: operations
+    description: 'One row per fulfilment centre per day: the FC scorecard (booked orders, CSAT, DA and
+      shopper productivity, delivery speed, slots, short crates and more).'
+    synonyms:
+    - scorecard
+  sz_fcscorecardview_v2:
+    entity: fc_scorecards_v2
+    domain: operations
+    description: 'FC scorecard, version 2: one row per FC per day with each section kept as text.'
+  sz_global_configs:
+    entity: global_configs
+    domain: operations
+    description: Global configuration values.
+  sz_incentive_period:
+    entity: incentive_periods
+    domain: operations
+    description: 'Incentive cycles per fulfilment centre and year: start and end dates.'
+  sz_itemsraw:
+    entity: raw_items
+    domain: sales
+    description: Order line items as loaded from the source system, with tax rates, prices, returns and
+      shortages.
+  sz_itemvendormapping:
+    entity: item_vendor_mappings
+    domain: operations
+    description: Which vendor supplies each article at each fulfilment centre.
+  sz_leave_threshold:
+    entity: leave_thresholds
+    domain: operations
+    description: Leave threshold days per fulfilment centre.
+  sz_mb51:
+    entity: material_postings
+    domain: operations
+    description: SAP MB51 material document postings per purchase order.
+    synonyms:
+    - mb51
+  sz_me2n:
+    entity: purchase_documents
+    domain: operations
+    description: 'SAP ME2N purchasing documents: plant, material and supplying vendor or plant.'
+    synonyms:
+    - me2n
+    - purchase orders
+  sz_monthly_da_incentive:
+    entity: monthly_da_incentives
+    domain: operations
+    description: 'One row per delivery associate per month: shipments delivered by complexity, present
+      days and incentives earned.'
+    synonyms:
+    - monthly incentives
+  sz_multi_trip_incentive_rule:
+    entity: multi_trip_incentive_rules
+    domain: operations
+    description: Multi-trip incentive rules per FC and resource type.
+  sz_ordersraw:
+    entity: raw_orders
+    domain: sales
+    description: 'Orders and shipments as loaded from the source system: every status, date, amount and
+      delivery detail.'
+  sz_outbounddelivery:
+    entity: outbound_deliveries
+    domain: operations
+    description: 'Outbound deliveries from plants: wave, pick zone and SAP and WMS status.'
+  sz_outofstockviewv2:
+    entity: stock_availability
+    domain: operations
+    description: 'One row per FC, day and article class: articles live and out of stock.'
+    synonyms:
+    - out of stock
+    - oos
+  sz_performance_categories:
+    entity: performance_categories
+    domain: operations
+    description: The list of performance categories.
+  sz_pickjobraw:
+    entity: pick_jobs
+    domain: operations
+    description: 'One row per pick job for a shipment: when it was assigned, picked, deposited and loaded,
+      and the items packed.'
+    synonyms:
+    - picking
+  sz_pincode_complexity_mapping:
+    entity: pincode_complexities
+    domain: operations
+    description: Delivery complexity (low, medium, high) of each pin code per fulfilment centre.
+  sz_pincode_incentive_rule:
+    entity: pincode_incentive_rules
+    domain: operations
+    description: Pin code complexity incentive and penalty rules per FC, resource type, employment type
+      and tenure.
+  sz_pricing_report:
+    entity: competitor_prices
+    domain: sales
+    description: Daily prices, MRPs and stock status of each SKU on DMart and competitors (Amazon, JioMart,
+      BigBasket, Zepto, Blinkit, Swiggy, Flipkart and others).
+    synonyms:
+    - pricing
+    - competitor pricing
+  sz_product_customers:
+    entity: online_customers
+    domain: sales
+    description: 'One row per online member: first and last order, order counts (home delivery and pick-up),
+      recency and frequency.'
+    synonyms:
+    - members
+  sz_product_orders:
+    entity: online_orders
+    domain: sales
+    description: 'One row per online order: cart total, delivery charges, items, payment type, slot and
+      pick-up node.'
+    synonyms:
+    - e-commerce orders
+  sz_region:
+    entity: regions
+    domain: operations
+    description: The region, state and city of each fulfilment centre.
+  sz_resource_level_productivity:
+    entity: resource_productivity
+    domain: operations
+    description: Productivity count per resource and day by resource type and job type.
+  sz_resource_productivity_pc:
+    entity: resource_plans
+    domain: operations
+    description: 'Monthly resources per FC and performance category: delivery associates, shoppers, refillers
+      and loaders (full and part time), vehicles.'
+    synonyms:
+    - resource planning
+  sz_resource_type_config:
+    entity: resource_type_configs
+    domain: operations
+    description: Threshold per resource type.
+  sz_shopper_productivity:
+    entity: shopper_productivity
+    domain: operations
+    description: 'One row per fulfilment centre per day: shoppers working, items and quantity packed,
+      cycle time and orders deposited.'
+    synonyms:
+    - picking productivity
+  sz_tat:
+    entity: vehicle_turnaround
+    domain: operations
+    description: 'One row per truck visit to a site: check-in and check-out and hours taken.'
+    synonyms:
+    - tat
+    - turnaround time
+  sz_top90_ds_report:
+    entity: top90_shipments
+    domain: operations
+    description: 'Shipment-level report for the top 90 delivery sites: order, delivery and slot times,
+      payment and invoice amount.'
+  sz_transporter:
+    entity: transporters
+    domain: operations
+    description: 'One row per transporter (vehicle provider): city and status.'
+    synonyms:
+    - vendors
+  sz_trip_scan_data:
+    entity: trip_scans
+    domain: operations
+    description: 'Trip scan events: trip status, vehicle, driver, boxes loaded and kilometres.'
+  sz_vehicle_checkin:
+    entity: vehicle_checkins
+    domain: operations
+    description: 'One row per vehicle check-in at a fulfilment centre: opening and closing kilometres
+      and time.'
+    synonyms:
+    - check-ins
+  sz_vehicle_productivity:
+    entity: vehicle_productivity
+    domain: operations
+    description: 'One row per FC, day and vehicle type: vehicles used, trips, planned orders and distance
+      to customers.'
+    synonyms:
+    - fleet productivity
+  sz_vehicle_type:
+    entity: vehicle_types
+    domain: operations
+    description: The vehicle types and their crate capacity.
+  sz_wcsreportdump:
+    entity: wcs_inventory
+    domain: operations
+    description: 'Warehouse control system inventory per plant and part: classification, status and maximum
+      quantity.'
+  sz_wfm_ed_status_updates:
+    entity: da_status_updates
+    domain: operations
+    description: Status updates of delivery associates on trips (workforce app).
+  vehicle_event_errors:
+    entity: vehicle_event_errors
+    domain: operations
+    description: Errors when processing vehicle events.
+  vehiclecheckin_event_errors:
+    entity: vehicle_checkin_event_errors
+    domain: operations
+    description: Errors when processing vehicle check-in events.
+  vehicletype_event_errors:
+    entity: vehicle_type_event_errors
+    domain: operations
+    description: Errors when processing vehicle type events.
+counts:
+  employees:
+  - name: active_employees
+    dimension: is_active
+    description: Employees currently active (headcount).
+  - name: leavers
+    dimension: last_working_date
+    op: is_set
+    description: Employees with a last working date (who have left).
+  employee_attendance:
+  - name: present_days
+    dimension: is_present
+    description: Employee-days marked present.
+  - name: leave_days
+    dimension: on_leave
+    description: Employee-days on leave.
+  - name: regularised_days
+    dimension: is_regularized
+    description: Employee-days whose attendance was regularised.
+  employee_rosters:
+  - name: night_shifts
+    dimension: is_night_shift
+    description: Rostered night shifts.
+  employee_badge_history:
+  - name: badge_changes
+    dimension: is_badge_change
+    description: Badge events that changed the badge.
+  - name: level_changes
+    dimension: is_level_change
+    description: Badge events that changed the badge level.
+  - name: penalty_events
+    dimension: on_penality
+    description: Badge events while the employee was on a leave penalty.

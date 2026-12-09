@@ -14,7 +14,7 @@ members are `entity.member`).
 
 | Name | Purpose |
 | --- | --- |
-| `SemanticService(store, catalog, audit, clock)` | `model()`, `issues()`, `entity(name)`, `put_entity`, `delete_entity`, `put_vocabulary` (each with `actor`, `note`), `certify(entity, metric, certified=, actor=, domains=)`, `audit_trail(subject)`, `join_path(from, to)`: every change validated and audited |
+| `SemanticService(store, catalog, audit, clock)` | `model()`, `issues()`, `entity(name)`, `put_entity`, `delete_entity`, `put_vocabulary` (each with `actor`, `note`), `certify(entity, metric, certified=, actor=, domains=)`, `certify_many([(entity, metric), ...], certified=, actor=, domains=)` (all or none), `audit_trail(subject)`, `join_path(from, to)`: every change validated and audited |
 | `CertificationDeniedError`, `definition(metric)` | Not the owning Domain Head (403); what a certification vouches for |
 | `YamlSemanticStore(directory)` | The store as YAML files under `SEMANTIC_STORE_DIR` |
 | `validate(model, catalog) -> list[Issue]`, `Issue`, `errors` | The model checked against what ingestion knows |
@@ -52,6 +52,11 @@ semantic/model/                 (SEMANTIC_STORE_DIR)
 Writes are atomic (temporary file, then rename) and leave defaults out. A file whose name or
 folder doesn't match the entity inside it is refused with its path.
 
+Reads parse with libyaml (`yaml.CSafeLoader`) and keep the parsed model until a file changes:
+each read compares every file's size, mtime and inode, so the several reads a page view or a
+certification makes cost a `stat` per file, not a parse of the whole model (about 0.35 s for
+77 entities before). A file edited by hand is still picked up on the next read.
+
 ## API
 
 At `<prefix><ROUTE_SEMANTIC>`: `GET /model`, `GET /issues`, `GET /entities/{name}`,
@@ -76,8 +81,15 @@ and admins (422 with `issues` when a change adds errors; the warnings left other
 - **Hand edits can't certify.** A metric marked `certified: true` in the files without a
   certification on record for its current definition and domain is an error in `issues()`
   (`certification_not_on_record`).
+- **Many at once.** `certify_many` takes metrics of any entities, all or none: if any is
+  missing, outside the caller's domains, or (to certify) in an entity with errors, nothing
+  changes. Each changed entity is written once, each changed metric gets its own audit entry
+  with the one note, and metrics already so are left alone.
+- **One audit read.** `issues()` checks every certified metric against the log with one
+  `AuditLog.latest(subjects)` call (the newest entry per subject), not one query per metric.
 - API: `POST /entities/{name}/metrics/{metric}/certification` `{certified, note}` (Domain Heads;
-  403 for other domains); `GET /audit?subject=&limit=` (stewards, domain heads, admins); a
+  403 for other domains); `POST /certifications` `{certified, note, metrics: [{entity, metric}]}`
+  for a batch, answered with the metrics as they now are and followed by one index refresh; `GET /audit?subject=&limit=` (stewards, domain heads, admins); a
   `note` query parameter on `PUT`/`DELETE` goes into the audit entry.
 
 ## Cards (P2.8)
@@ -97,10 +109,24 @@ kept current by `CardService.refresh()`:
   for keywords; members carry their entity's synonyms ("dark store" on `fc_count`).
 - Metadata: `level`, `kind`, `ref`, `title`, `domain`, `source`, `certified`; searches filter on
   level, kind, domain and source.
-- `rebuild` makes the collection match the cards exactly (upserts all, deletes stale ids).
-- The API refreshes the cards and the value index in the background after every semantic change
-  and certification. `POST /index/rebuild` (stewards, domain heads, admins) rebuilds both now,
-  e.g. after an ingestion run; `GET /cards/search?q=&level=&kind=&domain=&top_k=` searches
+- `rebuild` makes the collection match the cards exactly. A stored id is the card id plus a hash
+  of its text and metadata (`metric:orders.revenue#3f2a…`), so only new or changed cards are
+  embedded and ids no card has any more are deleted: a certification re-embeds about three cards
+  (its metric's, and the entity and domain cards that count certified metrics), not all 2,000 of
+  a 77-entity model. `plan(cards)` / `apply(plan, progress)` split it for progress reporting;
+  search hits give the card id without the hash.
+- The API refreshes the cards and the value index in the background after every semantic change,
+  and the cards alone after a certification (it changes no value). One refresh runs at a time:
+  changes made during a run share one more run after it (`app/refresh_gate.py`), so a burst of
+  certifications on a large model starts two runs, not one each. `POST /index/rebuild` (stewards,
+  domain heads, admins) starts a full rebuild in the background (202, e.g. after an ingestion
+  run) and `GET /index/rebuild` reports where the latest run stands (`app/index_status.py`):
+  state (`queued`, `running`, `done`, `failed`), stage, units done of the total, percent, and
+  when finished what it rebuilt or why it failed. Everything to embed is worked out first
+  (`CardService.refresh_all(progress)`, `ValueIndex.plan` then `apply`) and embedded in batches
+  of `EMBED_BATCH` (`harness/knowledge/progress.py`), so the total is known before the first
+  batch and the percent only goes up. Start-up's refresh goes through the same gate and shows on
+  the same status; it and `POST /index/rebuild` keep cached answers, while a change drops them; `GET /cards/search?q=&level=&kind=&domain=&top_k=` searches
   (readers).
 - With `VECTOR_ADAPTER=qdrant` the search is hybrid (dense + BM25, RRF). The recall test
   (`tests/integration/vector_qdrant/test_card_recall.py`) asks 22 business questions against

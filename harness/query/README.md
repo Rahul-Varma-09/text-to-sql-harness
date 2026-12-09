@@ -130,7 +130,22 @@ Not in the semantic layer: dw_ch.silver.sz_employee
 ```
 
 Members are listed as searched hits first, then the rest of each shown entity's members
-(certified metrics, other metrics, time dimensions, the rest).
+(certified metrics, other metrics, time dimensions, the rest). When they don't all fit the
+member budget, every shown entity's row count goes first, then the searched hits, then the
+entities take turns tier by tier (time dimensions, join-key dimensions, certified metrics,
+other metrics, the rest), so a large entity can't crowd out a later one (with a 77-entity
+model, `shipments`' 160 members used to leave `trips` without `trip_count`, and
+`fc_scorecards`' 135 certified metrics left it no date for "last month" and no `fccode`
+for "by FC").
+
+The cards are searched without relative periods ("last month", "this quarter", "past 30
+days", `search_text`): their words matched members named after them (`last_month`,
+`last_date`), which then outranked the entity the question is about. The question itself
+still reaches the model whole.
+
+When no shown entity reaches all the others, a further line names the ones that combine:
+`Fewer of them are asked from: shipments (with trips)`. Without it the model read "asked
+from: none" as "these never combine" and dropped half of "trips and shipments delivered".
 
 **Budgets:**
 - Each stage has a budget (`RETRIEVAL_BUDGET_DOMAINS`, `_ENTITIES`, `_MEMBERS`, `_VALUES`,

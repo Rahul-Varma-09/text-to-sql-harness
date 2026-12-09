@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"Total revenue across all dates is 4,741,369.90.\", \"key_findings\": [\"Total revenue for all dates is 4,741,369.90, the sum of total amount charged for orders.\", \"The figure covers all dates in the data, with no period filter applied.\", \"The result is a single total, so no breakdown by group or time is available from this answer.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How has revenue changed month by month?\", \"What is revenue broken down by customer city?\", \"What was revenue over the previous 3 months?\"]}",
+    "text": "{\"headline\":\"Total revenue across all dates is 4,741,369.90.\",\"key_findings\":[\"Total revenue for all dates is 4,741,369.90, summed from the total amount charged on orders.\",\"The result is a single figure, so there is no breakdown by group in this answer.\",\"The revenue figure is certified.\"],\"breakdown\":\"\",\"trend\":\"\",\"follow_ups\":[\"How has revenue changed month by month?\",\"What is revenue broken down by customer city?\",\"What was revenue over the last 3 months?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2889,
-      "output_tokens": 185
+      "output_tokens": 164
     }
   }
 }

@@ -2,7 +2,7 @@ import { http, HttpResponse, type HttpHandler } from "msw";
 
 import { createApiClient } from "../api";
 import type { RuntimeConfig } from "../config";
-import type { AuditEntry, Entity, Issue, Metric, SemanticModel, Vocabulary } from "../features/semantic/api";
+import type { AuditEntry, Entity, IndexStatus, Issue, Metric, SemanticModel, Vocabulary } from "../features/semantic/api";
 
 const T0 = "2026-12-01T02:00:00Z";
 
@@ -86,6 +86,39 @@ export class FakeSemanticBackend {
     { entry_id: "a1", at: T0, actor: "user:u-9", action: "semantic.metric.certify", subject: "orders.revenue", details: {}, note: "matches finance" },
   ];
   rebuilds = 0;
+  /** Bulk requests (POST /certifications), each with the metrics it named. */
+  readonly bulk: { refs: string[]; certified: boolean; note: string }[] = [];
+  /** The index refresh: a rebuild is queued, then reports one step of progress per poll. */
+  private index: IndexStatus = FakeSemanticBackend.status("idle");
+
+  private static status(state: IndexStatus["state"], extra: Partial<IndexStatus> = {}): IndexStatus {
+    return { state, stage: "", done: 0, total: 0, percent: 0, values: true, started_at: null, finished_at: null, result: null, error: "", ...extra };
+  }
+
+  private poll(): IndexStatus {
+    const now = this.index;
+    if (now.state === "queued") this.index = FakeSemanticBackend.status("running", { stage: "Embedding 40 cards", done: 20, total: 53, percent: 38 });
+    else if (now.state === "running") {
+      this.index = FakeSemanticBackend.status("done", {
+        stage: "Done",
+        done: 53,
+        total: 53,
+        percent: 100,
+        result: { cards: { cards: 40, embedded: 4, removed: 1, by_kind: {} }, values: { columns: 3, values: 30, embedded: 12, removed: 0 } },
+      });
+    }
+    return now;
+  }
+
+  private setCertified(refs: Set<string>, certified: boolean) {
+    this.model = {
+      ...this.model,
+      entities: this.model.entities.map((e) => ({
+        ...e,
+        metrics: e.metrics.map((m) => (refs.has(`${e.name}.${m.name}`) ? { ...m, certified } : m)),
+      })),
+    };
+  }
 
   constructor(
     private readonly config: RuntimeConfig,
@@ -148,10 +181,27 @@ export class FakeSemanticBackend {
         };
         return HttpResponse.json(updated);
       }),
+      http.post(at("certifications"), async ({ request }) => {
+        const body = (await request.json()) as { certified: boolean; note: string; metrics: { entity: string; metric: string }[] };
+        const found = body.metrics.map(({ entity, metric }) => {
+          const e = this.model.entities.find((x) => x.name === entity);
+          return { e, m: e?.metrics.find((x) => x.name === metric) };
+        });
+        if (found.some(({ e, m }) => !e || !m)) return HttpResponse.json({ detail: "no such metric" }, { status: 404 });
+        const outside = found.find(({ e }) => e && !this.domains().includes(e.domain));
+        if (outside?.e) return HttpResponse.json({ detail: `only the ${outside.e.domain} Domain Head certifies it` }, { status: 403 });
+        const refs = body.metrics.map(({ entity, metric }) => `${entity}.${metric}`);
+        this.bulk.push({ refs, certified: body.certified, note: body.note });
+        this.setCertified(new Set(refs), body.certified);
+        this.index = FakeSemanticBackend.status("queued", { values: false });
+        return HttpResponse.json(found.map(({ m }) => ({ ...m, certified: body.certified })));
+      }),
       http.post(at("index/rebuild"), () => {
         this.rebuilds += 1;
-        return HttpResponse.json({ cards: 40, values: 12 });
+        this.index = FakeSemanticBackend.status("queued");
+        return HttpResponse.json(this.index, { status: 202 });
       }),
+      http.get(at("index/rebuild"), () => HttpResponse.json(this.poll())),
     ];
   }
 }

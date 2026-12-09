@@ -317,8 +317,8 @@ def test_the_worker_runs_real_ingestion(settings: Settings, telemetry: Telemetry
     assert latest.status is RunStatus.SUCCEEDED
     assert latest.stats["objects"] == 1
     # the worker brings what follows the catalog up to date: the new table has a card
-    cards = asyncio.run(container.vectors.ids("cards"))
-    assert "table:dw_ch.silver.sz_region" in cards
+    stored = asyncio.run(container.vectors.ids("cards"))  # card id + "#" + content hash
+    assert "table:dw_ch.silver.sz_region" in {i.partition("#")[0] for i in stored}
 
 
 def test_recalibration_is_scheduled_and_runs_per_source(settings: Settings) -> None:

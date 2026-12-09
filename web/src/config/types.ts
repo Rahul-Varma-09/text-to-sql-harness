@@ -49,6 +49,8 @@ export interface RuntimeConfig {
     readonly currency: string;
     readonly streamTransport: "sse" | "websocket";
     readonly pollIntervalMs: number;
+    /** How often a progress bar checks on its work (UI_PROGRESS_POLL_MS). */
+    readonly progressPollMs: number;
     readonly pageSize: number;
     readonly chartRenderer: "chartjs" | "uplot";
     readonly tableVirtualizeAfter: number;

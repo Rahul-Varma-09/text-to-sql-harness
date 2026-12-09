@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"Across all dates there are 45 vehicles, and vehicle_type_2 is the largest group with 15, 33.3% of the total.\", \"key_findings\": [\"The total vehicle count across all dates is 45, spread over 5 vehicle type rows.\", \"**vehicle_type_2** is the largest group with 15 vehicles, 33.3% of the total.\", \"**vehicle_type_3** and **vehicle_type_0** each hold 10 vehicles, 22.2% of the total apiece.\", \"**vehicle_type_1** has 7 vehicles, 15.6% of the total, and is the smallest named type.\", \"The spread is moderate: counts range from 3 to 15, with a mean of 9 per row.\", \"1 row has no value for Vehicle type; its 3 vehicles (6.7% of the total) can't be attributed to a type.\"], \"breakdown\": \"The vehicles are spread across several types with no single type dominating. vehicle_type_2 leads with 15 vehicles (33.3%), followed by vehicle_type_3 and vehicle_type_0 at 10 each (22.2% apiece). vehicle_type_1 has 7 (15.6%). The unattributed group, shown as (no value), holds 3 vehicles (6.7%), the smallest share in the result.\", \"trend\": \"\", \"follow_ups\": [\"How does the vehicle count break down by another dimension, such as location or owner?\", \"What are the vehicles recorded under (no value) for Vehicle type?\", \"Why does vehicle_type_2 have more vehicles than the other types?\"]}",
+    "text": "{\"headline\":\"There are 45 vehicles in total across 5 vehicle types, and vehicle_type_2 has the most with 15, 33.3% of the total.\",\"key_findings\":[\"The fleet totals 45 vehicles across all vehicle types, with no date filter applied.\",\"**vehicle_type_2** is the largest group with 15 vehicles, 33.3% of the total.\",\"**vehicle_type_3** and **vehicle_type_0** each have 10 vehicles, 22.2% of the total apiece.\",\"**vehicle_type_1** has 7 vehicles, 15.6% of the total, making it the smallest named type.\",\"The spread is moderate: counts range from 3 to 15 per row, with a mean of 9 per row.\",\"1 row has no vehicle type; its 3 vehicles (6.7% of the total) can't be attributed to a type.\"],\"breakdown\":\"Vehicles are spread across several types with no single type dominating. vehicle_type_2 leads with 33.3% of the total, while vehicle_type_3 and vehicle_type_0 each hold 22.2%. vehicle_type_1 trails the named types with 15.6%. The unattributed group accounts for 6.7% of vehicles, the smallest share in the result.\",\"trend\":\"\",\"follow_ups\":[\"How does the vehicle count break down by vehicle type over a specific period?\",\"What are the details of the vehicles that have no vehicle type recorded?\",\"How do vehicle counts compare between vehicle_type_2 and vehicle_type_0 over time?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 3124,
-      "output_tokens": 521
+      "output_tokens": 503
     }
   }
 }

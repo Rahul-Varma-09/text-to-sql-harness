@@ -286,12 +286,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"status\": \"ok\", \"reason\": \"Billed value and booked value of shipments, broken down by customer type.\", \"query\": {\"version\": 1, \"metrics\": [\"shipments.billed_value\", \"shipments.booked_value\"], \"dimensions\": [\"shipments.customer_type\"], \"filters\": [], \"time\": null, \"order_by\": [], \"limit\": null}}",
+    "text": "{\"status\": \"ok\", \"reason\": \"Billed value and booked value of shipments, broken down by customer type, across all time.\", \"query\": {\"version\": 1, \"metrics\": [\"shipments.billed_value\", \"shipments.booked_value\"], \"dimensions\": [\"shipments.customer_type\"], \"filters\": [], \"time\": null, \"order_by\": [], \"limit\": null}}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 5795,
-      "output_tokens": 210
+      "output_tokens": 323
     }
   }
 }

@@ -14,7 +14,14 @@ from harness.core import (
     Scalar,
     VectorDocument,
 )
-from harness.knowledge import VALUES_COLLECTION, ValueIndex, ValueMatch
+from harness.knowledge import (
+    EMBED_BATCH,
+    VALUES_COLLECTION,
+    Progress,
+    ValueIndex,
+    ValueMatch,
+    upsert_in_batches,
+)
 from harness.knowledge.values import indexable, mentions
 from harness.semantic import (
     CardIndex,
@@ -172,3 +179,61 @@ async def test_refreshed_with_the_cards() -> None:
     assert rebuilt.cards.cards > 0
     without = CardService(InMemorySemanticStore(model), catalog, CardIndex(vectors))
     assert (await without.refresh_all()).values is None
+
+
+async def test_a_full_refresh_reports_progress_that_only_goes_up() -> None:
+    catalog = await ingested_catalog(SEED)
+    model = await YamlSemanticStore(REPO / "semantic" / "model").load()
+    vectors = InMemoryVectorStore()
+    service = CardService(
+        InMemorySemanticStore(model),
+        catalog,
+        CardIndex(vectors),
+        ValueIndex(catalog, vectors, max_distinct=20),
+    )
+    seen: list[tuple[int, int, str]] = []
+
+    class Watched(Progress):
+        def advance(self, units: int = 1) -> None:
+            super().advance(units)
+            seen.append((self.done, self.total, self.stage))
+
+    progress = Watched()
+    rebuilt = await service.refresh_all(progress)
+    assert rebuilt.values is not None
+    assert rebuilt.cards.embedded == rebuilt.cards.cards  # a new index: every card is new
+    assert progress.total == rebuilt.cards.cards + rebuilt.values.embedded
+    assert progress.done == progress.total
+    assert len({total for _, total, _ in seen}) == 1  # known before the first batch
+    assert [done for done, _, _ in seen] == sorted(done for done, _, _ in seen)
+    assert len(seen) >= rebuilt.cards.cards // EMBED_BATCH
+    assert seen[0][2].startswith("Embedding")
+    assert seen[-1][2].endswith("new values")
+
+    again = Progress()
+    second = await service.refresh_all(again)  # nothing changed: nothing to embed
+    assert second.values is not None
+    assert (second.cards.embedded, second.values.embedded, again.total) == (0, 0, 0)
+    assert second.cards.cards == rebuilt.cards.cards
+
+
+async def test_batches_are_counted_and_an_empty_upsert_still_happens() -> None:
+    calls: list[int] = []
+
+    async def upsert(batch: Sequence[VectorDocument]) -> None:
+        calls.append(len(batch))
+
+    docs = [VectorDocument(id=f"d{i}", text="x") for i in range(EMBED_BATCH * 2 + 3)]
+    progress = Progress()
+    progress.expect(len(docs))
+    await upsert_in_batches(upsert, docs, progress)
+    assert (calls, progress.done, progress.fraction) == (
+        [EMBED_BATCH, EMBED_BATCH, 3],
+        len(docs),
+        1,
+    )
+    calls.clear()
+    await upsert_in_batches(upsert, docs, None)
+    await upsert_in_batches(upsert, [], Progress())
+    assert calls == [len(docs), 0]
+    assert Progress().fraction == 0.0

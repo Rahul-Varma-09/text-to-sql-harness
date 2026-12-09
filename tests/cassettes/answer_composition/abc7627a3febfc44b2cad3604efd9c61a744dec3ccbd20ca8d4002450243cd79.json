@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"order_status_1 has the highest revenue at 1,366,832.24, 53.0% of the total of 2,580,882.93 across the two statuses shown.\",\"key_findings\":[\"Total revenue across the two order statuses is 2,580,882.93, based on the total amount charged for orders.\",\"**order_status_1** leads with 1,366,832.24, which is 53.0% of the total.\",\"**order_status_3** follows with 1,214,050.69, or 47.0% of the total.\",\"The two statuses are fairly evenly split, with the leader only slightly ahead of the second.\",\"The mean revenue per status is 1,290,441.46, and the range runs from 1,214,050.69 to 1,366,832.24.\"],\"breakdown\":\"Both order statuses carry a substantial share of revenue. order_status_1 is the top status at 53.0%, and order_status_3 holds the remaining 47.0%. The gap between them is narrow, so neither status dominates the result. The result has only these two statuses, so no other order status appears in the top 2.\",\"trend\":\"\",\"follow_ups\":[\"How does revenue split by payment method within each order status?\",\"How many orders sit in each order status, and what is the average order value for each?\",\"How has revenue for order_status_1 and order_status_3 changed over time?\"]}",
+    "text": "{\"headline\":\"order_status_1 has the highest revenue at 1,366,832.24, 53.0% of the total of 2,580,882.93 across both statuses shown.\",\"key_findings\":[\"Total revenue across the two order statuses is 2,580,882.93, measured over all dates.\",\"**order_status_1** leads with 1,366,832.24, which is 53.0% of the total.\",\"**order_status_3** follows with 1,214,050.69, or 47.0% of the total.\",\"The two statuses are fairly close, with the spread between the highest and lowest at 1,214,050.69 to 1,366,832.24 and a mean of 1,290,441.46 per row.\",\"Revenue is the sum of total amount charged for orders and is certified.\"],\"breakdown\":\"order_status_1 and order_status_3 together account for the full result. order_status_1 is the top status with 53.0% of revenue, and order_status_3 holds the remaining 47.0%. Because only two statuses appear, the split is nearly even, and neither status dominates the total.\",\"trend\":\"\",\"follow_ups\":[\"How does revenue split by order status for a specific period?\",\"What is the number of orders for each order status?\",\"Why is order_status_1 generating more revenue than order_status_3?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 3035,
-      "output_tokens": 417
+      "output_tokens": 401
     }
   }
 }

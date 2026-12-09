@@ -52,12 +52,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"L1\",\"reason\":\"New question asking for a count of orders broken down by quarter over the current year, which is a measure with a time breakdown.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"L1\",\"reason\":\"New question asking for a count of orders broken down over time by quarter for the current year.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 1011,
-      "output_tokens": 61
+      "output_tokens": 50
     }
   }
 }

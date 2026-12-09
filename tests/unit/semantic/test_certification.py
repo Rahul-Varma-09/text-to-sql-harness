@@ -23,6 +23,7 @@ from harness.semantic import (
     METRIC_DECERTIFY,
     VOCABULARY_PUT,
     CertificationDeniedError,
+    EntityNotFoundError,
     SemanticService,
     SemanticValidationError,
 )
@@ -259,3 +260,60 @@ async def test_every_change_is_audited(lab: Lab) -> None:
         },
         "after": {"terms": {"fleet": "vehicles"}},
     }
+
+
+async def test_many_metrics_are_certified_in_one_go(lab: Lab) -> None:
+    refs = [("trips", "trip_count"), ("trips", "crates"), ("vehicles", "vehicle_count")]
+    done = await lab.service.certify_many(
+        [*refs, ("trips", "trip_count")],  # a repeat counts once
+        certified=True,
+        actor="user:ops-head",
+        domains=OPS_HEAD,
+        note="reviewed together",
+    )
+    assert [(m.name, m.certified) for m in done] == [
+        ("trip_count", True),
+        ("crates", True),
+        ("vehicle_count", True),
+    ]
+    assert all([await lab.certified(f"{e}.{m}") for e, m in refs])
+    entries = await lab.audit.entries(action_prefix=METRIC_CERTIFY)
+    assert sorted(e.subject for e in entries) == sorted(f"{e}.{m}" for e, m in refs)
+    assert {e.note for e in entries} == {"reviewed together"}
+    assert not [i for i in await lab.service.issues() if i.code == "certification_not_on_record"]
+
+    again = await lab.service.certify_many(
+        refs, certified=True, actor="user:ops-head", domains=OPS_HEAD
+    )
+    assert len(again) == 3
+    assert len(await lab.audit.entries(action_prefix=METRIC_CERTIFY)) == 3  # nothing to redo
+
+    await lab.service.certify_many(
+        refs[:2], certified=False, actor="user:ops-head", domains=OPS_HEAD
+    )
+    assert [await lab.certified(f"{e}.{m}") for e, m in refs] == [False, False, True]
+    assert len(await lab.audit.entries(action_prefix=METRIC_DECERTIFY)) == 2
+
+
+async def test_a_batch_is_all_or_nothing(lab: Lab) -> None:
+    mixed = [("trips", "trip_count"), ("orders", "order_count")]  # operations, then sales
+    with pytest.raises(CertificationDeniedError, match=r"orders\.order_count belongs to the sales"):
+        await lab.service.certify_many(
+            mixed, certified=True, actor="user:ops-head", domains=OPS_HEAD
+        )
+    with pytest.raises(CertificationDeniedError, match="1 more outside your domains"):
+        await lab.service.certify_many(
+            [("orders", "order_count"), ("customers", "customer_count")],
+            certified=True,
+            actor="user:ops-head",
+            domains=OPS_HEAD,
+        )
+    with pytest.raises(EntityNotFoundError, match="has no metric 'nope'"):
+        await lab.service.certify_many(
+            [("trips", "trip_count"), ("trips", "nope")],
+            certified=True,
+            actor="user:ops-head",
+            domains=OPS_HEAD,
+        )
+    assert not await lab.certified("trips.trip_count")
+    assert not await lab.audit.entries(action_prefix=METRIC_CERTIFY)

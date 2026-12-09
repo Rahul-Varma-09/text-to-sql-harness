@@ -7,6 +7,11 @@ Layout under ``SEMANTIC_STORE_DIR``::
 
 Writes go to a temporary file first and are renamed into place, so a reader never sees half
 a file. Defaults are left out of what is written, so files stay short.
+
+Reading parses with libyaml when PyYAML has it, and the parsed model is kept until a file in
+the store changes (its size, modification time or inode), so the many reads a page or a
+certification makes cost a ``stat`` per file, not a parse. Files edited outside the API are
+still picked up on the next read.
 """
 
 import asyncio
@@ -41,9 +46,15 @@ def _write(path: Path, text: str) -> None:
     os.replace(temporary, path)
 
 
+_LOADER: Any = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+"""libyaml's loader when PyYAML was built with it: the same safe subset, several times faster."""
+
+Signature = tuple[tuple[str, int, int, int], ...]
+
+
 def _read(path: Path) -> Any:
     try:
-        return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        return yaml.load(path.read_text(encoding="utf-8"), Loader=_LOADER) or {}  # noqa: S506
     except yaml.YAMLError as exc:
         raise SemanticFileError(f"{path.name}: not valid YAML: {exc}") from exc
 
@@ -51,6 +62,32 @@ def _read(path: Path) -> Any:
 class YamlSemanticStore:
     def __init__(self, directory: Path) -> None:
         self.directory = directory
+        self._cached: tuple[Signature, SemanticModel] | None = None
+
+    def _signature(self) -> Signature:
+        """What the store holds on disk now: each file's place, size, mtime and inode."""
+        if not self.directory.is_dir():
+            return ()
+        paths = sorted(self.directory.glob("*/*.yaml"))
+        vocabulary_path = self.directory / VOCABULARY_FILE
+        if vocabulary_path.is_file():
+            paths.append(vocabulary_path)
+        found = []
+        for path in paths:
+            try:
+                stat = path.stat()
+            except FileNotFoundError:  # removed while listing: the next read sees it gone
+                continue
+            found.append((str(path), stat.st_size, stat.st_mtime_ns, stat.st_ino))
+        return tuple(found)
+
+    def _load_cached(self) -> SemanticModel:
+        signature = self._signature()
+        if self._cached is not None and self._cached[0] == signature:
+            return self._cached[1]
+        model = self._load()
+        self._cached = (signature, model)
+        return model
 
     def _entity_path(self, entity: Entity) -> Path:
         return self.directory / entity.source / f"{entity.name}.yaml"
@@ -82,7 +119,7 @@ class YamlSemanticStore:
         )
 
     async def load(self) -> SemanticModel:
-        return await asyncio.to_thread(self._load)
+        return await asyncio.to_thread(self._load_cached)
 
     async def put_entity(self, entity: Entity) -> None:
         def write() -> None:

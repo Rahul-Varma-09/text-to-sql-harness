@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"The average billed value per shipment across all dates is 492.29.\", \"key_findings\": [\"The average billed value per shipment is 492.29, measured across all dates in the shipments data.\", \"The figure is the average of the actual billed value recorded for each shipment, and the metric is certified.\", \"The result is a single overall figure, so it shows no breakdown by group or change over time.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How does the average billed value per shipment break down by carrier or route?\", \"How has the average billed value per shipment changed over the last 3 months?\"]}",
+    "text": "{\"headline\":\"The average billed value per shipment across all dates is 492.29.\",\"key_findings\":[\"The average billed value per shipment is 492.29, covering all dates in the data.\",\"This figure is the average of actual billed value across shipments and is certified.\",\"The result is a single overall figure, so no breakdown by group or period is available here.\"],\"breakdown\":\"\",\"trend\":\"\",\"follow_ups\":[\"What is the average billed value per shipment broken down by month?\",\"How does the average billed value compare across shipment carriers or regions?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2889,
-      "output_tokens": 194
+      "output_tokens": 167
     }
   }
 }

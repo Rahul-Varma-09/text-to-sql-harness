@@ -405,6 +405,26 @@ export function Meter({ value, label, tone = "accent" }: { value: number; label:
   );
 }
 
+/** A labelled bar for work under way, 0..100 percent; the percent is shown beside it. */
+export function ProgressBar({ percent, label }: { percent: number; label: string }) {
+  const value = Math.round(Math.max(0, Math.min(100, percent)));
+  return (
+    <div className="flex items-center gap-3">
+      <div
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={value}
+        className="h-2 w-full overflow-hidden rounded-full bg-surface-muted"
+      >
+        <div className="h-full rounded-full bg-accent transition-[width] duration-300" style={{ width: `${value}%` }} />
+      </div>
+      <span className="w-10 shrink-0 text-right text-sm font-medium tabular-nums text-fg">{value}%</span>
+    </div>
+  );
+}
+
 export function KeyValues({ items }: { items: readonly (readonly [string, ReactNode])[] }) {
   return (
     <dl className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-6 gap-y-3">

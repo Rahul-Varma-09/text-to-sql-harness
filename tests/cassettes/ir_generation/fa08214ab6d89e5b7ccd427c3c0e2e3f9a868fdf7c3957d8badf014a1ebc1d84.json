@@ -286,12 +286,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"status\": \"ok\", \"reason\": \"Total order revenue (orders.revenue) filtered to orders whose order_status is order_status_1, with no time period.\", \"query\": {\"version\": 1, \"metrics\": [\"orders.revenue\"], \"dimensions\": [], \"filters\": [{\"member\": \"orders.order_status\", \"op\": \"equals\", \"values\": [\"order_status_1\"]}], \"time\": null, \"order_by\": [], \"limit\": null}}",
+    "text": "{\"status\": \"ok\", \"reason\": \"Total order revenue for orders whose status is order_status_1.\", \"query\": {\"version\": 1, \"metrics\": [\"orders.revenue\"], \"dimensions\": [], \"filters\": [{\"member\": \"orders.order_status\", \"op\": \"equals\", \"values\": [\"order_status_1\"]}], \"time\": null, \"order_by\": [], \"limit\": null}}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 5826,
-      "output_tokens": 234
+      "output_tokens": 216
     }
   }
 }

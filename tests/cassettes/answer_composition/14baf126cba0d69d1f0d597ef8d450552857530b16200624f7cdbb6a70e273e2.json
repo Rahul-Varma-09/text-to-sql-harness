@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"There are 45 vehicles in the fleet across all dates, and Jaipur has the most with 10, 22.2% of the total.\", \"key_findings\": [\"The fleet totals 45 vehicles across all dates, spread over 9 city rows.\", \"**Jaipur** has the largest share with 10 vehicles, 22.2% of the fleet.\", \"**Bengaluru** follows with 6 vehicles (13.3%), and **Kolkata** has 5 (11.1%).\", \"Pune, Chennai and Hyderabad each have 5 vehicles, so the middle of the table is fairly even.\", \"**Mumbai** has 4 vehicles (8.9%), **Delhi** has 3 (6.7%), and the smallest group, (no value), has 2 vehicles (4.4%).\", \"The range runs from 2 to 10 vehicles per city, with an average of 5 per row.\", \"1 vehicle record has no Vehicle city, so its location can't be attributed to a city.\"], \"breakdown\": \"Jaipur holds the largest share at 22.2% of the fleet, with 10 vehicles. Bengaluru and Kolkata come next at 13.3% and 11.1%, and Pune, Chennai and Hyderabad each have 5 vehicles. Mumbai and Delhi trail with 4 and 3 vehicles, and 2 vehicles have no city recorded. Overall the fleet is spread across many cities with no single city dominating beyond Jaipur.\", \"trend\": \"\", \"follow_ups\": [\"How does fleet size compare with revenue by city?\", \"Which vehicle types make up the fleet in Jaipur?\", \"What are the 2 vehicles with no city recorded?\"]}",
+    "text": "{\"headline\": \"The fleet has 45 vehicles across all dates, and Jaipur holds the most with 10, 22.2% of the total.\", \"key_findings\": [\"The total fleet is 45 vehicles, counted across all dates and grouped by vehicle city.\", \"**Jaipur** is the largest base with 10 vehicles, 22.2% of the fleet.\", \"**Bengaluru** follows with 6 vehicles (13.3%), and **Kolkata** has 5 (11.1%).\", \"**Delhi** has 3 vehicles (6.7%), the fewest of any named city, while **Mumbai** has 4 (8.9%).\", \"Counts range from 2 to 10 vehicles per row, with an average of 5 per city, so the fleet is fairly evenly spread beyond Jaipur.\", \"1 row has no vehicle city; its 2 vehicles (4.4% of the fleet) can't be attributed to a city.\"], \"breakdown\": \"Jaipur stands out as the largest concentration, with 10 of the 45 vehicles. Bengaluru and Kolkata come next, with 6 and 5. Pune, Chennai and Hyderabad each have 5, so the middle of the table is quite flat. Mumbai (4) and Delhi (3) trail the named cities, and the unattributed group holds 2 vehicles, which is the lowest count in the result.\", \"trend\": \"\", \"follow_ups\": [\"How has the vehicle count in each city changed over time?\", \"Which vehicles are in the (no value) group, and can their city be recorded?\", \"Why does Delhi have fewer vehicles than the other cities?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 3143,
-      "output_tokens": 568
+      "output_tokens": 540
     }
   }
 }

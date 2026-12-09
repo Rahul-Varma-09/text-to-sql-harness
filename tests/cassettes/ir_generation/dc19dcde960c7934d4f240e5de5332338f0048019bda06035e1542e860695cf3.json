@@ -286,12 +286,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"status\": \"ok\", \"reason\": \"Customer lifetime revenue summed per customer city, the three highest cities.\", \"query\": {\"version\": 1, \"metrics\": [\"customers.lifetime_revenue\"], \"dimensions\": [\"customers.city\"], \"filters\": [], \"time\": null, \"order_by\": [{\"member\": \"customers.lifetime_revenue\", \"direction\": \"desc\"}], \"limit\": 3}}",
+    "text": "{\"status\": \"ok\", \"reason\": \"Customer lifetime revenue per city, the three highest cities.\", \"query\": {\"version\": 1, \"metrics\": [\"customers.lifetime_revenue\"], \"dimensions\": [\"customers.city\"], \"filters\": [], \"time\": null, \"order_by\": [{\"member\": \"customers.lifetime_revenue\", \"direction\": \"desc\"}], \"limit\": 3}}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 5786,
-      "output_tokens": 309
+      "output_tokens": 292
     }
   }
 }

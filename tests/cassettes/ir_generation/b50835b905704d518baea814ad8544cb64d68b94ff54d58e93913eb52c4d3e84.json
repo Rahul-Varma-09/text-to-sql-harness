@@ -286,12 +286,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"status\": \"ok\", \"reason\": \"Crates carried on trips, broken down by each shipment's delivery status, joined from shipments to trips.\", \"query\": {\"version\": 1, \"metrics\": [\"trips.crates\"], \"dimensions\": [\"shipments.app_status\"], \"filters\": [], \"time\": null, \"order_by\": [], \"limit\": null}}",
+    "text": "{\"status\": \"ok\", \"reason\": \"Total crates on trips, broken down by each shipment's delivery status, joined from shipments to trips.\", \"query\": {\"version\": 1, \"metrics\": [\"trips.crates\"], \"dimensions\": [\"shipments.app_status\"], \"filters\": [], \"time\": null, \"order_by\": [], \"limit\": null}}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 5816,
-      "output_tokens": 501
+      "output_tokens": 540
     }
   }
 }

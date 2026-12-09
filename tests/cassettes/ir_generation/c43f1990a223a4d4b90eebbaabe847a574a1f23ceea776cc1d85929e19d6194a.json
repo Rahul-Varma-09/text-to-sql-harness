@@ -286,12 +286,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"status\": \"ok\", \"reason\": \"Vehicle count broken down by vehicle status.\", \"query\": {\"version\": 1, \"metrics\": [\"vehicles.vehicle_count\"], \"dimensions\": [\"vehicles.status\"], \"filters\": [], \"time\": null, \"order_by\": [], \"limit\": null}}",
+    "text": "{\"status\": \"ok\", \"reason\": \"Count of delivery vehicles broken down by their status.\", \"query\": {\"version\": 1, \"metrics\": [\"vehicles.vehicle_count\"], \"dimensions\": [\"vehicles.status\"], \"filters\": [], \"time\": null, \"order_by\": [], \"limit\": null}}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 5774,
-      "output_tokens": 186
+      "output_tokens": 190
     }
   }
 }

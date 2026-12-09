@@ -129,21 +129,48 @@ async def test_certification_shows_on_member_entity_and_domain(service: CardServ
 async def test_rebuild_matches_the_cards_exactly(service: CardService) -> None:
     first = await service.refresh()
     vectors = service.index._vectors
-    ids = await vectors.ids(CARDS_COLLECTION)
-    assert first.cards == len(ids)
+
+    async def card_ids() -> set[str]:  # stored ids carry a content hash: card:ref#hash
+        return {i.partition("#")[0] for i in await vectors.ids(CARDS_COLLECTION)}
+
+    ids = await card_ids()
+    assert first.cards == first.embedded == len(ids)
     assert first.removed == 0
     assert first.by_kind["metric"] == 22
     assert first.by_kind["domain"] == 2
 
     assert await service._semantic.delete_entity("customers")
     second = await service.refresh()
-    after = await vectors.ids(CARDS_COLLECTION)
+    after = await card_ids()
     gone = ids - after
     assert "entity:customers" in gone
     assert "metric:customers.customer_count" in gone
-    assert second.removed == len(gone)
+    assert second.removed >= len(gone)  # and the domain card that listed customers
     assert "table:dw_ch.silver.customer_master" in after  # now an unmodelled table
-    assert (await service.refresh()).removed == 0  # idempotent
+    assert second.embedded < second.cards  # only what changed
+    again = await service.refresh()
+    assert (again.embedded, again.removed) == (0, 0)  # idempotent: nothing re-embedded
+
+
+async def test_a_certification_re_embeds_only_its_card(service: CardService) -> None:
+    await service.refresh()
+    model = await service._semantic.load()
+    orders = model.entity("orders")
+    assert orders is not None
+    certified = tuple(
+        m.model_copy(update={"certified": True}) if m.name == "order_count" else m
+        for m in orders.metrics
+    )
+    await service._semantic.put_entity(orders.model_copy(update={"metrics": certified}))
+    changed = await service.refresh()
+    # the metric's card and the cards that mention certification, not all of them
+    assert changed.embedded == changed.removed <= 3 < changed.cards
+    (hit,) = [
+        h
+        for h in await service.index.search("order count", top_k=50)
+        if h.ref == "orders.order_count"
+    ]
+    assert (hit.id, hit.certified) == ("metric:orders.order_count", True)
 
 
 async def test_duplicate_card_ids_are_refused() -> None:

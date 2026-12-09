@@ -1,7 +1,7 @@
 """AuditLog port: an append-only record of who changed what, when and why. Semantic changes
 and certifications write to it (P2.7); governance and Laya threshold edits will too."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Protocol, runtime_checkable
 
 from pydantic import AwareDatetime, Field, JsonValue, PositiveInt
@@ -39,4 +39,11 @@ class AuditLog(Protocol):
     ) -> Sequence[AuditEntry]:
         """Newest first (equal times: the later recorded first), optionally for one subject
         and/or actions starting with ``action_prefix``."""
+        ...
+
+    async def latest(
+        self, subjects: Collection[str], *, action_prefix: str | None = None
+    ) -> Mapping[str, AuditEntry]:
+        """The newest entry for each of ``subjects`` (optionally among actions starting with
+        ``action_prefix``), in one read; a subject with none is left out."""
         ...

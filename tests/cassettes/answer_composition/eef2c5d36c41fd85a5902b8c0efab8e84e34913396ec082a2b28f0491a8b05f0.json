@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"15 shipments have no delivery status across all dates.\", \"key_findings\": [\"The shipment count with no delivery status is 15, covering all dates in the data.\", \"The count is based on the Shipment count measure, which is certified.\", \"Only one result row was returned, so there is no split by any other dimension.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How are these 15 shipments spread across the periods they were created in?\", \"Which shipment statuses do the other shipments carry for comparison?\"]}",
+    "text": "{\"headline\": \"15 shipments have no delivery status, out of all shipments in the data for all dates.\", \"key_findings\": [\"The shipment count with no delivery status is 15, across all dates in the data.\", \"The count is certified, so it can be relied on as an accurate figure for the result.\", \"The result is a single total with no grouping, so there is no breakdown by time period or other category.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How do these 15 shipments break down by month?\", \"Which shipment types or carriers do the 15 shipments without a delivery status belong to?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2890,
-      "output_tokens": 171
+      "output_tokens": 192
     }
   }
 }

@@ -58,6 +58,7 @@ from harness.knowledge.ingest import (
     is_excluded,
 )
 from harness.knowledge.joins import ColumnRef, ObservedJoins, dialect_for, observed_joins
+from harness.knowledge.progress import EMBED_BATCH, Progress, upsert_in_batches
 from harness.knowledge.redact import MASK, scrub, secrets_in
 from harness.knowledge.registry import (
     ConnectionTest,
@@ -103,6 +104,7 @@ from harness.knowledge.values import (
     KnownValues,
     ValueIndex,
     ValueMatch,
+    ValuePlan,
     ValueRebuild,
     column_key,
     ranked_columns,
@@ -110,6 +112,7 @@ from harness.knowledge.values import (
 
 __all__ = [
     "CAP",
+    "EMBED_BATCH",
     "ENRICHMENT_PURPOSE",
     "LEFTOVER",
     "MASK",
@@ -151,6 +154,7 @@ __all__ = [
     "ObjectSummary",
     "ObservedJoins",
     "ProfileStage",
+    "Progress",
     "RelationshipStage",
     "RelationshipView",
     "ReviewDiff",
@@ -176,6 +180,7 @@ __all__ = [
     "TypeFamily",
     "ValueIndex",
     "ValueMatch",
+    "ValuePlan",
     "ValueRebuild",
     "classify",
     "column_facts",
@@ -202,5 +207,6 @@ __all__ = [
     "scrub",
     "secrets_in",
     "type_family",
+    "upsert_in_batches",
     "wilson",
 ]

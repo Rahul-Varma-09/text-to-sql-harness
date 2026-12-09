@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"Revenue from orders with status order_status_1 across all dates was 1,366,832.24.\", \"key_findings\": [\"Total revenue for orders with status order_status_1 over all dates was 1,366,832.24, based on the total amount charged for those orders.\", \"The result is a single figure with no grouping, so it does not show which parts of the business or which periods make up the total.\", \"No time breakdown was requested, so this figure cannot show whether revenue for this status is rising or falling.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How does this revenue split by month?\", \"How does this compare with revenue from orders in other statuses?\", \"Which customer segments or cities make up this revenue?\"]}",
+    "text": "{\"headline\": \"Revenue from orders with status order_status_1 across all dates was 1,366,832.24.\", \"key_findings\": [\"Total revenue for orders in status order_status_1 is 1,366,832.24, covering all dates.\", \"The result is a single total with no breakdown by group, so there is no leader or laggard to compare.\", \"Revenue is the total amount charged for these orders and is certified.\", \"The result has one row, so no gaps in dimension values appear.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How does this revenue split by month or quarter?\", \"How does revenue for order_status_1 compare with other order statuses?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2909,
-      "output_tokens": 556
+      "output_tokens": 216
     }
   }
 }

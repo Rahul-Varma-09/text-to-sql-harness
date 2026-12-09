@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"Cancelled orders account for \u20b923,87,424.19 in revenue across all dates, based on the total amount charged for orders marked as cancelled.\", \"key_findings\": [\"Total revenue from cancelled orders is \u20b923,87,424.19 for all dates in the data.\", \"The result is a single total with no breakdown by city, payment method or time period, so it cannot show where these cancelled orders came from.\", \"Revenue here is the total amount charged for orders, so it reflects money charged on orders that were later cancelled rather than money kept by the business.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How do cancelled order revenues break down by customer city?\", \"How much cancelled revenue was recorded in the last 3 months?\", \"What share of total revenue do cancelled orders represent?\"]}",
+    "text": "{\"headline\": \"Revenue from cancelled orders across all dates totals 2,387,424.19.\", \"key_findings\": [\"Cancelled orders account for 2,387,424.19 in total amount charged, covering all dates in the data.\", \"The result is a single figure with no breakdown by group, so it is one overall total for cancelled orders.\", \"This figure is the total amount charged on orders that were cancelled, so it does not show money actually retained by the business.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How does cancelled revenue break down by customer city?\", \"How did cancelled revenue change month by month?\", \"How does this compare with revenue from orders that were not cancelled?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2909,
-      "output_tokens": 270
+      "output_tokens": 399
     }
   }
 }

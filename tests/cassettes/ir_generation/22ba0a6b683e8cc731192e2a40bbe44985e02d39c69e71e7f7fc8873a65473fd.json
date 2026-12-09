@@ -286,12 +286,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"status\": \"ok\", \"reason\": \"Vehicle count per city from the vehicles entity, sorted by fleet size with the two largest kept.\", \"query\": {\"version\": 1, \"metrics\": [\"vehicles.vehicle_count\"], \"dimensions\": [\"vehicles.city\"], \"filters\": [], \"time\": null, \"order_by\": [{\"member\": \"vehicles.vehicle_count\", \"direction\": \"desc\"}], \"limit\": 2}}",
+    "text": "{\"status\": \"ok\", \"reason\": \"Counts delivery vehicles per city from the vehicles entity (fleet size), ranked descending and limited to the top two.\", \"query\": {\"version\": 1, \"metrics\": [\"vehicles.vehicle_count\"], \"dimensions\": [\"vehicles.city\"], \"filters\": [], \"time\": null, \"order_by\": [{\"member\": \"vehicles.vehicle_count\", \"direction\": \"desc\"}], \"limit\": 2}}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 5798,
-      "output_tokens": 279
+      "output_tokens": 373
     }
   }
 }

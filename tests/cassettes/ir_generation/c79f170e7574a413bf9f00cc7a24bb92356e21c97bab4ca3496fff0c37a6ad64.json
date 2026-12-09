@@ -286,12 +286,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"status\": \"ok\", \"reason\": \"Sum of booked value across all shipments, with no period or breakdown requested.\", \"query\": {\"version\": 1, \"metrics\": [\"shipments.booked_value\"], \"dimensions\": [], \"filters\": [], \"time\": null, \"order_by\": [], \"limit\": null}}",
+    "text": "{\"status\": \"ok\", \"reason\": \"Sum of booked value across all shipments, with no period or breakdown specified.\", \"query\": {\"version\": 1, \"metrics\": [\"shipments.booked_value\"], \"dimensions\": [], \"filters\": [], \"time\": null, \"order_by\": [], \"limit\": null}}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 5790,
-      "output_tokens": 171
+      "output_tokens": 143
     }
   }
 }

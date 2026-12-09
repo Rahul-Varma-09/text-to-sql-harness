@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"We have made 240 shipments in total, across all dates.\", \"key_findings\": [\"The total shipment count is 240, covering all dates in the data.\", \"The result is a single figure with no breakdown by group or time period, so no single group dominates or trails.\", \"Shipment count is a certified measure of the number of rows in the shipments data.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many shipments were made in each month?\", \"How many shipments were made in the last 3 months?\"]}",
+    "text": "{\"headline\": \"We have made 240 shipments across all dates.\", \"key_findings\": [\"The total shipment count is 240, covering all dates in the shipments data.\", \"The result is a single figure with no breakdown by group, so no leader or laggard can be identified.\", \"The shipment count is certified, meaning it is an official measured figure.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many shipments were made in each month?\", \"How many shipments were made in the last 3 months?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2877,
-      "output_tokens": 166
+      "output_tokens": 162
     }
   }
 }

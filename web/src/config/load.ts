@@ -52,7 +52,7 @@ export function parseRuntimeConfig(raw: unknown): RuntimeConfig {
 
   const ui = section("ui");
   for (const key of ["appTitle", "theme", "defaultLocale", "currency"]) str(ui, "ui", key);
-  for (const key of ["pollIntervalMs", "pageSize", "tableVirtualizeAfter"]) num(ui, "ui", key);
+  for (const key of ["pollIntervalMs", "progressPollMs", "pageSize", "tableVirtualizeAfter"]) num(ui, "ui", key);
   oneOf(ui, "ui", "streamTransport", ["sse", "websocket"]);
   oneOf(ui, "ui", "chartRenderer", ["chartjs", "uplot"]);
   const features = Array.isArray(ui.features) ? ui.features : null;

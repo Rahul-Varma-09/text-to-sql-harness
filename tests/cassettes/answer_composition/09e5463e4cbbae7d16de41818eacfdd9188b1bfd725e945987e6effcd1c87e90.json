@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"Total sales across all dates were 4,741,369.90 from 200 orders.\",\"key_findings\":[\"Total revenue across all dates is 4,741,369.90, the sum of order amounts charged.\",\"The order count across all dates is 200 orders.\",\"Both figures cover the full period with no date filter applied, and the result is a single summary row rather than a breakdown by group.\",\"No groups or time periods are shown, so the figures cannot be split by city, product or month from this result.\"],\"breakdown\":\"\",\"trend\":\"\",\"follow_ups\":[\"How did revenue and order count change month by month?\",\"Which customer city brought in the most revenue?\",\"What was the revenue for the most recent 3 months?\"]}",
+    "text": "{\"headline\": \"Total sales across all dates were 4,741,369.90, from 200 orders.\", \"key_findings\": [\"Total revenue across all dates is 4,741,369.90, the sum of order total amounts.\", \"The number of orders over the same period is 200.\", \"Both figures are a single overall total with no breakdown by group or time period in this result.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How do revenue and order count break down by month?\", \"Which customer cities or payment methods contribute the most revenue?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2949,
-      "output_tokens": 223
+      "output_tokens": 175
     }
   }
 }

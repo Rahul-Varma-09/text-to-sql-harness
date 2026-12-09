@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"Total booked value of shipments across all dates was 106,071.53.\", \"key_findings\": [\"The total booked value of shipments over all dates is 106,071.53.\", \"The result is a single total with no breakdown by group, so no leaders or laggards can be identified.\", \"The figure covers every shipment in the data, with no date restriction applied.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How does booked value break down by shipment status?\", \"What was the booked value of shipments in the most recent month?\", \"How does booked value vary by origin or destination?\"]}",
+    "text": "{\"headline\": \"Total booked value of shipments across all dates was 106,071.53.\", \"key_findings\": [\"The total booked value of all shipments is 106,071.53, covering all dates in the data.\", \"The result is a single total with no breakdown by group, so no leaders or laggards can be identified.\", \"The figure is based on the booked value recorded for each shipment and is a single aggregate across 1 row of the result.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How does the total booked value break down by shipment status?\", \"What was the booked value of shipments in the most recent month?\", \"Which carriers or routes account for the largest booked value?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2879,
-      "output_tokens": 189
+      "output_tokens": 213
     }
   }
 }

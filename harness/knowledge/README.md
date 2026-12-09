@@ -29,6 +29,8 @@ grouping), P1.7 (relationship inference), P1.8 (LLM enrichment), P1.10 (catalog 
 | `ScoringStage(model, tiers)`, `TierPolicy` | Last source stage: rescores open artifacts and puts each in its trust tier; a version only when a score or tier changes |
 | `ReviewQueue(catalog, clock)` | `page(source_id=, kind=, limit=, offset=)`, `item(id)`, `decide(items, Decision, actor=, note=)`: the ranked queue and bulk decisions; `leftovers(source_id, kind=, statuses=, limit=, offset=)` (P9.7): what ingestion left unsettled (`LEFTOVER`: provisional, review, hidden; stale ones left out), ranked the same way, read-only |
 | `ReviewItem`, `ReviewPage`, `ReviewDiff`, `FieldChange`, `DecisionItem`, `DecisionResult`, `priority` | Queue views, re-review diffs, decision inputs and outcomes |
+| `Progress`, `upsert_in_batches`, `EMBED_BATCH` | Progress of a long rebuild for a progress bar: totals announced up front (`expect`), batches counted as embedded (`advance`) |
+| `ValueIndex.plan(dimensions)` / `apply(plan, progress)` | A value rebuild split in two, so the amount to embed is known before embedding (`rebuild` does both) |
 | `Calibrator(catalog, clock, ...)`, `CalibrationReport`, `recommend_high`, `recommend_low`, `wilson` | Tier threshold recommendations from reviewed decisions; `record` stores them as a `calibration` artifact |
 | `STALE`, `is_stale` | Payload flag stages set when hiding an artifact whose subject is gone or no longer matches |
 | `RunSummary` | The finished run plus which objects were new, changed, unchanged, removed and processed |

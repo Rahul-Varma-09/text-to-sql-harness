@@ -33,6 +33,8 @@ test-results/
 .idea/
 .vscode/
 .cache/
+# dev-only data, e.g. dev's semantic store (SEMANTIC_STORE_DIR=.data/semantic_model, backlog E9)
+.data/
 
 # generated from the semantic store (P2.13); the API regenerates it
 semantic/cube_model/

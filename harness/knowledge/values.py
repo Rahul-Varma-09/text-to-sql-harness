@@ -28,6 +28,7 @@ import hashlib
 import json
 import re
 from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass
 
 from pydantic import NonNegativeFloat, NonNegativeInt, PositiveInt
 
@@ -40,6 +41,7 @@ from harness.core import (
     VectorDocument,
     VectorStore,
 )
+from harness.knowledge.progress import Progress, upsert_in_batches
 
 VALUES_COLLECTION = "values"
 MAX_VALUE_LENGTH = 100
@@ -106,6 +108,19 @@ class ValueMatch(CoreModel):
     exact: bool
     """The value appears in the text as whole words (case ignored)."""
     score: float
+
+
+@dataclass(frozen=True)
+class ValuePlan:
+    """What a value index rebuild will do (``ValueIndex.plan``), worked out before any
+    embedding so a progress bar knows the whole amount up front."""
+
+    entries: tuple[ColumnValue, ...]
+    fresh: tuple[VectorDocument, ...]
+    """Documents not yet indexed: the ones to embed."""
+    stale: tuple[str, ...]
+    """Indexed ids no longer among the values."""
+    values: int
 
 
 class ValueRebuild(CoreModel):
@@ -195,10 +210,23 @@ class ValueIndex:
             complete=self._complete.get(dimension, False),
         )
 
-    async def rebuild(self, dimensions: Mapping[str, str] | None = None) -> ValueRebuild:
+    async def plan(self, dimensions: Mapping[str, str] | None = None) -> ValuePlan:
+        """What ``apply`` will change: read the profiles, compare with what is indexed."""
         entries = await self.entries(dimensions)
+        documents = {d.id: d for d in (e.document() for e in entries)}
+        indexed = await self._vectors.ids(self._collection)
+        return ValuePlan(
+            entries=tuple(entries),
+            fresh=tuple(d for i, d in documents.items() if i not in indexed),
+            stale=tuple(sorted(indexed - documents.keys())),
+            values=len(documents),
+        )
+
+    async def apply(self, plan: ValuePlan, progress: Progress | None = None) -> ValueRebuild:
+        """Embed the plan's new values (counted on ``progress``, which should already expect
+        ``len(plan.fresh)``) and drop the stale ones."""
         by_dimension: dict[str, list[ColumnValue]] = {}
-        for entry in entries:
+        for entry in plan.entries:
             if entry.dimension:
                 by_dimension.setdefault(entry.dimension, []).append(entry)
         self._known = {
@@ -207,18 +235,19 @@ class ValueIndex:
             )
             for dimension, found in by_dimension.items()
         }
-        documents = {d.id: d for d in (e.document() for e in entries)}
-        indexed = await self._vectors.ids(self._collection)
-        fresh = [d for i, d in documents.items() if i not in indexed]
-        stale = sorted(indexed - documents.keys())
-        await self._vectors.upsert(self._collection, fresh)
-        await self._vectors.delete(self._collection, stale)
-        return ValueRebuild(
-            columns=len({(e.source, e.object, e.column) for e in entries}),
-            values=len(documents),
-            embedded=len(fresh),
-            removed=len(stale),
+        await upsert_in_batches(
+            lambda batch: self._vectors.upsert(self._collection, batch), plan.fresh, progress
         )
+        await self._vectors.delete(self._collection, list(plan.stale))
+        return ValueRebuild(
+            columns=len({(e.source, e.object, e.column) for e in plan.entries}),
+            values=plan.values,
+            embedded=len(plan.fresh),
+            removed=len(plan.stale),
+        )
+
+    async def rebuild(self, dimensions: Mapping[str, str] | None = None) -> ValueRebuild:
+        return await self.apply(await self.plan(dimensions))
 
     async def resolve(
         self,

@@ -13,7 +13,7 @@ Certification is checked against the log too: a metric marked certified in the f
 a matching certification on record is an error in ``issues()``, so hand edits can't certify.
 """
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from uuid import uuid4
 
 from pydantic import JsonValue
@@ -99,9 +99,11 @@ class SemanticService:
         audit log."""
         model = await self._store.load()
         issues = await validate(model, self._catalog)
+        certified = [(e, m) for e in model.entities for m in e.metrics if m.certified]
+        on_record = await self._on_record_all(certified)
         for entity in model.entities:
             for metric in entity.metrics:
-                if metric.certified and not await self._on_record(entity, metric):
+                if metric.certified and (entity.name, metric.name) not in on_record:
                     issues.append(
                         Issue(
                             severity="error",
@@ -118,17 +120,26 @@ class SemanticService:
             issues, key=lambda i: (i.severity != "error", i.entity or "", i.member or "", i.code)
         )
 
-    async def _on_record(self, entity: Entity, metric: Metric) -> bool:
-        latest = await self._audit.entries(
-            subject=f"{entity.name}.{metric.name}", action_prefix=METRIC_ACTIONS, limit=1
+    async def _on_record_all(
+        self, metrics: Collection[tuple[Entity, Metric]]
+    ) -> set[tuple[str, str]]:
+        """Which of ``metrics`` a certification on record covers: the latest certify or
+        decertify entry for each is a certification of its current definition and domain. One
+        audit read for all of them."""
+        latest = await self._audit.latest(
+            [f"{e.name}.{m.name}" for e, m in metrics], action_prefix=METRIC_ACTIONS
         )
-        if not latest or latest[0].action != METRIC_CERTIFY:
-            return False
-        details = latest[0].details
-        return (
-            details.get("definition") == definition(metric)
-            and details.get("domain") == entity.domain
-        )
+        covered = set()
+        for entity, metric in metrics:
+            entry = latest.get(f"{entity.name}.{metric.name}")
+            if (
+                entry is not None
+                and entry.action == METRIC_CERTIFY
+                and entry.details.get("definition") == definition(metric)
+                and entry.details.get("domain") == entity.domain
+            ):
+                covered.add((entity.name, metric.name))
+        return covered
 
     async def audit_trail(self, subject: str | None = None, limit: int = 100) -> list[AuditEntry]:
         return list(
@@ -267,43 +278,81 @@ class SemanticService:
     ) -> Metric:
         """Certify (or withdraw certification of) a metric. ``domains`` are the domains the
         caller heads: only a Domain Head of the entity's domain may do this."""
-        model = await self._store.load()
-        entity = model.entity(entity_name)
-        if entity is None:
-            raise EntityNotFoundError(f"no entity {entity_name!r}")
-        metric = entity.metric(metric_name)
-        if metric is None:
-            raise EntityNotFoundError(f"entity {entity_name} has no metric {metric_name!r}")
-        if entity.domain not in domains:
-            raise CertificationDeniedError(
-                f"{entity_name}.{metric_name} belongs to the {entity.domain} domain; only its "
-                "Domain Head certifies it"
-            )
-        if certified:
-            broken = [
-                i for i in errors(await validate(model, self._catalog)) if i.entity == entity_name
-            ]
-            if broken:
-                raise SemanticValidationError(broken)
-        if metric.certified == certified and (
-            not certified or await self._on_record(entity, metric)
-        ):
-            return metric  # already so
-        changed = metric.model_copy(update={"certified": certified})
-        await self._store.put_entity(
-            entity.model_copy(
-                update={
-                    "metrics": tuple(
-                        changed if m.name == metric_name else m for m in entity.metrics
-                    )
-                }
-            )
-        )
-        await self._record(
-            actor,
-            METRIC_CERTIFY if certified else METRIC_DECERTIFY,
-            f"{entity_name}.{metric_name}",
-            {"definition": definition(metric), "domain": entity.domain},
-            note,
+        (changed,) = await self.certify_many(
+            [(entity_name, metric_name)],
+            certified=certified,
+            actor=actor,
+            domains=domains,
+            note=note,
         )
         return changed
+
+    async def certify_many(
+        self,
+        metrics: Sequence[tuple[str, str]],
+        *,
+        certified: bool,
+        actor: str,
+        domains: Collection[str],
+        note: str = "",
+    ) -> list[Metric]:
+        """Certify (or withdraw) several metrics, ``(entity, metric)`` pairs, possibly of
+        different entities, in one go: all of them or none. Each must exist, belong to a
+        domain the caller heads and, to be certified, sit in an entity that validates. Each
+        changed entity is written once; each changed metric gets its own audit entry. Returns
+        the metrics as they now are, in the order asked (repeats once)."""
+        wanted = list(dict.fromkeys(metrics))
+        model = await self._store.load()
+        found: list[tuple[Entity, Metric]] = []
+        for entity_name, metric_name in wanted:
+            entity = model.entity(entity_name)
+            if entity is None:
+                raise EntityNotFoundError(f"no entity {entity_name!r}")
+            metric = entity.metric(metric_name)
+            if metric is None:
+                raise EntityNotFoundError(f"entity {entity_name} has no metric {metric_name!r}")
+            found.append((entity, metric))
+        if denied := [(e, m) for e, m in found if e.domain not in domains]:
+            entity, metric = denied[0]
+            more = f" ({len(denied) - 1} more outside your domains)" if len(denied) > 1 else ""
+            raise CertificationDeniedError(
+                f"{entity.name}.{metric.name} belongs to the {entity.domain} domain; only its "
+                f"Domain Head certifies it{more}"
+            )
+        if certified:
+            names = {e.name for e, _ in found}
+            broken = [i for i in errors(await validate(model, self._catalog)) if i.entity in names]
+            if broken:
+                raise SemanticValidationError(broken)
+        on_record = await self._on_record_all(found) if certified else set()
+        to_change = [
+            (e, m)
+            for e, m in found
+            if m.certified != certified or (certified and (e.name, m.name) not in on_record)
+        ]
+        changed_names: dict[str, tuple[Entity, set[str]]] = {}
+        for entity, metric in to_change:
+            changed_names.setdefault(entity.name, (entity, set()))[1].add(metric.name)
+        for entity, names in changed_names.values():
+            await self._store.put_entity(
+                entity.model_copy(
+                    update={
+                        "metrics": tuple(
+                            m.model_copy(update={"certified": certified}) if m.name in names else m
+                            for m in entity.metrics
+                        )
+                    }
+                )
+            )
+        for entity, metric in to_change:
+            await self._record(
+                actor,
+                METRIC_CERTIFY if certified else METRIC_DECERTIFY,
+                f"{entity.name}.{metric.name}",
+                {"definition": definition(metric), "domain": entity.domain},
+                note,
+            )
+        return [
+            m if m.certified == certified else m.model_copy(update={"certified": certified})
+            for _, m in found
+        ]

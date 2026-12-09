@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 from app.container import Container
 from app.dependencies import get_container, require_roles
+from app.index_status import IndexStatus
 from harness.core import (
     AuditEntry,
     Entity,
@@ -21,7 +22,7 @@ from harness.core import (
     Vocabulary,
 )
 from harness.knowledge import ValueMatch
-from harness.semantic import CardHit, CardKind, CardLevel, IndexRebuild, Issue
+from harness.semantic import CardHit, CardKind, CardLevel, Issue
 
 router = APIRouter(tags=["semantic"])
 READERS = (Role.ANALYST, Role.DATA_ENGINEER, Role.DATA_STEWARD, Role.DOMAIN_HEAD, Role.ADMIN)
@@ -38,15 +39,26 @@ def actor(principal: Principal) -> str:
     return f"user:{principal.subject_id}"
 
 
-def refresh_cards(container: Container, tasks: BackgroundTasks) -> None:
-    """After a change is saved, bring the cards, the value index and the Cube model up to
-    date without holding up the response (embedding and generating take a moment)."""
-    tasks.add_task(container.semantic_changed)
+def refresh_cards(container: Container, tasks: BackgroundTasks, *, values: bool = True) -> None:
+    """After a change is saved, bring the cards, the value index (``values``) and the Cube
+    model up to date without holding up the response (embedding and generating take a
+    moment). Overlapping changes share one run at a time (``Container.semantic_changed``)."""
+    tasks.add_task(container.semantic_changed, values=values)
 
 
 class Certification(BaseModel):
     certified: bool
     note: str = Field(default="", max_length=2000)
+
+
+class MetricRef(BaseModel):
+    entity: str
+    metric: str
+
+
+class BulkCertification(Certification):
+    metrics: list[MetricRef] = Field(min_length=1)
+    """Metrics of any entities the caller heads the domains of: all are changed, or none."""
 
 
 class Saved(BaseModel):
@@ -136,8 +148,29 @@ async def certify(
         domains=principal.domains,
         note=body.note,
     )
-    refresh_cards(container, tasks)
+    refresh_cards(container, tasks, values=False)  # certifying changes no dimension's values
     return certified
+
+
+@router.post("/certifications", response_model=list[Metric])
+async def certify_many(
+    body: BulkCertification,
+    principal: DomainHead,
+    container: Deps,
+    tasks: BackgroundTasks,
+) -> list[Metric]:
+    """Certify or withdraw several metrics at once, across entities, with one note: all or
+    none (403 if any is outside the caller's domains, 422 if any entity doesn't validate).
+    The cards are refreshed once, after the whole batch."""
+    changed = await container.semantic.certify_many(
+        [(m.entity, m.metric) for m in body.metrics],
+        certified=body.certified,
+        actor=actor(principal),
+        domains=principal.domains,
+        note=body.note,
+    )
+    refresh_cards(container, tasks, values=False)
+    return changed
 
 
 @router.get("/audit", response_model=list[AuditEntry])
@@ -185,10 +218,20 @@ async def resolve_values(
     )
 
 
-@router.post("/index/rebuild", response_model=IndexRebuild)
-async def rebuild_indexes(_: Editor, container: Deps) -> IndexRebuild:
-    """Rebuild the cards and the value index now (ingestion runs and semantic changes do it
-    in the background), and regenerate the Cube model."""
-    rebuilt = await container.cards.refresh_all()
-    await container.regenerate_cube_model()
-    return rebuilt
+@router.post("/index/rebuild", response_model=IndexStatus, status_code=status.HTTP_202_ACCEPTED)
+async def rebuild_indexes(_: Editor, container: Deps, tasks: BackgroundTasks) -> IndexStatus:
+    """Bring the cards and the value index up to date (only what is new or changed is
+    embedded) and regenerate the Cube model, in the background (ingestion runs and semantic
+    changes do it too; cached answers are kept, as the model didn't change). Returns at once;
+    follow it with ``GET /index/rebuild``. A request while a run is under way is folded into
+    one more run after it."""
+    container.rebuild_requested()
+    tasks.add_task(container.refresh_indexes)
+    return container.index_progress.status()
+
+
+@router.get("/index/rebuild", response_model=IndexStatus)
+async def rebuild_status(_: Editor, container: Deps) -> IndexStatus:
+    """Where the latest refresh in this process stands: stage, units done of the total and
+    the share as a percent; when finished, what it rebuilt or why it failed."""
+    return container.index_progress.status()

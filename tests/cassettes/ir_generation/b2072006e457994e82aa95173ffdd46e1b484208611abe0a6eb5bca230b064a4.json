@@ -285,13 +285,13 @@
   },
   "response": {
     "model": "claude-haiku-5-5",
-    "stop_reason": "max_tokens",
-    "text": "{\"status\": \"ok\", \"reason\": \"Counts orders placed in March 2026 (orders.order_date) broken down by the delivery status of their shipments, since shipments has no order-date dimension and the time period must sit on the measured entity.\", \"query\": {\"",
+    "stop_reason": "end_turn",
+    "text": "{\"status\": \"cannot_answer\", \"reason\": \"Shipments can only be dated by delivery date, not by when the order was placed, and the order-date field lives on orders, which isn't the entity the shipment count is measured on. Filtering by delivery date would count shipments delivered in March, not shipments for orders placed in March.\", \"query\": null}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 5811,
-      "output_tokens": 1500
+      "output_tokens": 863
     }
   }
 }

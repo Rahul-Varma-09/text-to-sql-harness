@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"There were 104 shipments for cancelled orders across all dates.\", \"key_findings\": [\"The total shipment count for cancelled orders is 104, covering all dates in the data.\", \"The result is a single figure with no breakdown by group or time period, so the count is not split by city, product or month.\", \"The count is of shipment records, so it reflects how many shipments were linked to orders marked as cancelled.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many of these cancelled-order shipments were in the last 3 months?\", \"Which customer cities had the most shipments for cancelled orders?\"]}",
+    "text": "{\"headline\": \"104 shipments were for cancelled orders across all dates.\", \"key_findings\": [\"The total shipment count for cancelled orders is 104, covering all dates in the data.\", \"The shipment count is a certified measure, counting every shipment row linked to an order flagged as cancelled.\", \"The result is a single total with no breakdown by group, so there is no concentration or spread to compare.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many of these cancelled-order shipments were in each month?\", \"What is the total number of shipments across all orders, for comparison?\", \"Which customer cities had the most shipments for cancelled orders?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2896,
-      "output_tokens": 203
+      "output_tokens": 215
     }
   }
 }

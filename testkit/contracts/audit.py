@@ -65,3 +65,16 @@ class AuditLogContract:
         with pytest.raises(ConflictError):
             await log.record(entry("a1", note="rewritten"))
         assert (await log.entries())[0].note == ""
+
+    async def test_latest_per_subject_in_one_read(self, log: AuditLog) -> None:
+        metric = "semantic.metric."
+        await log.record(entry("r1", minutes=0, action=f"{metric}certify", subject="o.revenue"))
+        await log.record(entry("r2", minutes=1, action=f"{metric}decertify", subject="o.revenue"))
+        await log.record(entry("r3", minutes=2, subject="o.revenue"))  # another kind of action
+        for entry_id in ("c1", "c2"):  # equal times: the later recorded wins
+            await log.record(entry(entry_id, action=f"{metric}certify", subject="o.count"))
+        await log.record(entry("x1", action=f"{metric}certify", subject="o.other"))
+        found = await log.latest(["o.revenue", "o.count", "o.none"], action_prefix=metric)
+        assert {s: e.entry_id for s, e in found.items()} == {"o.revenue": "r2", "o.count": "c2"}
+        assert (await log.latest(["o.revenue"]))["o.revenue"].entry_id == "r3"
+        assert await log.latest([]) == {}

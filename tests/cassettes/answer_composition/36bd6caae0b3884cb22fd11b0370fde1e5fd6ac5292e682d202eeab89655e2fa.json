@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"There are 12 customers in Pune across all dates.\", \"key_findings\": [\"The customer count for Pune is 12, counting all customers in the customers table with Customer city set to Pune.\", \"The count covers all dates, so it is not limited to a specific period.\", \"The result is a single row, so there is no breakdown by other dimensions.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many customers are in Pune compared with other cities?\", \"How has the number of customers in Pune changed over time?\"]}",
+    "text": "{\"headline\": \"There are 12 customers in Pune across all dates.\", \"key_findings\": [\"The customer count for Pune is 12, covering all dates and the Customer city filter set to Pune.\", \"The count is a certified measure of rows in the customers table, so it reflects the number of customer records in Pune.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many customers are in Pune compared with other cities?\", \"How has the number of Pune customers changed over time?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2884,
-      "output_tokens": 173
+      "output_tokens": 159
     }
   }
 }

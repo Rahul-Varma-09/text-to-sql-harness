@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"Across order_status_1 and order_status_2 there are 100 orders in total, with order_status_2 leading on 51 orders, 51.0% of the total.\",\"key_findings\":[\"The total order count for the two selected statuses is 100 orders.\",\"**order_status_2** is the larger group with 51 orders, 51.0% of the total.\",\"**order_status_1** follows with 49 orders, 49.0% of the total.\",\"The two statuses are almost evenly split, with a range of only 49 to 51 orders and a mean of 50 orders per status.\",\"Both statuses are included in the result, so no status in the filter is missing from the count.\"],\"breakdown\":\"The two statuses are nearly equal in size. order_status_2 has 51 orders (51.0%) and order_status_1 has 49 orders (49.0%), a difference of just two orders. Neither status dominates, and the mean per status is 50 orders.\",\"trend\":\"\",\"follow_ups\":[\"How do these order counts break down by month over the full date range?\",\"What is the revenue for orders in each of these two statuses?\",\"Which other order statuses have the most orders for comparison?\"]}",
+    "text": "{\"headline\":\"Across order_status_1 and order_status_2 there are 100 orders in total, with order_status_2 leading at 51 (51.0%) and order_status_1 at 49 (49.0%).\",\"key_findings\":[\"The total is 100 orders across the two statuses, with no date restriction applied.\",\"**order_status_2** is the larger group at 51 orders, 51.0% of the total.\",\"**order_status_1** follows with 49 orders, 49.0% of the total.\",\"The two statuses are almost evenly split, with a range of only 2 orders between them (49 to 51) and a mean of 50 orders per status.\",\"Both statuses are included by filter, so no other order statuses appear in these figures.\"],\"breakdown\":\"The two statuses are nearly equal in size. order_status_2 has 51 orders (51.0%) and order_status_1 has 49 (49.0%), a difference of just two orders. Neither status dominates, and the split is close to even.\",\"trend\":\"\",\"follow_ups\":[\"How do these two statuses compare by month over the full period?\",\"What do the other order statuses look like for the same period?\",\"Why are order_status_1 and order_status_2 so evenly matched?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2997,
-      "output_tokens": 364
+      "output_tokens": 381
     }
   }
 }
