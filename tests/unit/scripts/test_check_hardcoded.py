@@ -99,5 +99,8 @@ def test_main_exit_codes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> 
     assert "app/main.py:1: URL or DSN" in capsys.readouterr().out
 
 
+# Reads every file in the repository: about 0.8 s alone, so the unit tier's 1 s limit
+# failed it now and then under a full run's load.
+@pytest.mark.timeout(5)
 def test_repository_has_no_hardcoded_config() -> None:
     assert check_hardcoded.check(REPO_ROOT) == []

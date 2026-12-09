@@ -45,26 +45,26 @@ cubes:
     type: count
     description: Number of order lines.
     meta:
-      certified: false
+      certified: true
   - name: quantity
     type: sum
     sql: '{CUBE}.item_qty'
     description: Units ordered.
     meta:
-      certified: false
+      certified: true
   - name: units_shorted
     type: sum
     sql: '{CUBE}.item_shorted'
     description: Units that could not be picked.
     meta:
-      certified: false
+      certified: true
   - name: item_discount
     type: sum
     sql: '{CUBE}.discount'
     format: currency
     description: Discount given on order lines.
     meta:
-      certified: false
+      certified: true
   access_policy:
   - groups:
     - all_domains

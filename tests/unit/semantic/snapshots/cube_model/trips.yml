@@ -39,19 +39,19 @@ cubes:
     type: count
     description: Number of trips.
     meta:
-      certified: false
+      certified: true
   - name: crates
     type: sum
     sql: '{CUBE}.group_crates_count'
     description: Crates carried on trips.
     meta:
-      certified: false
+      certified: true
   - name: geo_coded_shipments
     type: sum
     sql: '{CUBE}.geo_coded_shipment_count'
     description: Shipments on trips with a geo-coded address.
     meta:
-      certified: false
+      certified: true
   access_policy:
   - groups:
     - all_domains

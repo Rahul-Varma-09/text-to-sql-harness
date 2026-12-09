@@ -12,10 +12,10 @@ from hypothesis import strategies as st
 
 from harness.core import DimensionType, QueryIR
 from harness.query import IRIssueCode, parse_ir, validate_ir
-from harness.semantic import YamlSemanticStore
+from testkit.semantic import load_starter
 
 REPO = Path(__file__).resolve().parents[3]
-MODEL = asyncio.run(YamlSemanticStore(REPO / "semantic" / "model").load())
+MODEL = asyncio.run(load_starter())  # nothing certified: uncertified metrics draw a warning
 MAX_ROWS = 10_000
 METRICS = sorted(f"{e.name}.{m.name}" for e in MODEL.entities for m in e.metrics)
 DIMENSIONS = {f"{e.name}.{d.name}": d.type for e in MODEL.entities for d in e.dimensions}

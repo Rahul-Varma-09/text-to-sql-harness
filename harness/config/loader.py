@@ -2,9 +2,16 @@
 
 This is the only code in the repository that reads the environment (ruff TID251).
 
-Precedence: process environment over the file, so production can inject the same keys from
-the secret manager with no file at all. A key in the file that Settings does not know is an
-error, so typos fail at startup instead of being ignored.
+Precedence: process environment, then the secrets directory, then the file, so production can
+inject the same keys from the secret manager with no file at all. A key in the file that
+Settings does not know is an error, so typos fail at startup instead of being ignored.
+
+Secrets (P10.4): ``SECRETS_DIR`` (read from the process environment only, like ``ENV_FILE``)
+names a directory with one file per secret key, named exactly as in ``.env``
+(``LLM_API_KEY``, ``SOURCE__DW_CH__PASSWORD``): what Kubernetes secret volumes, the Vault
+agent and the cloud secret managers' CSI drivers mount. Only secret keys may be there, and a
+key may not be both a file and an environment variable. With ``APP_ENV=prod`` no secret may
+be written in the env file.
 """
 
 import os
@@ -14,12 +21,13 @@ from functools import lru_cache
 from pathlib import Path
 
 from dotenv import dotenv_values
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, SecretStr, ValidationError
 from pydantic_core import ErrorDetails
 
 from harness.config.settings import SECTIONS, Settings, SourceSettings
 
 ENV_FILE_KEY = "ENV_FILE"
+SECRETS_DIR_KEY = "SECRETS_DIR"
 DEFAULT_ENV_FILE = ".env"
 SOURCE_IDS_KEY = "SOURCE_IDS"
 SOURCE_KEY = re.compile(r"^SOURCE__([A-Z0-9]+(?:_[A-Z0-9]+)*)__([A-Z0-9_]+)$")
@@ -41,6 +49,56 @@ def static_keys() -> frozenset[str]:
 
 def source_keys(source_id: str) -> frozenset[str]:
     return frozenset(f"SOURCE__{source_id.upper()}__{f}" for f in _aliases(SourceSettings))
+
+
+def _holds_secret(annotation: object) -> bool:
+    if annotation is SecretStr:
+        return True
+    return any(_holds_secret(a) for a in getattr(annotation, "__args__", ()))
+
+
+def _secret_aliases(model: type[BaseModel]) -> frozenset[str]:
+    return frozenset(
+        field.alias or name
+        for name, field in model.model_fields.items()
+        if _holds_secret(field.annotation)
+    )
+
+
+def secret_keys() -> frozenset[str]:
+    """Every fixed key that holds a secret (``SecretStr``); source passwords are matched by
+    ``is_secret_key``."""
+    return frozenset(k for model in SECTIONS.values() for k in _secret_aliases(model))
+
+
+def is_secret_key(key: str) -> bool:
+    """A key whose value is a secret: one of ``secret_keys()`` or a source's secret field."""
+    match = SOURCE_KEY.match(key)
+    if match:
+        return match.group(2) in _secret_aliases(SourceSettings)
+    return key in secret_keys()
+
+
+def read_secrets_dir(path: Path) -> dict[str, str]:
+    """One secret per file, named by its key; a trailing newline is not part of the value.
+    Dotfiles (a mounted volume's bookkeeping) are skipped; anything else must be a secret key."""
+    if not path.is_dir():
+        raise SettingsError(f"{SECRETS_DIR_KEY}: {path} is not a directory")
+    values: dict[str, str] = {}
+    others: list[str] = []
+    for entry in sorted(path.iterdir()):
+        if entry.name.startswith(".") or not entry.is_file():
+            continue
+        if not is_secret_key(entry.name):
+            others.append(entry.name)
+            continue
+        values[entry.name] = entry.read_text(encoding="utf-8").rstrip("\r\n")
+    if others:
+        raise SettingsError(
+            f"{SECRETS_DIR_KEY} holds files that aren't secret keys: {', '.join(others)} "
+            "(set other keys in the environment or the env file)"
+        )
+    return values
 
 
 def read_env_file(path: Path) -> dict[str, str]:
@@ -98,8 +156,16 @@ def load_settings(
     if unknown:
         raise SettingsError(f"unknown keys in {origin}: {', '.join(unknown)}")
 
-    values = dict(file_values)
-    values.update({k: v for k, v in env.items() if k in known or SOURCE_KEY.match(k)})
+    from_env = {k: v for k, v in env.items() if k in known or SOURCE_KEY.match(k)}
+    secrets: dict[str, str] = {}
+    if env.get(SECRETS_DIR_KEY):
+        secrets = read_secrets_dir(Path(env[SECRETS_DIR_KEY]))
+        twice = sorted(set(secrets) & set(from_env))
+        if twice:
+            raise SettingsError(
+                f"set both in {SECRETS_DIR_KEY} and the environment: {', '.join(twice)}"
+            )
+    values = {**file_values, **secrets, **from_env}
     if path is None and not values:
         raise SettingsError(
             f"no settings found: there is no {DEFAULT_ENV_FILE} in {Path.cwd()} and none are set "
@@ -112,6 +178,13 @@ def load_settings(
         for name, model in SECTIONS.items()
     }
     problems: list[str] = []
+    if values.get("APP_ENV", "").strip() == "prod" and path is not None:
+        written = sorted(k for k, v in file_values.items() if v.strip() and is_secret_key(k))
+        if written:
+            problems.append(
+                f"APP_ENV=prod: secrets written in {path} ({', '.join(written)}); inject them "
+                f"from the secret manager ({SECRETS_DIR_KEY} or the environment) instead"
+            )
     source_ids = [s.strip() for s in values.get(SOURCE_IDS_KEY, "").split(",") if s.strip()]
     if SOURCE_IDS_KEY not in values:
         problems.append(f"{SOURCE_IDS_KEY}: Field required")

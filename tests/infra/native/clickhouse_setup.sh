@@ -2,8 +2,8 @@
 # Runs the Homebrew ClickHouse as a login agent for the integration stack: HTTP on
 # T2S_CH_HTTP_PORT (127.0.0.1 only), the admin user from compose.env, data under
 # $(brew --prefix)/var/lib/clickhouse, and small diagnostic logs (clickhouse_system_logs.xml).
-# Safe to run again; data is kept. The read-only users and row policies come from
-# `make infra-seed`.
+# The server runs in UTC whatever the machine's zone. Safe to run again; data is kept. The
+# read-only users and row policies come from `make infra-seed`.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 set -a; . tests/infra/compose.env; set +a
@@ -15,6 +15,9 @@ cp tests/infra/native/clickhouse_system_logs.xml "$ETC/config.d/system_logs.xml"
 cat > "$ETC/config.xml" <<XML
 <clickhouse>
     <logger><level>warning</level><log>$LOG/clickhouse-server.log</log><errorlog>$LOG/clickhouse-server.err.log</errorlog><size>100M</size><count>3</count></logger>
+    <!-- UTC, as the containers ran: dates the pipeline sends in UTC are read in the server's
+         zone, and a local zone shifts date ranges and buckets at day boundaries -->
+    <timezone>UTC</timezone>
     <listen_host>127.0.0.1</listen_host>
     <http_port>$T2S_CH_HTTP_PORT</http_port>
     <tcp_port>59000</tcp_port>

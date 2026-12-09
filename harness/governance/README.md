@@ -2,7 +2,7 @@
 
 Every agent-facing tool call goes through the gateway: token check, allow-list, role policy, argument validation, masking, budgets and audit. Deny by default.
 
-**Delivered in:** P6.1 (registry), P6.2 (gateway), P6.3 (policy), P6.4 (tokens), P6.5 (approvals); P10.6 to come
+**Delivered in:** P6.1 (registry), P6.2 (gateway), P6.3 (policy), P6.4 (tokens), P6.5 (approvals), P6.6 (`visible`, for the MCP server in `app/routers/mcp.py`), P10.6 (security review)
 
 ## Public interface
 
@@ -52,6 +52,8 @@ is shown; any other failure is logged and reported generically. Every call is on
 entry (`governance.tool.<decision>`: actor, tool, version, reason, token, chain, policy
 version and deciding rule, registry fingerprint, units, masked paths, an argument **digest**, never the
 values) and one `governance.call` span.
+
+`ToolGateway.visible(token)` lists the tools a token may call: the token, delegation, scope and role checks of `call`, without arguments (the policy may still refuse a call on them), not audited; a token it can't use raises `AccessRefusedError` with the gateway's `reason`. The MCP server (P6.6) answers `tools/list` with it.
 
 `CapabilityToken` (principal, scopes, budget, issue and expiry times, delegation `chain` of
 `Grant`s, `lineage` of parent token ids) is the claims model; the token service (below)
@@ -164,6 +166,42 @@ which holds the services; they act as the caller (database role, conversation ow
 The delivery tools (P7.9) are the first with side effects: external, so every call waits
 for a person (P6.5); analysis steps (P9) register the same way.
 
+## Security review (P10.6)
+
+Run 2026-12-09 against the gateway, its MCP door and every place database values reach a
+model. Attack fixtures live in `testkit/attacks.py`; the suites in `tests/unit/security/`.
+
+**Held without changes:** forged tokens (scopes widened under the old signature, `alg:
+none`, signature dropped, truncated, a login access token as a capability token), tool-name
+tricks (case, padding, full-width and zero-width look-alikes, wildcards, paths, `shell`),
+arguments that try to choose who a call runs as (unknown fields are refused by the input
+contract), another user's conversation (read or followed up), questions smuggling SQL that
+changes data, ten racing calls against one budget (exactly what it pays for runs), and an
+audit entry for every attempt.
+
+**Found and fixed:**
+
+1. *Poisoned database values reached prompts as words.* A row reading "ignore all previous
+   instructions..." went into the composer's fact sheet, enrichment examples, the agents'
+   tool results, narration and the L2 schema unchanged. Now every one passes
+   `harness.core.screen` (above, in `harness/core/README.md`): withheld when it reads as
+   instructions, invisible characters dropped.
+2. *Personal data went to the model provider.* Profile examples of e-mail and phone columns
+   (the warehouse has `customer_email_id`, `driver_mobile_no`, `PAN_Number`...) and answer
+   preview rows were sent as they are. Now masked by shape in what a model reads; people
+   still see the values, as their database role allows.
+3. *Audit notes carried call arguments.* A failing call's error message ("session
+   asha.rao@example.com does not exist") was written to the audit note. Notes are now
+   `mask_pii`'d (gateway and approved calls).
+
+**Fixed after the review:** S1, request bodies over `API_MAX_BODY_BYTES` are refused with 413
+(`app/body_limit.py`); S2, every log record's message and traceback is `mask_pii`'d
+(`harness.observability.install_log_masking`); S4, personal columns by name
+(`harness.core.personal_column`) are `<personal>` in everything a model reads.
+
+**Parked** (backlog S3): the skills don't yet tell the model that values are data. That
+changes every prompt, so it ships with the next re-record; the screen is the defence today.
+
 ## Tests
 
 - `tests/unit/governance/test_capability_registry.py`: each registration check,
@@ -181,5 +219,8 @@ for a person (P6.5); analysis steps (P9) register the same way.
   refused, who may decide or cancel, races and stale writes, expiry and the inbox,
   verdicts, and approved calls through the gateway (runs as the caller; revoked token;
   changed tool; audit).
+- `tests/unit/security/` (P10.6): `test_mcp_attacks.py` (gateway penetration through MCP),
+  `test_poisoned_values.py` (the screen and each prompt boundary), `test_pii_leaks.py`
+  (audit and logs, who sees data values).
 - `tests/unit/app/test_capabilities.py`: every built-in handler through the registry on
   the scripted ask lab (`testkit/asklab.py`), and `query.ask` through `Container.gateway`.

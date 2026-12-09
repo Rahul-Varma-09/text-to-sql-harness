@@ -1,0 +1,15 @@
+# BuildKit reads <Dockerfile>.dockerignore next to the Dockerfile: keep the backend's context small
+**/.venv
+**/__pycache__
+**/node_modules
+.cache
+.git
+.env
+.env.*
+!.env.example
+web
+tests
+spikes
+docs
+evals/reports
+semantic/cube_model/*

@@ -19,6 +19,7 @@ from harness.semantic import (
 )
 from testkit.catalogs import ingested_catalog
 from testkit.seed import fake_tables
+from testkit.semantic import load_starter
 
 REPO = Path(__file__).resolve().parents[3]
 MODELLED = [
@@ -36,7 +37,7 @@ SEED = fake_tables(MODELLED + UNMODELLED)
 
 @pytest.fixture
 async def service() -> CardService:
-    model = await YamlSemanticStore(REPO / "semantic" / "model").load()
+    model = await load_starter()
     catalog: InMemoryCatalogStore = await ingested_catalog(SEED)
     return CardService(InMemorySemanticStore(model), catalog, CardIndex(InMemoryVectorStore()))
 

@@ -221,7 +221,7 @@ export interface ConversationSummary {
 
 export type Rating = "up" | "down";
 
-/** A turn as the memory log keeps it (harness/memory `Turn`): no rows or full answer. */
+/** A turn as the memory log keeps it (harness/memory `Turn`). */
 export interface StoredTurn {
   readonly number: number;
   readonly question: string;
@@ -239,6 +239,9 @@ export interface StoredTurn {
   /** The owner's latest feedback (P4.4). */
   readonly rating: Rating | null;
   readonly correction: string;
+  /** The ask stream's events as they were shown, so the turn reopens the same; empty for a
+   * turn kept before transcripts were, or one left mid-way. */
+  readonly transcript?: readonly AskEvent[];
 }
 
 /** A conversation to resume (GET ROUTE_SESSIONS/{id}, harness/memory `WorkingSet`). */

@@ -1,0 +1,41 @@
+# Release gates (P10.7): what a build must reach before it ships. Checked by
+# `python -m app.release_gate` against the reports of an eval run (make release-gate,
+# make release-gate-live). A suite whose report is missing fails its gate.
+#
+# replay: every push to main and every pull request that reaches the pipeline, free. The
+#   recorded answers are served back, so the model is held constant and a drop means the
+#   harness changed: retrieval, the prompt, the planner, the validator, the composer. A prompt
+#   change misses its recordings and fails here until `make eval-record` re-records them.
+# live: nightly, on the quick samples (EVAL_SAMPLE, EVAL_AGENT_SAMPLE), the model as it is
+#   today. Looser: a sample is small and the model is not deterministic.
+#
+# Set from the recording of 2026-12-08 (109/110 correct, 10,373 tokens and 0.001378 USD per
+# answer live) and the agent replay of 2026-12-09 (5/5, 13,524 tokens, 0.026672 USD list
+# price per answer). Raise a limit only with the reason in the commit message.
+
+golden:
+  replay:
+    min_accuracy: 0.97
+    max_drop: 0                 # correct answers fewer than <set>.recorded.json
+    max_tokens_per_answer: 12000
+    max_fallbacks: 1
+    max_skipped: 0
+  live:
+    min_accuracy: 0.90
+    max_tokens_per_answer: 13000
+    max_cost_per_answer: 0.0025 # USD billed
+    max_skipped: 0
+
+agents:
+  replay:
+    min_pass_rate: 1.0
+    max_over_budget: 0
+    max_tokens_per_answer: 16000
+    max_cost_per_answer: 0.035  # USD list price, replayed calls included
+    max_skipped: 0
+  live:
+    min_pass_rate: 0.66         # the sample is one case per agent: one miss is a flake, two a regression
+    max_over_budget: 0
+    max_tokens_per_answer: 20000
+    max_cost_per_answer: 0.05
+    max_skipped: 0

@@ -70,5 +70,8 @@ nothing (the web app has its own tests). With no git history, everything runs.
 
 `.github/workflows/ci.yml` runs on every pull request and push to main: T0, then T1 + T2
 (affected tests on a pull request, everything on main), then T3 when the change reaches an
-integration test. `.github/workflows/nightly.yml` runs every tier on everything at 02:00 IST,
-including live evals when the `LLM_API_KEY` secret is set.
+integration test, then the release gate (`make release-gate`, P10.7: evals replayed on their
+recordings, held to `evals/gates.yaml`). `.github/workflows/nightly.yml` runs every tier on
+everything at 02:00 IST, the release gate, and live evals and the live release gate when the
+`LLM_API_KEY` secret is set. The T3 jobs need ClickHouse and Postgres, which run natively on
+macOS since 2026-12-08: they have no Linux setup on the CI runners yet (backlog E14).

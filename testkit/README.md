@@ -40,3 +40,18 @@ The real warehouse's ClickHouse DDL (`bronze_silver_schema.sql`: databases `bron
 - `python -m testkit.seed` (`make infra-seed`) loads the running stack.
 
 See [tests/infra](../tests/infra/README.md).
+
+## Shared rigs
+
+Fixtures more than one test module uses live here, never in a test module: mypy sees a test
+module imported by another as two modules and refuses to check the repo.
+
+| Module | What |
+|---|---|
+| `asklab` | `Lab`: the scripted ask pipeline in one container, with `ASHA` and friends |
+| `mcp` | The MCP client side: `_url(lab)` (the server's path), `_token(...)` issuing a capability token, `McpClient`, `_mcp(...)` (P6.6) |
+| `governed` | The governed orchestration `Rig` (real token service and gateway around the in-process orchestrator), `task(...)`, `SETTLE` (P6.7) |
+| `agent_runtime` | The agent runtime `Rig`: scripted `Model`, recording `Gateway`, `Board`, `envelope(...)`, `SEARCH` / `FINISH` steps (P9.2) |
+| `enrichment` | The enrichment `Lab`: fake tables, the scripted `answer`, ingestion with the enrichment stage (P2) |
+| `attacks` | Attack fixtures for the security suite (P10.6) |
+| `semantic` | The starter semantic model with only the metrics a test names certified: `load_starter`, `copy_starter` (as YAML in a folder), `with_certified`. Use it for anything about certification; the committed model's certifications change as Domain Heads work |

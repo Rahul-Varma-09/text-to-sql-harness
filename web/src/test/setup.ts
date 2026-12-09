@@ -12,5 +12,6 @@ beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 afterEach(() => {
   server.resetHandlers();
   cleanup();
+  localStorage.clear(); // forget what the pages remembered (the last conversation)
 });
 afterAll(() => server.close());

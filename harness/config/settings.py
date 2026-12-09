@@ -122,6 +122,9 @@ class ApiSettings(BaseModel):
     cors_origins: Csv
     docs_enabled: bool
     """Serve interactive API docs at ROUTE_DOCS and the schema at ROUTE_OPENAPI."""
+    max_body_bytes: PositiveInt
+    """The largest request body the API reads; a larger one is refused with 413 before any
+    route runs (P10.6, S1). Keep the reverse proxy's limit at or below it."""
 
 
 class RouteSettings(BaseModel):
@@ -879,6 +882,21 @@ class ObservabilitySettings(BaseModel):
     trace_sample_rate: Annotated[float, Field(ge=0.0, le=1.0)]
     llm_prices_file: str
     """TOML price table used to cost LLM usage."""
+    cost_daily_budget: Annotated[Decimal, Field(ge=0)]
+    """Billed LLM spend a day (price-table currency) the alerts measure against; 0 = none
+    (P10.5)."""
+    cost_user_daily_budget: Annotated[Decimal, Field(ge=0)]
+    """The same, for each user's own spend; 0 = none."""
+    cost_alert_thresholds: Annotated[
+        tuple[Annotated[float, Field(gt=0, le=10)], ...],
+        BeforeValidator(_split_csv),
+        Field(min_length=1),
+    ]
+    """Shares of a budget that raise an alert when spend reaches them, e.g. ``0.5,0.8,1``;
+    each fires once a day per budget."""
+    cost_retention_days: PositiveInt
+    """How long the shared spend counters and alert marks are kept (the per-call cost
+    records stay in the event store)."""
 
 
 class UiSettings(BaseModel):
@@ -1021,7 +1039,31 @@ class Settings(BaseModel):
                 "APP_ENV=prod requires MEMORY_CACHE_URL: tool budgets, token revocations "
                 "and the kill switch must be shared by every process"
             )
+        if self.app.env == "prod":
+            missing = self._unset_secrets()
+            if missing:
+                raise ValueError(
+                    "APP_ENV=prod: secrets the configuration uses are not set: "
+                    + ", ".join(missing)
+                )
         return self
+
+    def _unset_secrets(self) -> list[str]:
+        """Secrets a configured connection needs (P10.4): a database or Cube in use without
+        its secret would only fail on first use, so production refuses to start instead."""
+        missing: list[str] = []
+        for prefix, db in (
+            ("META_DB_", self.stores.meta_db),
+            ("MEMORY_DB_", self.stores.memory_db),
+        ):
+            if db.configured and db.password is None:
+                missing.append(f"{prefix}PASSWORD")
+        for source_id, source in self.sources.items():
+            if source.adapter != "memory" and source.host and source.password is None:
+                missing.append(f"SOURCE__{source_id.upper()}__PASSWORD")
+        if self.cube.api_url and self.cube.api_secret is None:
+            missing.append("CUBE_API_SECRET")
+        return missing
 
 
 SECTIONS: dict[str, type[BaseModel]] = {

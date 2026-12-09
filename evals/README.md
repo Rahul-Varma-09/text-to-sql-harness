@@ -10,6 +10,7 @@ oracle) and `app/evals.py` / `app/agent_evals.py` (the command lines); this fold
 | `golden/agents_v1.yaml` | Agents v1 (P9.8): Analyst (L3, asked in chat), Growth Advisor and Metadata Steward cases, each with the trajectory a good run has |
 | `golden/agents_v1.recorded/<case>.json` | Every model call of one case's run, for free replay; hand-written until `make agent-eval-record` replaces them |
 | `baselines/architecture1.yaml` | The Phase 3 gate's baseline: Architecture 1's accuracy, tokens and cost per answer on the same questions, filled in by hand |
+| `gates.yaml` | Release gates (P10.7): what the golden set and the agents must reach, on the recordings (`replay`) and on the live quick samples (`live`) |
 | `reports/` | One `.md` and one `.json` per run: `<set>-<mode>-<time>` |
 
 ## Running
@@ -115,3 +116,21 @@ and `lane`, and `tags`. An answered case also has:
 A follow-up (`lane: L0`) also has `before` (the earlier turns) and `delta`. Run
 `make eval-oracle` after adding: a new case that fails there has a wrong reference query or
 found a bug.
+
+## Release gates (P10.7)
+
+```bash
+make release-gate
+```
+
+```bash
+make release-gate-live
+```
+
+The golden set and the agents' cases replayed on their recordings (free), or their quick
+samples on the live model (costs money), then checked against `gates.yaml`. Each run writes to
+its own `.cache/gate/<time>/`; exit 1 blocks the build. CI runs the replay gate after T3, the
+nightly runs both. A replay that misses its recordings fails: the prompts changed, so either
+fix the regression or, when the change is intended, re-record (`make eval-record`,
+`make agent-eval-record`) and commit the recordings with the change. The whole release, canary
+and rollback procedure is in [docs/runbook/release.md](../docs/runbook/release.md).

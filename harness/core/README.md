@@ -17,6 +17,31 @@ All are frozen pydantic models that reject unknown fields and round-trip through
 | `EventDraft`, `Event` | memory | Dotted `type`, JSON `payload`, gap-free `seq` per stream assigned by the store. |
 | `TaskEnvelope`, `Budget` | orchestration, governance | Principal, scopes, budget; `delegation_depth` is 0 exactly for root tasks. `Budget.fits_within` checks narrowing. |
 
+## Text a model reads as data (P10.6)
+
+`harness.core.untrusted` is the one screen for database values on their way into a model
+prompt (the answer composer's fact sheet, ingestion enrichment's examples and comments, the
+agents' tool results, insight narration, the L2 schema notes). `screen_text(value)` /
+`screen(nested)`:
+
+- drops invisible characters (zero-width, bidi overrides, control and format characters;
+  newlines and tabs kept);
+- replaces a value that reads as instructions (`injection_signs`, the input guard's own
+  `INJECTION_PATTERNS`) with `WITHHELD`;
+- masks personal data by shape (`mask_pii`, `PII_PATTERNS`): email, phone (Indian and
+  `+` international), PAN, Aadhaar, card numbers (Luhn-checked) become `<email>`, `<phone>`...
+
+- hides personal columns (P10.6, S4): `personal_column(name)` knows them by name (e-mail,
+  phone, address, date of birth, PAN, Aadhaar, passport, OTP, account and card numbers;
+  person names stay readable); `screen` turns a mapping's value under such a key, and every
+  cell of such a column in a `columns` + `rows` table, into `PERSONAL`; the composer and
+  enrichment check column names the same way.
+
+Clean values come back byte for byte, so prompts over ordinary data (and their recorded
+replays) are unchanged. Only what a model reads is screened; people see the real values.
+The gateway also masks personal data in audit notes (`mask_pii`), since an error message
+can repeat a call's arguments.
+
 ## Ports
 
 All are `runtime_checkable` Protocols, listed in `harness.core.PORTS`. I/O ports are async.

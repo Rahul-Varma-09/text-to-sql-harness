@@ -109,6 +109,58 @@ describe("the history list", () => {
   });
 });
 
+/** A stored conversation whose turns kept what was streamed: it reopens exactly as answered. */
+function kept(sessionId: string, events: (turn: number) => AskEvent[] = (turn) => answered(sessionId, turn)) {
+  const c = conversation(sessionId, ["revenue by city", "now by segment"]);
+  return { ...c, turns: c.turns.map((t) => ({ ...t, transcript: events(t.number) })) };
+}
+
+describe("a conversation kept with its streams", () => {
+  it("reopens exactly as it was answered: narrative, rows, steps", async () => {
+    await openChat("?session=k-1", (b) => b.conversations.push(kept("k-1")));
+    expect(await within(log()).findAllByText("Pune leads revenue.")).not.toHaveLength(0);
+    expect(within(log()).queryByText(/^Earlier ·/)).not.toBeInTheDocument(); // not a summary
+    expect(within(log()).getAllByText(/^Answered in 1\.2 s · 3 steps$/)).toHaveLength(2);
+    expect(within(log()).getAllByRole("cell", { name: "Pune" })).toHaveLength(2); // the rows themselves
+  });
+
+  it("offers the last answer's follow-ups again", async () => {
+    const events = (turn: number) =>
+      answered("k-2", turn).map((e) =>
+        e.type === "answer" ? { ...e, answer: answer("Pune leads revenue.", { follow_ups: ["Only Mumbai"] }) } : e,
+      );
+    await openChat("?session=k-2", (b) => b.conversations.push(kept("k-2", events)));
+    const chips = await screen.findByRole("group", { name: "Suggested follow-ups" });
+    expect(within(chips).getByRole("button", { name: "Only Mumbai" })).toBeInTheDocument();
+  });
+
+  it("comes back when the user returns to the chat page", async () => {
+    const { backend, router, user } = await openChat();
+    backend.next({ kind: "stream", events: answered("k-3", 1) });
+    await ask(user, "revenue by city");
+    await waitFor(() => expect(sessionIn(router)).toBe("k-3"));
+    backend.conversations.push(kept("k-3"));
+    await router.navigate(testConfig.uiRoutes.catalog);
+    await waitFor(() => expect(screen.queryByRole("log", { name: "Conversation" })).not.toBeInTheDocument()); // left the page
+    await router.navigate(testConfig.uiRoutes.chat);
+    await waitFor(() => expect(sessionIn(router)).toBe("k-3"));
+    expect(await within(log()).findByText("now by segment")).toBeInTheDocument(); // reopened from the log
+  });
+
+  it("is forgotten after starting a new conversation", async () => {
+    const { backend, router, user } = await openChat();
+    backend.next({ kind: "stream", events: answered("k-4", 1) });
+    await ask(user, "revenue by city");
+    await waitFor(() => expect(sessionIn(router)).toBe("k-4"));
+    await user.click(screen.getByRole("button", { name: "New conversation" }));
+    await router.navigate(testConfig.uiRoutes.catalog);
+    await waitFor(() => expect(screen.queryByRole("log", { name: "Conversation" })).not.toBeInTheDocument());
+    await router.navigate(testConfig.uiRoutes.chat);
+    expect(await screen.findByText("Ask your first question")).toBeInTheDocument();
+    expect(sessionIn(router)).toBeNull();
+  });
+});
+
 describe("follow-up suggestions", () => {
   const withFollowUps = (): AskEvent[] =>
     answered("s-1", 1).map((e) =>
@@ -127,7 +179,7 @@ describe("follow-up suggestions", () => {
     await user.click(screen.getByRole("button", { name: "Stop" }));
   });
 
-  it("are not offered for a restored conversation (the log doesn't keep them)", async () => {
+  it("are not offered for a conversation kept as summaries (no stream to replay)", async () => {
     await openChat("?session=c-1", (b) => b.conversations.push(PAST));
     await within(log()).findByText("Answer to now by segment");
     expect(screen.queryByRole("group", { name: "Suggested follow-ups" })).not.toBeInTheDocument();

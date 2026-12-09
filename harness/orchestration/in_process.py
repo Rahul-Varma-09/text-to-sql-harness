@@ -40,6 +40,7 @@ from harness.core import (
     TaskRun,
     TaskStatus,
     TaskToken,
+    set_usage_scope,
 )
 from harness.governance import GatewayResult
 
@@ -225,6 +226,10 @@ class InProcessOrchestrator:
             await self._append(task_id, step, ORCHESTRATOR_ACTOR, payload)
 
         context = TaskContext(envelope, token, self._tools, append)
+        who = envelope.principal
+        # this task's LLM calls are spent for its user on its kind's lane (P10.5); the task
+        # runs in its own asyncio task, so the scope stays with it
+        set_usage_scope(user=who.on_behalf_of or who.subject_id, lane=envelope.kind)
         try:
             async with self._slots:
                 await self._append(task_id, "started", ORCHESTRATOR_ACTOR, {})

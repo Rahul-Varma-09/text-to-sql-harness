@@ -1,0 +1,27 @@
+# The release load profile (P10.5): run with `make load` against a running API before every
+# release (T4). Questions come from the golden set (evals/golden/clickhouse_v1.yaml) so the
+# answers are known to work; thresholds are the release bar.
+name: release
+users: 8                 # simulated users asking at the same time
+requests_per_user: 10    # questions each, one after another
+think_time_ms: 500       # pause between a user's questions
+timeout_s: 60            # a question slower than this counts as an error
+principal:
+  roles: [analyst]
+  db_role: harness_ro
+questions:
+  - How many orders do we have?
+  - What is our total revenue?
+  - What is the average order value?
+  - How many orders were cancelled?
+  - Revenue by order status
+  - How many orders are there in each order status?
+  - Average order value by order status
+  - Show total sales and the number of orders
+thresholds:
+  p50_ms: 4000
+  p95_ms: 12000
+  max_error_rate: 0.01
+  min_answered_rate: 0.9
+  min_rps: 0.5
+  max_cost_per_answer: 0.05   # price-table currency; 0 = not checked

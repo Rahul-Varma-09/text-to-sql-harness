@@ -154,7 +154,7 @@ async def open_for_eval(container: Container, shared_cache: object) -> None:
 
 
 async def close_after_eval(container: Container) -> None:
-    await container.stores.close()
+    await container.close_stores()
     await release(container.compiler)
     await container.source_pool.close()
     await release(container.cache)

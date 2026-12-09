@@ -137,7 +137,15 @@ from harness.core.ports.source import (
     ValueOverlap,
 )
 from harness.core.ports.stores import STORES_ENTRY_POINT_GROUP, StoreBundle
-from harness.core.ports.usage import UsageRecord, UsageSink, UsageSource
+from harness.core.ports.usage import (
+    UsageRecord,
+    UsageScope,
+    UsageSink,
+    UsageSource,
+    reset_usage_scope,
+    set_usage_scope,
+    usage_scope,
+)
 from harness.core.ports.users import RefreshSession, UserRecord, UserStore
 from harness.core.ports.vector import (
     VECTORS_ENTRY_POINT_GROUP,
@@ -175,6 +183,18 @@ from harness.core.semantic_model import (
     Vocabulary,
 )
 from harness.core.task import Budget, TaskEnvelope
+from harness.core.untrusted import (
+    INJECTION_PATTERNS,
+    PERSONAL,
+    PERSONAL_COLUMN,
+    PII_PATTERNS,
+    WITHHELD,
+    injection_signs,
+    mask_pii,
+    personal_column,
+    screen,
+    screen_text,
+)
 
 PORTS = (
     AuditLog,
@@ -199,11 +219,15 @@ __all__ = [
     "CACHES_ENTRY_POINT_GROUP",
     "COMPILERS_ENTRY_POINT_GROUP",
     "EMAIL",
+    "INJECTION_PATTERNS",
     "LLM_ENTRY_POINT_GROUP",
     "NEW_STREAM",
     "NO_VERDICT",
     "NUMERIC_AGGREGATIONS",
     "ORCHESTRATORS_ENTRY_POINT_GROUP",
+    "PERSONAL",
+    "PERSONAL_COLUMN",
+    "PII_PATTERNS",
     "PORTS",
     "SOURCES_ENTRY_POINT_GROUP",
     "STORES_ENTRY_POINT_GROUP",
@@ -211,6 +235,7 @@ __all__ = [
     "TASK_INDEX_STREAM",
     "TASK_STREAM_PREFIX",
     "VECTORS_ENTRY_POINT_GROUP",
+    "WITHHELD",
     "AbsoluteRange",
     "AccessDeniedError",
     "Aggregation",
@@ -356,6 +381,7 @@ __all__ = [
     "TicketSink",
     "TimeWindow",
     "UsageRecord",
+    "UsageScope",
     "UsageSink",
     "UsageSource",
     "UserRecord",
@@ -370,6 +396,14 @@ __all__ = [
     "Vocabulary",
     "artifact_content_hash",
     "freshness",
+    "injection_signs",
+    "mask_pii",
+    "personal_column",
     "rank_key",
     "rank_score",
+    "reset_usage_scope",
+    "screen",
+    "screen_text",
+    "set_usage_scope",
+    "usage_scope",
 ]

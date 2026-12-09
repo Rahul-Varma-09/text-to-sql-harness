@@ -37,6 +37,7 @@ from harness.core import (
     ObjectRef,
     Principal,
     SemanticModel,
+    screen_text,
 )
 from harness.observability import Tracer
 from harness.query.generate import structured_schema
@@ -103,10 +104,10 @@ class SqlSchema(CoreModel):
             if table.engine:
                 head += f" (engine: {table.engine})"
             if table.description:
-                head += f": {table.description}"
+                head += f": {screen_text(table.description)}"
             lines.append(head)
             for column in table.columns:
-                note = f": {column.note}" if column.note else ""
+                note = f": {screen_text(column.note)}" if column.note else ""
                 lines.append(f"  - {column.name} {column.native_type}{note}")
             if table.more_columns:
                 lines.append(f"  - ({table.more_columns} more columns not shown)")

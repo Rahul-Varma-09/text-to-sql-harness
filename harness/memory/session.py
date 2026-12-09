@@ -11,6 +11,9 @@ Every step of a turn is an event in the stream ``session:<id>``:
                     from the previous one (L0) with the list of changes
 ``answer.given``    the headline and shape of the answer; the turn is answered
 ``turn.failed``     the stage that stopped the turn, and why
+``turn.recorded``   everything the user was shown for a finished turn (the
+                    ask stream's events), so reopening it later shows the
+                    same answer: rows, chart, narrative, steps
 ==================  ==========================================================
 
 The **working set** is a pure fold over those events (``project``), so it can be rebuilt
@@ -38,13 +41,15 @@ from harness.core import (
     HarnessError,
     NotFoundError,
     Principal,
+    PrincipalKind,
     QueryIR,
 )
 
 STREAM_PREFIX: Final = "session:"
 HISTORY_PREFIX: Final = "history:"
 """Per-owner stream indexing their conversations, newest last: one event per conversation,
-written when its first question is asked (a conversation never asked in isn't listed)."""
+written when its first question is asked (a conversation never asked in isn't listed, nor one
+an agent started for its own working questions)."""
 CONVERSATION_LISTED: Final = "conversation.listed"
 MAX_HISTORY: Final = 100
 """Most conversations one history request returns."""
@@ -56,6 +61,7 @@ IR_RESOLVED: Final = "ir.resolved"
 ANSWER_GIVEN: Final = "answer.given"
 TURN_FAILED: Final = "turn.failed"
 FEEDBACK_GIVEN: Final = "feedback.given"
+TURN_RECORDED: Final = "turn.recorded"
 FEEDBACK_STREAM: Final = "feedback"
 """Runtime feedback from every conversation, one event per rating, with the question, query
 and headline it rates: what reviewers and eval curation read without opening each log."""
@@ -89,6 +95,9 @@ class Turn(CoreModel):
     """The owner's latest feedback on the turn, if any."""
     correction: str = ""
     """What the owner said the answer should have been (with a ``down`` rating)."""
+    transcript: tuple[JsonValue, ...] = ()
+    """The ask stream's events as the user saw them (``turn.recorded``), oldest first; empty
+    for a turn recorded before transcripts were kept, or one the user left mid-way."""
     first_seq: int
     last_seq: int
 
@@ -215,6 +224,17 @@ def apply(state: WorkingSet, event: Event) -> WorkingSet:
                 for t in state.turns
             )
             return state.model_copy(update={"turns": turns, "last_seq": event.seq})
+        case "turn.recorded":
+            number, events = payload.get("turn"), payload.get("events")
+            if not isinstance(number, int) or not isinstance(events, list):
+                return state.model_copy(update={"last_seq": event.seq})
+            turns = tuple(
+                t.model_copy(update={"transcript": tuple(events), "last_seq": event.seq})
+                if t.number == number
+                else t
+                for t in state.turns
+            )
+            return state.model_copy(update={"turns": turns, "last_seq": event.seq})
         case _:
             return state.model_copy(update={"last_seq": event.seq})  # a later phase's event
 
@@ -283,7 +303,9 @@ class SessionMemory:
             raise TurnClosedError(f"turn {state.open_turn.number} is still open")
         first = not state.turns
         asked = await self._record(state, principal, QUESTION_ASKED, {"question": question})
-        if first:  # the conversation now has a title: list it in its owner's history
+        # the conversation now has a title: list it in its owner's history, unless an agent
+        # started it (its working questions for an investigation aren't the user's chats)
+        if first and principal.kind is not PrincipalKind.AGENT:
             listed = EventDraft(
                 type=CONVERSATION_LISTED,
                 actor_id=principal.subject_id,
@@ -393,6 +415,21 @@ class SessionMemory:
         self, state: WorkingSet, principal: Principal, *, stage: str, reason: str
     ) -> WorkingSet:
         return await self._step(state, principal, TURN_FAILED, {"stage": stage, "reason": reason})
+
+    async def record(
+        self, state: WorkingSet, principal: Principal, *, turn: int, events: Sequence[JsonValue]
+    ) -> WorkingSet:
+        """Keep what the user was shown for ``turn`` once it is closed (answered or failed),
+        so the conversation reopens as it was."""
+        self._check_owner(state, principal)
+        found = next((t for t in state.turns if t.number == turn), None)
+        if found is None:
+            raise NotFoundError(f"conversation {state.session_id} has no turn {turn}")
+        if found.status == "open":
+            raise TurnClosedError(f"turn {turn} is still being answered")
+        return await self._record(
+            state, principal, TURN_RECORDED, {"turn": turn, "events": list(events)}
+        )
 
     # ------------------------------------------------------------------ internals
 

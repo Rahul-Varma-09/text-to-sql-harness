@@ -500,16 +500,19 @@ P10 decides where production background jobs run and makes the system ready for 
 
 **Exit gate:** governance review signed off, and a recorded decision on Scion versus in-process for production background jobs.
 
+**Decision (2026-12-08):** production background jobs stay in-process (`ORCH_BACKGROUND=in_process`), run by a separate worker (P10.9). Scion only runs LLM agent harnesses, and our background jobs are deterministic Python (P10.1 report). P10.2 is parked until agents need shell or code-execution tools; P10.3 is dropped.
+
 | ID | Task | Module | Size | Depends on | Tests (tier) |
 | --- | --- | --- | --- | --- | --- |
 | P10.1 | Scion spike against a staging Hub: verify the API, templates, log streaming, skills discovery per harness | orchestration | M | P6.7 | Spike report with findings |
-| P10.2 | Scion adapter: template rendering, MCP config with a scoped token, results only via `submit_result` | adapters/orch\_scion | L | P10.1 | Port contract suite (T2 fake, T3 staging Hub) |
-| P10.3 | Run the background suites (sweeps, forecasts, ingestion) on Scion and in-process and compare | orchestration | M | P10.2 | Same results on both (T4) |
+| P10.2 | *Parked (decision 2026-12-08, `spikes/scion/REPORT.md`).* Scion adapter: template rendering, MCP config with a scoped token, results only via `submit_result` | adapters/orch\_scion | L | P10.1 | Port contract suite (T2 fake, T3 staging Hub) |
+| P10.3 | *Dropped (decision 2026-12-08: Scion runs LLM agents, so deterministic jobs can't give the same results).* Run the background suites (sweeps, forecasts, ingestion) on Scion and in-process and compare | orchestration | M | P10.2 | Same results on both (T4) |
 | P10.4 | Production profiles: secret-manager injection of the same `.env` keys; startup validation | config | S | P0.2 | Missing secret fails startup (T1) |
 | P10.5 | Load and cost tests; budget alerts; cost dashboard data | observability | M | P0.6 | Load profile run before release (T4) |
 | P10.6 | Security review: gateway penetration tests, injection through poisoned database values, PII leakage checks | governance | M | P6.2 | Attack fixtures added to the T1 suite |
 | P10.7 | Release gates: eval thresholds in CI, canary rollout, rollback runbook | ci | S | P9.8 | Gate blocks a regressed build (T0) |
 | P10.8 | UI: Observability and cost page (by lane, model, user); Evals page (runs, regressions, cases) | web | M | P10.5 | Components with MSW (Vitest) |
+| P10.9 | Background worker: the background lane runs in its own worker process (API only submits and reads); background kinds safe to rerun, tasks cut off by a restart retried; scheduled jobs fire once across replicas | orchestration, app | M | P6.7 | Restart mid-task retries it; two workers fire a schedule once (T1, T3) |
 
 ## UI architecture: a config-driven React app
 

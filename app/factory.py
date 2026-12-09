@@ -10,6 +10,7 @@ from importlib.metadata import version
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.body_limit import BodyLimitMiddleware
 from app.container import Container, build_container
 from app.errors import install_error_handlers
 from app.routers import (
@@ -21,6 +22,7 @@ from app.routers import (
     forecasts,
     health,
     insights,
+    mcp,
     review,
     semantic,
     sessions,
@@ -28,6 +30,7 @@ from app.routers import (
 )
 from harness.config import Settings, get_settings
 from harness.knowledge import release
+from harness.observability import install_log_masking
 
 log = logging.getLogger(__name__)
 
@@ -46,6 +49,7 @@ ROUTERS: Mapping[str, APIRouter] = {
     "insights": insights.router,
     "forecasts": forecasts.router,
     "admin": admin.router,
+    "mcp": mcp.router,
 }
 """Route key (a RouteSettings field) -> router. Feature routers register here as they land."""
 
@@ -81,7 +85,7 @@ def create_app(settings: Settings | None = None, *, container: Container | None 
             warming.cancel()
             indexing.cancel()
             await container.task_board.stop()
-            await container.stores.close()
+            await container.close_stores()
             await release(container.compiler)
             await container.source_pool.close()
             await release(container.cache)
@@ -108,8 +112,10 @@ def create_app(settings: Settings | None = None, *, container: Container | None 
         },
     )
     app.state.container = container
+    install_log_masking()  # no personal data in any log line (P10.6, S2)
     install_error_handlers(app)
 
+    mcp.published_names(container.capabilities)  # two tools publishing as one name: refuse
     for key, router in ROUTERS.items():
         app.include_router(router, prefix=prefix + getattr(routes, key))
 
@@ -120,4 +126,6 @@ def create_app(settings: Settings | None = None, *, container: Container | None 
         allow_methods=["*"],
         allow_headers=["Authorization", "Content-Type"],
     )
+    # outermost: an oversized body is refused before CORS or any route reads it (P10.6, S1)
+    app.add_middleware(BodyLimitMiddleware, max_bytes=settings.api.max_body_bytes)
     return app

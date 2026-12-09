@@ -30,11 +30,13 @@ from harness.query import (
     SemanticCache,
     semantic_version,
 )
-from harness.semantic import YamlSemanticStore
 from testkit.composition import BY_CITY, BY_CITY_ROWS, execution
+from testkit.semantic import load_starter
 
 REPO = Path(__file__).resolve().parents[3]
-MODEL = asyncio.run(YamlSemanticStore(REPO / "semantic" / "model").load())
+MODEL = asyncio.run(
+    load_starter()
+)  # nothing certified: certifying a metric must change the version
 VERSION = semantic_version(MODEL)
 NOW = datetime(2026, 12, 2, 9, 0, tzinfo=UTC)
 TTL = 3600

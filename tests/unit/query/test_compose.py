@@ -20,7 +20,6 @@ from harness.core import FakeLlmClient, LlmRequest, SourceUnavailableError
 from harness.observability import Tracer
 from harness.query import Answer, Composer, FactSheet, build_fact_sheet, member_label, unsupported
 from harness.query.compose import PURPOSE
-from harness.semantic import YamlSemanticStore
 from harness.skills import load_skill
 from testkit.composition import (
     BY_CITY,
@@ -31,10 +30,11 @@ from testkit.composition import (
     MONTHLY_ROWS,
     execution,
 )
+from testkit.semantic import load_starter
 from testkit.snapshots import assert_snapshot
 
 REPO = Path(__file__).resolve().parents[3]
-MODEL = asyncio.run(YamlSemanticStore(REPO / "semantic" / "model").load())
+MODEL = asyncio.run(load_starter())  # nothing certified: caveats name the uncertified metrics
 SKILL = load_skill(REPO / "skills", "answer-composition", {"answer-composition": "1.0.0"})
 SNAPSHOT = Path(__file__).parent / "snapshots" / "fact_sheets"
 

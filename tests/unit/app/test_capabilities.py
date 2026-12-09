@@ -19,6 +19,7 @@ from harness.core import (
     InMemoryStores,
     NotFoundError,
     Principal,
+    PrincipalKind,
     QueryFailedError,
     QueryPlan,
     QueryResult,
@@ -75,6 +76,32 @@ async def test_ask_follows_up_in_the_same_conversation(lab: Lab) -> None:
     assert (then.session_id, then.turn) == (first.session_id, 2)
     assert then.query is not None
     assert then.query.dimensions == ("vehicles.vehicle_type",)
+
+
+async def test_ask_never_closes_a_question_still_being_answered(lab: Lab) -> None:
+    """An L3 question's agent is handed the user's conversation while that question is still
+    open there: asking in it gets the agent a conversation of its own, the user's turn stays
+    open, and neither the agent's conversation nor its questions show in the user's history."""
+    memory = lab.container.memory
+    state = await memory.ask(await memory.start(ASHA), ASHA, "why did shipments drop")
+    agent = ASHA.model_copy(
+        update={
+            "subject_id": "agent-analyst",
+            "kind": PrincipalKind.AGENT,
+            "on_behalf_of": ASHA.subject_id,
+        }
+    )
+    out = await call(
+        lab,
+        "query.ask",
+        {"question": "shipments by channel", "session_id": state.session_id},
+        principal=agent,
+    )
+    assert out.outcome == "answered"
+    assert out.session_id != state.session_id
+    still = await memory.load(state.session_id, ASHA)
+    assert [(t.question, t.status) for t in still.turns] == [("why did shipments drop", "open")]
+    assert [h.session_id for h in await memory.history(ASHA, limit=10)] == [state.session_id]
 
 
 @pytest.mark.parametrize(

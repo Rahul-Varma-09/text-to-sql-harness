@@ -28,9 +28,10 @@ from harness.query import (
     previous_members,
 )
 from harness.query.retrieval import _values
-from harness.semantic import CardIndex, YamlSemanticStore, build_cards, dimension_columns
+from harness.semantic import CardIndex, build_cards, dimension_columns
 from testkit.catalogs import ingested_catalog
 from testkit.seed import TABLES, fake_tables
+from testkit.semantic import load_starter
 
 REPO = Path(__file__).resolve().parents[3]
 SETTINGS = load_settings(REPO / ".env.test").retrieval
@@ -38,7 +39,7 @@ UNMODELLED = ("silver.sz_employee", "silver.sz_route")
 
 
 async def _lab() -> tuple[SemanticModel, CardIndex, ValueIndex]:
-    model = await YamlSemanticStore(REPO / "semantic" / "model").load()
+    model = await load_starter()  # nothing certified, so the rendering is fixed
     vectors = InMemoryVectorStore()
     tables = [
         ObjectSummary(

@@ -118,6 +118,7 @@ from harness.knowledge import (
 )
 from harness.memory import SessionMemory, TaskBoard
 from harness.observability import (
+    CostLedger,
     Telemetry,
     Tracer,
     UsageCostRecorder,
@@ -192,6 +193,8 @@ class Container:
     telemetry: Telemetry
     stores: StoreBundle
     usage: UsageCostRecorder
+    costs: CostLedger
+    """Every LLM call's cost kept, summed and watched against budgets (P10.5)."""
     llm: LlmClient
     auth: AuthService
     sources: SourceRegistry
@@ -281,6 +284,12 @@ class Container:
         except Exception:
             log.exception("clearing the semantic cache failed")
         await self.regenerate_cube_model()
+
+    async def close_stores(self) -> None:
+        """Close the stores once the cost writes still in flight have landed: the ledger
+        writes in the background, and a call's cost written after its pool closed is lost."""
+        await self.costs.flush()
+        await self.stores.close()
 
     async def regenerate_cube_model(self) -> None:
         if self.cube_model is None:
@@ -861,7 +870,22 @@ def build_container(
     semantic_store = YamlSemanticStore(Path(settings.semantic.store_dir))
     adapters = source_adapters or source_adapter_factory(settings, clock)
     tracer = Tracer("knowledge", telemetry.provider)
-    usage = UsageCostRecorder(load_prices(settings.observability.llm_prices_file))
+    cache = build_cache(settings)
+    prices = load_prices(settings.observability.llm_prices_file)
+    obs = settings.observability
+    costs = CostLedger(
+        stores.events,
+        cache,
+        stores.audit,
+        clock,
+        currency=prices.currency,
+        daily_budget=obs.cost_daily_budget,
+        user_daily_budget=obs.cost_user_daily_budget,
+        thresholds=obs.cost_alert_thresholds,
+        retention_days=obs.cost_retention_days,
+        key_prefix=settings.cache.key_prefix,
+    )
+    usage = UsageCostRecorder(prices, forward=(costs.consume,))
     fakes = {"fake_responses": llm_fake_responses} if llm_fake_responses is not None else {}
     llm = llm or build_llm(
         settings, usage_sink=usage, clock=clock, tracer=Tracer("llm", telemetry.provider), **fakes
@@ -890,7 +914,6 @@ def build_container(
         )
     }
     compose_skill = slots[COMPOSE_SKILL]
-    cache = build_cache(settings)
     ingestion = IngestionService(
         settings.sources,
         stores.catalog,
@@ -942,6 +965,7 @@ def build_container(
         telemetry=telemetry,
         stores=stores,
         usage=usage,
+        costs=costs,
         llm=llm,
         auth=AuthService(stores.users, settings.auth, settings.app, clock),
         sources=SourceRegistry(

@@ -2,7 +2,7 @@
 
 Golden question sets per engine and lane, the eval runner (oracle, replay, record, live),
 scoring and reports against the baseline of the system being replaced; the agents' golden set
-with trajectory checks and cost per answer (P9.8). Release gates come in P10.7.
+with trajectory checks and cost per answer (P9.8); release gates on a run's reports (P10.7).
 
 **Delivered in:** P3.12, P5, P9.8, P10.7
 
@@ -47,6 +47,17 @@ Agents (P9.8):
 - `summarise_agent_run(run) -> AgentSummary` (passed, by agent and check, over budget, cost
   per answer and by agent), `agent_markdown(...)`, `write_agent_report(...)`.
 
+Release gates (P10.7):
+
+- `load_gates(path) -> ReleaseGates`: `evals/gates.yaml`, a `GoldenGate` and an `AgentGate`
+  per mode (`replay`, `live`); a malformed file is a `GateError`.
+- `gate_golden(suite, summary, gate, *, recorded_correct)` and `gate_agents(suite, summary,
+  gate)` -> `GateCheck`s: cases ran, accuracy or pass rate, drop from the recording, skipped
+  at the cost cap, tokens and cost per answer, template fallbacks, over budget.
+  `missing_report(suite)` is the failing check for a suite without a report.
+- `GateVerdict(mode, checks)`: `.passed` (only with at least one check, all passing),
+  `.failures`; `gate_markdown(verdict, reports)` is the table CI shows.
+
 The command lines and their wiring to the app are in `app/evals.py` and `app/agent_evals.py`; the data, how to run it and
 the Phase 3 gate are in [evals/README.md](../../evals/README.md).
 
@@ -59,6 +70,9 @@ the Phase 3 gate are in [evals/README.md](../../evals/README.md).
 - `tests/evals/test_golden_live.py` (T5): the quick sample on the live model.
 - `tests/unit/evals/test_agent_evals.py`: the agent set, replay and recording clients, every
   check, the runner (record then replay, skips, crashes, the cost cap) and the report.
+- `tests/unit/evals/test_release_gate.py`: a build at the recorded numbers passes; a regressed
+  one (accuracy, one answer fewer than the recording, no recording, tokens, an agent failing
+  or over budget, a missing report) is blocked, and `python -m app.release_gate` exits 1.
 - `tests/phase/p9/test_agent_replay.py` (T4): agents v1 replayed against the stack: every
   case passes, none over budget (the Phase 9 exit gate).
 - `tests/evals/test_agent_live.py` (T5): the agents' sample on the live model; no run over

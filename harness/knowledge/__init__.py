@@ -20,6 +20,7 @@ from harness.knowledge.calibration import (
     recommend_low,
     wilson,
 )
+from harness.knowledge.enrichment import PURPOSE as ENRICHMENT_PURPOSE
 from harness.knowledge.enrichment import EnrichmentStage, input_hash
 from harness.knowledge.glossary import (
     Glossary,
@@ -109,6 +110,7 @@ from harness.knowledge.values import (
 
 __all__ = [
     "CAP",
+    "ENRICHMENT_PURPOSE",
     "LEFTOVER",
     "MASK",
     "NUMERIC_TEXT_KIND",

@@ -11,6 +11,7 @@ from harness.governance.approvals import (
     Verdict,
 )
 from harness.governance.gateway import (
+    AccessRefusedError,
     ApprovalQueue,
     ApprovalRequest,
     BudgetLedger,
@@ -132,6 +133,7 @@ __all__ = [
     "PREVIEW_DIGEST",
     "SEARCH",
     "SEND_DIGEST",
+    "AccessRefusedError",
     "Approval",
     "ApprovalQueue",
     "ApprovalRequest",

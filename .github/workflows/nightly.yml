@@ -1,6 +1,7 @@
 # Nightly at 02:00 IST, and on demand: every tier on everything.
 #   T0-T2 full, T3 integration, T4 phase exit tests, T5 live evals (only when the
-#   LLM_API_KEY secret is set; cost-capped once the eval runner lands in P3.12).
+#   LLM_API_KEY secret is set; cost-capped by EVAL_MAX_COST), and the release gate on the
+#   recordings and on the live quick samples (P10.7).
 name: nightly
 
 on:
@@ -50,6 +51,16 @@ jobs:
       - run: make infra-up
       - run: make test-int
       - run: make test-phases
+      - run: make release-gate
+      - name: Live release gate (quick samples)
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+        run: |
+          if [ -z "${LLM_API_KEY}" ]; then
+            echo "LLM_API_KEY secret not set; skipping the live release gate"
+            exit 0
+          fi
+          make release-gate-live
       - if: always()
         run: make infra-down
 

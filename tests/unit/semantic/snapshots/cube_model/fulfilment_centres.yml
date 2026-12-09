@@ -33,7 +33,7 @@ cubes:
     sql: '{CUBE}.fc_code'
     description: Number of fulfilment centres.
     meta:
-      certified: false
+      certified: true
   access_policy:
   - groups:
     - all_domains

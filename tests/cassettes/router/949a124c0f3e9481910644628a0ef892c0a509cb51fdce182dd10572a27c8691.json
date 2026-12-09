@@ -52,12 +52,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"clarify\",\"reason\":\"The message asks for a trend but names no measure or period, so the question is too vague to answer.\",\"clarification\":\"Which measure would you like the trend for (for example orders, revenue or cancellations), and over what time period?\",\"injection\":false}",
+    "text": "{\"route\":\"clarify\",\"reason\":\"The message asks for a trend but names no measure or period, so no measure can be identified.\",\"clarification\":\"Which measure would you like the trend for (for example orders, revenue or cancellations), and over what time period?\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 1008,
-      "output_tokens": 161
+      "output_tokens": 164
     }
   }
 }

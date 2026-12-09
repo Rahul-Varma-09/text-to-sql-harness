@@ -36,6 +36,8 @@ from harness.core import (
     Metric,
     SemanticModel,
     VerdictDecision,
+    screen,
+    screen_text,
 )
 from harness.query import (
     Allowed,
@@ -150,7 +152,7 @@ class _Writer:
             else:
                 self.allowed = self.allowed.with_values(token.value)
         self.dates.update(iso_dates(words))
-        return words
+        return screen_text(words)  # detector text carries data values (P10.6)
 
 
 def _format_of(finding: Finding, model: SemanticModel | None) -> ValueFormat | None:
@@ -195,7 +197,7 @@ def build_fact_sheet(
         f"Detector's title: {w.text(finding.title)}",
         f"Detector's summary: {w.text(finding.summary)}",
     ]
-    segment = ", ".join(f"{_words(k)} {v}" for k, v in finding.segment.items())
+    segment = ", ".join(f"{_words(k)} {screen(v)}" for k, v in finding.segment.items())
     lines.append(f"Segment: {segment or 'overall (no segment)'}")
     time = evidence.ir.time
     if time is not None and isinstance(time.period, AbsoluteRange):

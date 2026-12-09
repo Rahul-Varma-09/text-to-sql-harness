@@ -74,6 +74,7 @@ from harness.core import (
     TaskResult,
     TaskRun,
     TaskStatus,
+    screen,
 )
 from harness.governance import Decision, Reason, ToolDescription
 from harness.orchestration.in_process import TaskContext, TaskHandler
@@ -416,7 +417,9 @@ class AgentRuntime:
             return
         if result.decision is Decision.ALLOWED:
             run.failures = 0
-            self._observe(run, tool, json.dumps(result.output, ensure_ascii=False, default=str))
+            # tool output carries database values: screened before the model reads it (P10.6)
+            observed = json.dumps(screen(result.output), ensure_ascii=False, default=str)
+            self._observe(run, tool, observed)
         elif result.decision is Decision.HELD:
             run.failures = 0
             self._observe(run, tool, f"Held for a person's approval ({result.approval_id}).")

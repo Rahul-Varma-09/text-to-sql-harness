@@ -54,7 +54,7 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"Pune has 5 fulfilment centres across all dates.\", \"key_findings\": [\"The count of fulfilment centres in Pune is 5, counting distinct fulfilment centre codes.\", \"The figure covers all dates and is filtered to fulfilment centres whose city is Pune.\", \"This is a single count with no breakdown, so the result does not show how the centres differ from each other.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many fulfilment centres are there in each city?\", \"Which fulfilment centres in Pune are currently active?\"]}",
+    "text": "{\"headline\": \"There are 5 fulfilment centres in Pune across all dates.\", \"key_findings\": [\"The count of fulfilment centres in Pune is 5, counting distinct fulfilment centre codes.\", \"The figure covers all dates, filtered to fulfilment centres whose city is Pune.\", \"The result is a single total, so there is no breakdown by individual centre or location within Pune.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many fulfilment centres are there in each city?\", \"Which fulfilment centres in Pune are currently active?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,

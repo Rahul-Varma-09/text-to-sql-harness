@@ -79,6 +79,13 @@ def test_postgres_and_clickhouse_are_native_not_compose_services() -> None:
     }
 
 
+def test_native_clickhouse_runs_in_utc() -> None:
+    """A local zone (Homebrew's default) shifts every date-filtered answer at day boundaries:
+    the golden set's oracle dropped to 96/110 on Asia/Kolkata."""
+    script = (REPO_ROOT / "tests" / "infra" / "native" / "clickhouse_setup.sh").read_text()
+    assert "<timezone>UTC</timezone>" in script
+
+
 def test_integration_env_keeps_tests_offline_for_llms() -> None:
     assert SETTINGS.llm.mode == "replay"
     assert SETTINGS.observability.otel_exporter_otlp_endpoint is None

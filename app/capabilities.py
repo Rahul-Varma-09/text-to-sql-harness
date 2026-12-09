@@ -92,7 +92,12 @@ def build_capabilities(container: Any) -> CapabilityRegistry:
     async def ask(args: AskInput, ctx: ToolContext) -> AskOutput:
         pipeline = container.ask
         state = await pipeline.session(ctx.principal, args.session_id)
-        out: dict[str, Any] = {"session_id": args.session_id, "turn": None}
+        if state.open_turn is not None:
+            # a question is still being answered there (the user's L3 question that started
+            # this agent): asking in it would close that turn and leave the user's own answer
+            # with nowhere to go, so the agent gets a conversation of its own
+            state = await pipeline.session(ctx.principal, None)
+        out: dict[str, Any] = {"session_id": state.session_id, "turn": None}
         async for event in pipeline.ask(args.question, state, ctx.principal):
             match event.type:
                 case "session":

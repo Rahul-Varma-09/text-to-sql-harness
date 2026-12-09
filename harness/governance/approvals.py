@@ -50,6 +50,7 @@ from harness.core import (
     PrincipalKind,
     Role,
     VerdictDecision,
+    mask_pii,
 )
 from harness.governance.gateway import ApprovalRequest, Decision, GatewayResult
 
@@ -331,7 +332,7 @@ class ApprovalService:
             approval.decided_by or GATEWAY_ACTOR,
             approval_id,
             {"tool": approval.request.tool, "call_id": result.call_id, "reason": outcome.reason},
-            note=result.message,
+            note=mask_pii(result.message),  # errors may echo arguments (P10.6)
         )
 
     def _may_decide(self, approval: Approval, by: Principal) -> bool:

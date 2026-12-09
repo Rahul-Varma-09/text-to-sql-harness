@@ -31,7 +31,7 @@ cubes:
     type: count
     description: Number of vehicles.
     meta:
-      certified: false
+      certified: true
   access_policy:
   - groups:
     - all_domains

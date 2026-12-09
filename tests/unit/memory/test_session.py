@@ -34,6 +34,7 @@ STEPS: dict[str, dict[str, JsonValue]] = {
     "ir.resolved": {"ir": IR, "via": "generated", "changes": []},
     "answer.given": {"headline": "h", "rows": 1},
     "turn.failed": {"stage": "validate", "reason": "x"},
+    "turn.recorded": {"turn": 1, "events": [{"type": "done"}]},
     "task.created": {"title": "a later phase's event"},
 }
 
@@ -97,3 +98,20 @@ def test_unknown_events_and_steps_outside_a_turn_change_nothing_but_the_position
     ]
     state = project("s1", events)
     assert (state.turns, state.last_seq) == ((), 2)
+
+
+def test_a_recorded_transcript_goes_on_its_turn() -> None:
+    shown: list[JsonValue] = [{"type": "answer", "answer": {"headline": "h"}}, {"type": "done"}]
+    events = [
+        _event(0, "session.started", owner="u-asha"),
+        _event(1, "question.asked", question="q1"),
+        _event(2, "answer.given", headline="h", rows=1),
+        _event(3, "question.asked", question="q2"),
+        _event(4, "turn.recorded", turn=1, events=shown),
+        _event(5, "turn.recorded", turn=9, events=shown),  # no such turn
+        _event(6, "turn.recorded", turn=2, events="not a list"),
+    ]
+    state = project("s1", events)
+    assert state.turns[0].transcript == tuple(shown)
+    assert state.turns[1].transcript == ()
+    assert state.last_seq == 6

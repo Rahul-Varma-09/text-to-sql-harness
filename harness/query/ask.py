@@ -45,6 +45,8 @@ from harness.core import (
     SemanticModel,
     SourceAdapter,
     SourceUnavailableError,
+    reset_usage_scope,
+    set_usage_scope,
 )
 from harness.memory import SessionMemory, WorkingSet
 from harness.observability import SpanAttr, Tracer
@@ -64,6 +66,10 @@ log = logging.getLogger(__name__)
 
 
 # ------------------------------------------------------------------ events
+
+
+ROUTING_LANE: Final = "routing"
+"""The lane a question's LLM calls are spent on before the router has picked one."""
 
 
 class Stage(StrEnum):
@@ -460,21 +466,48 @@ class AskPipeline:
     ) -> AsyncIterator[AskEvent]:
         started = time.monotonic()
         run = _Run(self, state, principal, max_age_s)
+        shown: list[AskEvent] = []
+        # the question's LLM calls are spent for its user (the one an agent acts for), on
+        # the lane the router picks (P10.5); put back afterwards, so an agent's own calls
+        # after a query.ask stay on the agent's lane
+        scope = set_usage_scope(
+            user=principal.on_behalf_of or principal.subject_id, lane=ROUTING_LANE
+        )
         with self._tracer.stage("ask", principal=principal, session_id=state.session_id) as span:
             try:
                 async for event in run.go(question):
+                    shown.append(event)
                     yield event
             finally:
                 span.set_attribute("t2s.ask.outcome", run.outcome.value)
+                reset_usage_scope(scope)
                 if run.route is not None:
                     span.set_attribute(SpanAttr.LANE, run.route.value)
-        yield DoneEvent(
+        done = DoneEvent(
             outcome=run.outcome,
             session_id=run.state.session_id,
             turn=run.turn,
             elapsed_ms=round((time.monotonic() - started) * 1000),
             message=run.message,
         )
+        await self._keep(run, [*shown, done])
+        yield done
+
+    async def _keep(self, run: _Run, events: list[AskEvent]) -> None:
+        """Keep what the user was shown, so the conversation reopens as it was. A turn that
+        never opened (the question wasn't recorded) has nothing to keep; failing to keep it
+        costs only the replay, never the answer."""
+        if run.turn < 1:
+            return
+        try:
+            run.state = await self._memory.record(
+                run.state,
+                run.principal,
+                turn=run.turn,
+                events=[e.model_dump(mode="json") for e in events],
+            )
+        except HarnessError:
+            log.exception("keeping the turn's transcript failed")
 
 
 class _Run:
@@ -562,6 +595,7 @@ class _Run:
         previous = PreviousTurn(question=base.question, ir=base.ir) if base else None
         decision = await p._router.route(question, previous=previous, principal=me, session_id=sid)
         self.route = decision.route
+        set_usage_scope(lane=decision.route.value)
         yield LaneEvent(
             route=decision.route, reason=decision.reason, clarification=decision.clarification
         )
@@ -626,6 +660,7 @@ class _Run:
                 ir, via, changes = follow.ir, "merged", follow.changes
             elif follow.status is FollowUpStatus.NEW_QUESTION:
                 self.route = Route.L1
+                set_usage_scope(lane=Route.L1.value)
                 yield LaneEvent(route=Route.L1, reason=follow.reason or "a new question")
                 self.state = await p._memory.decide(self.state, me, "L1", follow.reason)
             elif follow.status is FollowUpStatus.CANNOT_ANSWER:

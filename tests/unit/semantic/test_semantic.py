@@ -39,11 +39,11 @@ from harness.semantic import (
     Issue,
     SemanticService,
     SemanticValidationError,
-    YamlSemanticStore,
     errors,
     validate,
 )
 from testkit.seed import fake_tables
+from testkit.semantic import load_starter
 from testkit.sources import source_settings
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
@@ -92,8 +92,9 @@ async def catalog() -> InMemoryCatalogStore:
 
 @pytest.fixture
 async def starter() -> SemanticModel:
-    """The repository's semantic model for the bronze/silver warehouse."""
-    return await YamlSemanticStore(REPO / "semantic" / "model").load()
+    """The repository's semantic model for the bronze/silver warehouse, nothing certified (a
+    certification without its audit record is an error these tests don't plant)."""
+    return await load_starter()
 
 
 def _replace(model: SemanticModel, entity: Entity) -> SemanticModel:

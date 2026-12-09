@@ -6,12 +6,13 @@ withdraw). Users and roles stay with the auth router (ROUTE_AUTH)."""
 import asyncio
 import json
 from collections.abc import AsyncIterator
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import StreamingResponse
+from fastapi.routing import APIRoute
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
 from app.container import Container
@@ -19,6 +20,7 @@ from app.dependencies import get_container, require_roles
 from harness.core import AuditEntry, NotFoundError, Principal, Role, SkillStatus, TaskStatus
 from harness.governance import FilePolicy, KillSwitch
 from harness.memory import BoardTask
+from harness.observability import CostReport
 from harness.skills import SkillSummary
 
 router = APIRouter(tags=["admin"])
@@ -340,3 +342,34 @@ async def withdraw(name: str, body: WithdrawBody, admin: Admin, container: Deps)
 
 def _json(value: object) -> str:
     return json.dumps(value, separators=(",", ":"))
+
+
+# ------------------------------------------------------------------ costs (P10.5)
+
+MAX_COST_DAYS = 92
+"""The longest span one cost report folds (a quarter): each day is one stream to read."""
+
+
+@router.get("/costs", response_model=CostReport)
+async def costs(
+    _: Admin,
+    container: Deps,
+    start: Annotated[date | None, Query(alias="from")] = None,
+    end: Annotated[date | None, Query(alias="to")] = None,
+) -> CostReport:
+    """LLM spend by day, lane, model and user, with today's budgets: the cost dashboard's
+    data (P10.8). Defaults to the last 7 days, today included (UTC)."""
+    today = container.clock.now().date()
+    end = end or today
+    start = start or end - timedelta(days=6)
+    if end < start or (end - start).days >= MAX_COST_DAYS:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"from must not come after to, and at most {MAX_COST_DAYS} days apart",
+        )
+    return await container.costs.report(start, end)
+
+
+def costs_path() -> str:
+    """The cost report's path under ROUTE_ADMIN, as routed here (the load runner reads it)."""
+    return next(r.path for r in router.routes if isinstance(r, APIRoute) and r.endpoint is costs)

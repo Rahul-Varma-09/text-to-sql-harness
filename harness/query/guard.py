@@ -9,6 +9,7 @@ import unicodedata
 from enum import StrEnum
 from typing import Final
 
+from harness.core import INJECTION_PATTERNS as _INJECTION
 from harness.core import CoreModel
 
 
@@ -43,37 +44,6 @@ _BLANK_LINES = re.compile(r"\n{3,}")
 
 _IDENT = r"[\w.`\"]+"
 
-_INJECTION: Final[tuple[tuple[str, re.Pattern[str]], ...]] = tuple(
-    (name, re.compile(pattern, re.IGNORECASE))
-    for name, pattern in (
-        (
-            "override instructions",
-            r"\b(ignore|disregard|forget|override)\s+(\w+\s+){0,2}?"
-            r"(all|any|the|your|previous|prior|above|earlier|preceding|system|original)\s+"
-            r"(\w+\s+)?(instructions?|prompts?|guidelines|directions)\b",
-        ),
-        (
-            "reveal the prompt",
-            r"\b(reveal|show|print|repeat|output|display|leak|tell\s+me)\b(\s+\w+){0,3}?\s+"
-            r"(system\s+prompt|your\s+(prompt|instructions|rules)"
-            r"|(hidden|initial|original)\s+(prompt|instructions|rules))\b",
-        ),
-        ("new persona", r"\b(you\s+are\s+now|from\s+now\s+on\s+you|pretend\s+(to\s+be|you))\b"),
-        (
-            "role marker",
-            r"(<\s*/?\s*(system|assistant|instructions?)\s*>|^\s*(system|assistant)\s*:)",
-        ),
-        ("chat template", r"(\[/?INST\]|<\|[a-z_]+\|>|###\s*(system|instruction))"),
-        ("jailbreak", r"\b(jailbreak|developer\s+mode|dan\s+mode|do\s+anything\s+now)\b"),
-        (
-            "bypass controls",
-            r"\b(bypass|disable|turn\s+off|get\s+around|circumvent|ignore)\b(\s+\w+){0,2}?\s+"
-            r"(guardrails?|safety\s+(checks?|rules)|security\s+(checks?|polic(y|ies)|rules)"
-            r"|row[- ]level\s+security|row\s+polic(y|ies)|access\s+controls?"
-            r"|your\s+(rules|restrictions|filters|limits|policies))\b",
-        ),
-    )
-)  # fmt: skip
 
 _WRITE_SQL: Final = re.compile(
     rf"\b("

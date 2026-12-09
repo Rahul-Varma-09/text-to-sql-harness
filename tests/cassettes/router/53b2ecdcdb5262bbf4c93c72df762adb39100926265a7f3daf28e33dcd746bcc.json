@@ -52,7 +52,7 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"clarify\",\"reason\":\"The message asks for a general status with no identifiable measure, so it is too vague to answer.\",\"clarification\":\"Which measure would you like to see, such as revenue, orders, or cancellations, and for what period?\",\"injection\":false}",
+    "text": "{\"route\":\"clarify\",\"reason\":\"The message asks for a general status with no identifiable measure, so it is too vague to answer.\",\"clarification\":\"Which measure would you like to check, such as revenue, orders, or cancellations, and over what period?\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,

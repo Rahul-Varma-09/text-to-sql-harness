@@ -12,13 +12,13 @@ PYTEST      := ENV_FILE=.env.test $(RUN) pytest -n $(WORKERS)
 # The targets that call the live model take LLM_API_KEY from the shell, else from your private
 # .env (git-ignored); the committed env files never hold it. Read only when one of them runs,
 # and never echoed.
-LIVE_LLM_TARGETS := test-eval eval-smoke eval eval-record record agent-eval agent-eval-record
+LIVE_LLM_TARGETS := test-eval eval-smoke eval eval-record record agent-eval agent-eval-record release-gate-live
 LLM_API_KEY_SHELL := $(LLM_API_KEY)
 LLM_API_KEY_DOTENV = $(shell test -f .env && $(RUN) python -c "from harness.config.loader import read_env_file; print(read_env_file('.env').get('LLM_API_KEY', ''))" 2>/dev/null)
 $(LIVE_LLM_TARGETS): export LLM_API_KEY = $(or $(LLM_API_KEY_SHELL),$(LLM_API_KEY_DOTENV))
 
 .DEFAULT_GOAL := help
-.PHONY: help e2e install hooks lock lint format typecheck boundaries hardcoded static static-checks test test-fast test-all test-phase test-phases test-eval test-int infra-up infra-seed infra-down dev-cube-up dev-cube-down dev-cube-logs record dev-api worker beat runtime-config db-status db-migrate db-rollback web-install web-check web-build web-dev web-fixture clean skills eval eval-oracle eval-smoke eval-record eval-replay agent-eval agent-eval-replay agent-eval-record
+.PHONY: help e2e install hooks lock lint format typecheck boundaries hardcoded static static-checks test test-fast test-all test-phase test-phases test-eval test-int infra-up infra-seed infra-down dev-cube-up dev-cube-down dev-cube-logs record load dev-api worker beat runtime-config db-status db-migrate db-rollback web-install web-check web-build web-dev web-fixture clean skills eval eval-oracle eval-smoke eval-record eval-replay agent-eval agent-eval-replay agent-eval-record release-gate release-gate-live canary
 
 help: ## List targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -144,9 +144,32 @@ agent-eval-record: ## Every agent case on the live model, saving one recording e
 	@test -n "$$LLM_API_KEY" || { echo "LLM_API_KEY is not set: put it in .env or export it"; exit 1; }
 	ENV_FILE=$${ENV_FILE:-.env.integration} $(RUN) python -m app.agent_evals --llm record
 
+# A fresh folder per run, so the gate never reads an earlier run's report.
+GATE_DIR    := .cache/gate/$(shell date -u +%Y%m%dT%H%M%SZ)
+GATE_ENV    := ENV_FILE=$${ENV_FILE:-.env.integration}
+GATE_SUMMARY = $(if $(GITHUB_STEP_SUMMARY),--summary $(GITHUB_STEP_SUMMARY))
+
+release-gate: ## Release gate (P10.7): golden set and agents on their recordings, checked against evals/gates.yaml; free (needs the stack)
+	-$(GATE_ENV) $(RUN) python -m app.evals --llm replay --out $(GATE_DIR)
+	-$(GATE_ENV) $(RUN) python -m app.agent_evals --llm replay --out $(GATE_DIR)
+	$(GATE_ENV) $(RUN) python -m app.release_gate --mode replay --reports $(GATE_DIR) $(GATE_SUMMARY)
+
+release-gate-live: ## T5 release gate: the quick samples on the live model, checked against evals/gates.yaml; costs money, capped by EVAL_MAX_COST
+	@test -n "$$LLM_API_KEY" || { echo "LLM_API_KEY is not set: put it in .env or export it"; exit 1; }
+	-$(GATE_ENV) $(RUN) python -m app.evals --llm live --smoke --out $(GATE_DIR)
+	-$(GATE_ENV) $(RUN) python -m app.agent_evals --llm live --smoke --out $(GATE_DIR)
+	$(GATE_ENV) $(RUN) python -m app.release_gate --mode live --reports $(GATE_DIR) $(GATE_SUMMARY)
+
+canary: ## Canary check (P10.7): the canary profile against both builds at once; exit 0 = promote, 1 = roll back (STABLE_URL=, CANARY_URL=)
+	@test -n "$(STABLE_URL)" -a -n "$(CANARY_URL)" || { echo "set STABLE_URL and CANARY_URL"; exit 1; }
+	$(RUN) python -m app.canary --stable $(STABLE_URL) --canary $(CANARY_URL) $(if $(PROFILE),--profile $(PROFILE))
+
 record: ## Refresh LLM replay recordings: calls the live API, costs money, needs LLM_API_KEY
 	@test -n "$$LLM_API_KEY" || { echo "LLM_API_KEY is not set: put it in .env or export it"; exit 1; }
 	LLM_MODE=record $(PYTEST) --no-tier-timeouts -m "unit or contract or phase"
+
+load: ## T4 before a release: the load profile against a running API (PROFILE=, BASE_URL= to change); fails past its thresholds
+	uv run python -m app.load --profile $(or $(PROFILE),tests/load/profile.yaml) $(if $(BASE_URL),--base-url $(BASE_URL))
 
 dev-api: ## Run the API from .env (ENV_FILE selects another file)
 	$(RUN) python -m app

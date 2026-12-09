@@ -27,6 +27,8 @@ from dataclasses import dataclass, field
 from pydantic import JsonValue, ValidationError
 
 from harness.core import (
+    PERSONAL,
+    WITHHELD,
     Artifact,
     ArtifactDraft,
     ArtifactStatus,
@@ -41,6 +43,8 @@ from harness.core import (
     LlmResponse,
     LlmTier,
     ObjectRef,
+    personal_column,
+    screen_text,
 )
 from harness.knowledge.grouping import ARTIFACT_KIND as GROUP_KIND
 from harness.knowledge.grouping import ColumnGroup, is_stale, stale_payload, type_family
@@ -64,6 +68,13 @@ GROUP_CONFIDENCE = 0.7
 """An LLM proposal is usable but not certain: between INGEST_CONF_LOW and INGEST_CONF_HIGH, so
 tiering (P2.2) makes it provisional unless its impact sends it to review."""
 EXAMPLE_MAX_CHARS = 40
+
+
+def _example(value: object) -> str:
+    """A profile example as the model reads it: screened (P10.6), then cut to length."""
+    shown = screen_text(str(value))
+    return shown if shown == WITHHELD else shown[:EXAMPLE_MAX_CHARS]
+
 
 SYSTEM = """\
 You document database tables for business analysts who will ask questions in plain language.
@@ -282,23 +293,27 @@ class EnrichmentStage:
                     "name": name,
                     "type": column.native_type,
                     "nullable": column.nullable,
-                    "comment": column.comment,
+                    "comment": screen_text(column.comment),
                     "group": unit.work.rule_groups.get(name),
                     "needs_group": name in unit.work.leftover,
                 }
                 if profile is not None:
                     entry["distinct"] = profile.distinct_estimate
                     entry["null_fraction"] = round(profile.null_fraction, 3)
-                    entry["examples"] = [
-                        str(value)[:EXAMPLE_MAX_CHARS]
-                        for value, _ in profile.top_values[: self._sample_values]
-                    ]
+                    entry["examples"] = (
+                        [PERSONAL]  # personal data by column: no example leaves (P10.6, S4)
+                        if personal_column(name)
+                        else [
+                            _example(value)
+                            for value, _ in profile.top_values[: self._sample_values]
+                        ]
+                    )
                 columns.append(entry)
             entries.append(
                 {
                     "object": _label(obj.ref),
                     "kind": obj.kind.value,
-                    "comment": obj.comment,
+                    "comment": screen_text(obj.comment),
                     "describe_object": unit.describe_object,
                     "primary_key": list(obj.primary_key),
                     "columns": columns,

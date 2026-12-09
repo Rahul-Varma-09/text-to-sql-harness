@@ -41,7 +41,7 @@ def build_worker(
             await container.semantic_changed()
             return summary
         finally:
-            await container.stores.close()
+            await container.close_stores()
             await release(container.vectors)
 
     async def sources() -> Sequence[str]:
@@ -50,7 +50,7 @@ def build_worker(
         try:
             views = await container.sources.list()
         finally:
-            await container.stores.close()
+            await container.close_stores()
         return [v.source_id for v in views if v.registered and v.configured]
 
     async def recalibrate(source_id: str) -> object:
@@ -59,7 +59,7 @@ def build_worker(
         try:
             return await container.calibration.record(source_id)
         finally:
-            await container.stores.close()
+            await container.close_stores()
 
     async def sweep() -> dict[str, JsonValue]:
         container = make()
@@ -68,7 +68,7 @@ def build_worker(
             report = await container.sweep.run(container.semantic.model)
             return report.model_dump(mode="json")
         finally:
-            await container.stores.close()
+            await container.close_stores()
             await container.source_pool.close()
 
     async def forecast() -> dict[str, JsonValue]:
@@ -88,7 +88,7 @@ def build_worker(
                 ]
             }
         finally:
-            await container.stores.close()
+            await container.close_stores()
             await container.source_pool.close()
 
     return create_worker(

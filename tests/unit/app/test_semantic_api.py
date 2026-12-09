@@ -23,15 +23,15 @@ from harness.core import (
     SourceObject,
 )
 from harness.observability import Telemetry
+from testkit.semantic import copy_starter
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 REPO = Path(__file__).resolve().parents[3]
 
 
 @pytest.fixture
-def container(settings: Settings, telemetry: Telemetry, tmp_path: Path) -> Container:
-    store = tmp_path / "model"
-    shutil.copytree(REPO / "semantic" / "model", store)
+async def container(settings: Settings, telemetry: Telemetry, tmp_path: Path) -> Container:
+    store = await copy_starter(tmp_path / "model")  # nothing certified
     local = settings.model_copy(
         update={"semantic": settings.semantic.model_copy(update={"store_dir": str(store)})}
     )

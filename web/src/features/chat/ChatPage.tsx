@@ -4,8 +4,9 @@
  * the block registry, so new kinds of answer plug in without changing this page.
  *
  * Conversations (P4.3): the open one is ``?session=<id>`` in the URL, so a reload, a link or
- * the history list reopens it; its earlier turns come back as summaries. The latest answer
- * offers its suggested follow-ups as chips.
+ * the history list reopens it, with each earlier turn shown as it was answered (replayed from
+ * what the memory log kept). Coming back to the page without one reopens the conversation the
+ * user had open last. The latest answer offers its suggested follow-ups as chips.
  */
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -23,12 +24,14 @@ import {
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useLocation, useSearchParams } from "react-router";
 
+import { useAuth } from "../../auth";
 import { useConfig } from "../../config";
 import { Alert, Badge, Button, EmptyState, Loading, PageHeader, formatCount, useWideScreen } from "../../ui";
 import { AgentProgress } from "../agents/AgentProgress";
 import { AnswerBlocks, BlocksProvider, blocksFor, defaultBlocks } from "./blocks";
 import { Feedback } from "./Feedback";
 import { HISTORY_KEY, History, SESSION_PARAM, ago } from "./History";
+import { rememberConversation, rememberedConversation } from "./lastConversation";
 import { AbstainState, ErrorState, PartialNotice } from "./states";
 import type { Turn } from "./useChat";
 import { useChat } from "./useChat";
@@ -89,7 +92,8 @@ function Steps({ turn }: { turn: Turn }) {
   );
 }
 
-/** A turn from an earlier visit: what the memory log kept (headline, rows, the query). */
+/** A turn from an earlier visit kept without its stream: the summary the memory log has
+ * (headline, rows, the query). Turns kept with it replay as an ``AssistantTurn``. */
 function RestoredTurn({
   turn,
   sessionId,
@@ -197,7 +201,9 @@ function AssistantTurn({
         </Button>
       )}
       {/* only a turn the API closed (done) can be rated; a stopped one is still open there */}
-      {sessionId && turn.done && turn.number !== null && <Feedback sessionId={sessionId} turn={turn.number} />}
+      {sessionId && turn.done && turn.number !== null && (
+        <Feedback sessionId={sessionId} turn={turn.number} initial={turn.restored?.rating ?? null} />
+      )}
     </div>
   );
 }
@@ -270,6 +276,23 @@ export function ChatPage() {
   const scrollKey = last ? `${last.id}:${last.steps.length}:${last.phase}:${last.answer ? 1 : 0}` : "";
   const loading = opening.status === "loading";
   const { open } = chat;
+  const userId = useAuth().me?.user_id;
+
+  // back on the page with no conversation named: reopen the one open last
+  useEffect(() => {
+    const last = wanted ? null : rememberedConversation(userId);
+    if (last) setParams((current) => new URLSearchParams({ ...Object.fromEntries(current), [SESSION_PARAM]: last }), { replace: true });
+    // only on arrival: later, an empty URL means the user started over
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+
+  // remember the open conversation; forget one that can't be opened
+  useEffect(() => {
+    if (sessionId && opening.status === "idle") rememberConversation(userId, sessionId);
+    if (opening.status === "failed" && rememberedConversation(userId) === opening.sessionId) {
+      rememberConversation(userId, null);
+    }
+  }, [sessionId, opening, userId]);
 
   // the URL names the conversation to show: open it when the URL changes to one that isn't
   // open (a history link, a reload, a pasted link), never just because the open one was
@@ -307,6 +330,7 @@ export function ChatPage() {
   }, [scrollKey]);
 
   const startOver = () => {
+    rememberConversation(userId, null);
     chat.newConversation();
     setParams((current) => {
       const next = new URLSearchParams(current);
@@ -315,7 +339,7 @@ export function ChatPage() {
     });
   };
   const busy = chat.streaming || loading;
-  const suggestions = last && !last.restored && last.phase === "done" ? (last.answer?.follow_ups ?? []) : [];
+  const suggestions = last?.phase === "done" ? (last.answer?.follow_ups ?? []) : [];
   const history = <History current={sessionId} path={pathname} />;
   const wide = useWideScreen(); // the history panel sits beside the chat, or above it
 
@@ -361,7 +385,7 @@ export function ChatPage() {
                       {turn.question}
                     </p>
                   </div>
-                  {turn.restored ? (
+                  {turn.restored && !turn.done ? (
                     <RestoredTurn turn={turn} sessionId={sessionId} onAskAgain={() => chat.ask(turn.question)} canAsk={!busy} />
                   ) : (
                     <AssistantTurn

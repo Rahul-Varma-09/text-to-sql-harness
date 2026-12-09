@@ -44,6 +44,7 @@ from harness.core import (
     Principal,
     PrincipalKind,
     Role,
+    mask_pii,
 )
 from harness.governance.registry import CapabilityRegistry, ToolContext, ToolSpec, UnknownToolError
 from harness.governance.tokens import (
@@ -293,6 +294,15 @@ def _actor(principal: Principal) -> str:
 # ------------------------------------------------------------------ the gateway
 
 
+class AccessRefusedError(HarnessError):
+    """A token that can't be used at all (unknown, revoked, expired, a bad delegation): what
+    ``ToolGateway.visible`` raises, with the gateway's ``reason``."""
+
+    def __init__(self, reason: Reason, message: str) -> None:
+        super().__init__(message)
+        self.reason = reason
+
+
 class _Refused(Exception):  # noqa: N818 - control flow inside call(), never escapes it
     def __init__(self, reason: Reason, message: str, errors: tuple[str, ...] = ()) -> None:
         super().__init__(message)
@@ -381,6 +391,20 @@ class ToolGateway:
         audit["duration_ms"] = int((time.monotonic() - started) * 1000)
         await self._record(result, claims, audit)
         return result
+
+    async def visible(self, token: str) -> list[ToolSpec]:
+        """The tools ``token`` may call: registered, in its scopes, and allowed to its
+        effective roles, the same checks ``call`` makes before the arguments (the policy may
+        still refuse a call on its arguments). ``AccessRefusedError`` when the token itself
+        can't be used. Not audited: listing runs nothing."""
+        try:
+            claims = await self._token(token)
+            roles = self._delegation(claims)
+        except _Refused as refused:
+            raise AccessRefusedError(refused.reason, refused.message) from None
+        return [
+            s for s in self._registry.specs() if covers(claims.scopes, s.name) and roles & s.roles
+        ]
 
     # ---- the checks, in order; each raises _Refused
 
@@ -629,6 +653,6 @@ class ToolGateway:
                 action=f"{AUDIT_ACTION}.{result.decision.value}",
                 subject=result.tool,
                 details=details,
-                note=result.message,
+                note=mask_pii(result.message),  # errors may echo arguments (P10.6)
             )
         )

@@ -31,13 +31,13 @@ cubes:
     type: count
     description: Number of customers.
     meta:
-      certified: false
+      certified: true
   - name: lifetime_revenue
     type: sum
     sql: '{CUBE}.total_revenue'
     format: currency
     meta:
-      certified: false
+      certified: true
   access_policy:
   - groups:
     - all_domains

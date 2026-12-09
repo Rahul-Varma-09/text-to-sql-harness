@@ -36,6 +36,7 @@ or in memory.
 | `ir.resolved` | `turn`, `ir`, `via` (`generated`/`merged`), `changes` | the query the turn settled on |
 | `answer.given` | `turn`, `headline`, `rows`, `truncated`, `fallback`, `chart` | the turn is answered |
 | `turn.failed` | `turn`, `stage`, `reason` | the turn failed at that stage |
+| `turn.recorded` | `turn`, `events` | what the user was shown for the closed turn (`Turn.transcript`) |
 
 **The working set** is a pure fold over the events: the state after event *n* is the fold of
 events 0..*n*. `load(..., upto_seq=n)` replays a session as it stood at any point, which a
@@ -59,7 +60,17 @@ conversation (its id and first question), written when that first question is as
 conversation nobody asked in never shows. `history(principal, limit)` reads it newest first
 (at most `MAX_HISTORY`) and summarises each conversation from its own log
 (`ConversationSummary`: title, started and last-asked times, turns, last question and
-headline). An agent's history is the history of the user it acts for.
+headline). An agent's history is the history of the user it acts for. A conversation an agent starts for its own working questions (an investigation's `query.ask` calls) is not listed: those aren't the user's chats. The `query.ask` tool never asks inside a conversation whose question is still being answered (the user's L3 question that started the agent); it starts the agent a conversation of its own, since asking there would close the user's turn and its answer would then fail as changed elsewhere.
+
+## Transcripts
+
+`record(state, principal, turn=, events=)` keeps, once a turn is closed, the ask stream's
+events exactly as the user saw them (`session` to `done`: steps, lane, query, rows, chart,
+answer, forecast, investigation). The ask pipeline calls it just before it sends `done`, so a
+reopened conversation replays each turn as it was answered instead of a summary. A turn the
+user left mid-way (or one kept before transcripts existed) has an empty `transcript`; failing
+to keep one is logged and never costs the answer. Rows are kept as sent, so a turn's
+transcript is as large as its result (bounded by the query row limit).
 
 ## Feedback (P4.4)
 

@@ -4,9 +4,12 @@ from harness.config.consistency import format_mismatches
 from harness.config.loader import (
     SettingsError,
     get_settings,
+    is_secret_key,
     load_settings,
     read_env_file,
+    read_secrets_dir,
     recording_environ,
+    secret_keys,
     source_keys,
     static_keys,
 )
@@ -63,9 +66,12 @@ __all__ = [
     "UiSettings",
     "format_mismatches",
     "get_settings",
+    "is_secret_key",
     "load_settings",
     "read_env_file",
+    "read_secrets_dir",
     "recording_environ",
+    "secret_keys",
     "source_keys",
     "static_keys",
 ]

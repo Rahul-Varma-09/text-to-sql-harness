@@ -2,6 +2,7 @@
 #   T0 static      always
 #   T1 + T2        on a pull request, only tests affected by the change; on main, everything
 #   T3 integration on main, and on pull requests whose change reaches integration tests
+#   Release gate after T3: evals replayed on their recordings, held to evals/gates.yaml (P10.7)
 name: ci
 
 on:
@@ -98,5 +99,24 @@ jobs:
       - run: uv sync --frozen --all-packages
       - run: make infra-up
       - run: make test-int
+      - if: always()
+        run: make infra-down
+
+  release-gate:
+    name: Release gate (evals on recordings)
+    # P10.7: the golden set and the agents replayed on their recordings, checked against
+    # evals/gates.yaml; a regressed build fails here. Same trigger as T3: it needs the stack.
+    needs: integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen --all-packages
+      - run: make infra-up
+      - run: make infra-seed
+      - run: make release-gate
       - if: always()
         run: make infra-down

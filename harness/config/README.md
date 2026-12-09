@@ -3,7 +3,7 @@
 Builds the single typed `Settings` object. This is the only code that reads the environment;
 ruff (TID251) refuses `os.environ` / `os.getenv` anywhere else.
 
-**Delivered in:** P0.2 (P10.4 adds production secret profiles)
+**Delivered in:** P0.2; P10.4 (production secret profiles)
 
 ## Public interface
 
@@ -21,6 +21,7 @@ prefix = f"{settings.api.base_path}/{settings.api.version}"
 | `Settings` and its section models | `app`, `api`, `routes`, `auth`, `stores`, `celery`, `llm`, `observability`, `ui`, `sources`. Frozen. |
 | `SettingsError` | Raised at startup listing every missing, unknown or invalid key. Never contains values. |
 | `static_keys()`, `source_keys(id)`, `read_env_file(path)` | Used by the parity test. |
+| `secret_keys()`, `is_secret_key(key)`, `read_secrets_dir(path)` | Which keys hold secrets (the `SecretStr` fields, plus `SOURCE__<ID>__PASSWORD`); reading a mounted secrets folder (P10.4). |
 
 ## Rules
 
@@ -40,6 +41,30 @@ prefix = f"{settings.api.base_path}/{settings.api.version}"
 - **Cross-field rules:** `LLM_MODE=live` needs the API key and both model IDs;
   `APP_ENV=prod` needs `LLM_MODE=live`; `AUTH_REFRESH_TTL_S` > `AUTH_ACCESS_TTL_S`; route
   paths are unique; `ANALYTICS_ROUTE` names another declared source.
+
+## Production profiles and secrets (P10.4)
+
+A production profile is the same keys as `.env.example` with production values and **every
+secret left blank**. The secrets come from the secret manager under the same key names, in
+either of two ways:
+
+- **Environment variables** (the platform injects them).
+- **A mounted folder:** `SECRETS_DIR` (read from the process environment only, like
+  `ENV_FILE`) names a folder with one file per secret key, named exactly as the key
+  (`LLM_API_KEY`, `SOURCE__DW_CH__PASSWORD`); a trailing newline is dropped and dotfiles
+  are skipped. This is what Kubernetes secret volumes, the Vault agent and the cloud
+  secret managers' CSI drivers mount. Only secret keys may be in it.
+
+Precedence: environment, then `SECRETS_DIR`, then the file. A key set both as a file and an
+environment variable is refused. With `APP_ENV=prod` startup also refuses:
+
+- a secret written in the env file (even one the environment overrides);
+- a secret the configuration uses that nobody set: `META_DB_PASSWORD` / `MEMORY_DB_PASSWORD`
+  when that database is configured, `SOURCE__<ID>__PASSWORD` for a source with a host,
+  `CUBE_API_SECRET` when `CUBE_API_URL` is set (plus the existing rules: the JWT and token
+  signing keys, `LLM_API_KEY` in live mode, `MEMORY_CACHE_URL`).
+
+Every problem is reported at once, by key; values never appear in messages.
 
 ## Adding a setting
 

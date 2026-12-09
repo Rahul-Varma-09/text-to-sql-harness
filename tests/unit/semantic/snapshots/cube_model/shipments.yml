@@ -45,33 +45,33 @@ cubes:
     type: count
     description: Number of shipments.
     meta:
-      certified: false
+      certified: true
   - name: billed_value
     type: sum
     sql: '{CUBE}.actual_billed_value'
     format: currency
     description: Value billed for shipments.
     meta:
-      certified: false
+      certified: true
   - name: booked_value
     type: sum
     sql: '{CUBE}.booked_value'
     format: currency
     meta:
-      certified: false
+      certified: true
   - name: delivery_charges
     type: sum
     sql: '{CUBE}.delivery_charges'
     format: currency
     meta:
-      certified: false
+      certified: true
   - name: avg_billed_value
     type: avg
     sql: '{CUBE}.actual_billed_value'
     format: currency
     description: Average billed value per shipment.
     meta:
-      certified: false
+      certified: true
   access_policy:
   - groups:
     - all_domains

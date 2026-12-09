@@ -32,6 +32,7 @@ from typing import Final
 from pydantic import JsonValue, ValidationError
 
 from harness.core import (
+    PERSONAL,
     CoreModel,
     DimensionType,
     Filter,
@@ -48,6 +49,8 @@ from harness.core import (
     RelativeRange,
     Scalar,
     SemanticModel,
+    personal_column,
+    screen_text,
 )
 from harness.observability import Tracer
 from harness.query.chart import ChartSpec
@@ -237,6 +240,8 @@ class _Writer:
         """A dimension value or a filter value."""
         if value is None:
             return NO_VALUE
+        if ref is not None and personal_column(ref):  # personal data by column (P10.6, S4)
+            return PERSONAL
         if self.plan is not None and ref is not None and ref == self.plan.time_key:
             return self.period(value)
         if isinstance(value, bool):
@@ -249,7 +254,7 @@ class _Writer:
             return self.day(day)
         for number in extract(value):  # numbers inside text values ("Zone 4") may be quoted
             self.allowed = self.allowed.with_values(number.value)
-        return value
+        return screen_text(value)  # a value the model reads: never instructions (P10.6)
 
     def group(self, group: Group, names: Sequence[str]) -> str:
         return " · ".join(self.scalar(v, n) for v, n in zip(group, names, strict=True))
@@ -599,9 +604,11 @@ def build_rows_fact_sheet(
         lines.append(" | ".join(w.label(n) for n in names))
         for row in preview:
             cells = []
-            for value in row:
+            for name, value in zip(names, row, strict=True):
                 amount = _amount(value)
-                if amount is not None and not (isinstance(value, str) and _as_date(value)):
+                if value is not None and personal_column(name):
+                    cells.append(PERSONAL)  # personal data by column (P10.6, S4)
+                elif amount is not None and not (isinstance(value, str) and _as_date(value)):
                     cells.append(w.value(amount, "number"))
                 else:
                     cells.append(w.scalar(value))

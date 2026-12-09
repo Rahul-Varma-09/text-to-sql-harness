@@ -85,5 +85,8 @@ def test_main_exit_codes(tree: Path, capsys: pytest.CaptureFixture[str]) -> None
     assert "harness/query/planner.py:1" in capsys.readouterr().out
 
 
+# Reads every file in the repository: about 0.8 s alone, so the unit tier's 1 s limit
+# failed it now and then under a full run's load.
+@pytest.mark.timeout(5)
 def test_repository_respects_boundaries() -> None:
     assert check_boundaries.check(REPO_ROOT) == []

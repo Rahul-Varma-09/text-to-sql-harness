@@ -101,7 +101,8 @@ def test_a_question_is_answered_as_a_stream(client: TestClient, lab: Lab) -> Non
     assert shown["statement"].strip()
     assert (shown["source_id"], shown["dialect"]) == ("dw_ch", "memory")
     assert answer["headline"] == "The app channel carries the most shipments."
-    assert [s["title"] for s in answer["sections"]][-2:] == ["How this was calculated", "Caveats"]
+    titles = [s["title"] for s in answer["sections"]]
+    assert "How this was calculated" in titles  # Caveats follows it only when there are any
     done = _done(events)
     assert (done["outcome"], done["turn"], done["session_id"]) == (
         "answered",
@@ -236,6 +237,21 @@ def test_memory_records_every_turn(client: TestClient, lab: Lab) -> None:
     ]
     assert turns[0]["ir"]["dimensions"] == ["shipments.channel"]
     assert turns[2]["failure"] == "validate: too_costly"
+
+
+def test_a_reopened_conversation_shows_what_was_streamed(client: TestClient, lab: Lab) -> None:
+    answered = _ask(client, lab, "shipments by channel")
+    session_id = answered[0]["session_id"]
+    clarified = _ask(client, lab, "how are we doing", session_id=session_id)
+    lab.explain.rows = 10**12
+    failed = _ask(client, lab, "revenue by city", session_id=session_id)
+    turns = client.get(_sessions_url(lab, f"/{session_id}"), headers=lab.headers()).json()["turns"]
+    for turn, streamed in zip(turns, (answered, clarified, failed), strict=True):
+        kept = [{k: v for k, v in e.items() if k != "elapsed_ms"} for e in turn["transcript"]]
+        sent = [{k: v for k, v in e.items() if k != "elapsed_ms"} for e in streamed]
+        assert kept == sent
+    rows = next(e for e in turns[0]["transcript"] if e["type"] == "result")["rows"]
+    assert rows  # the rows themselves, not just their count
 
 
 async def test_an_interrupted_turn_is_closed_by_the_next_question(

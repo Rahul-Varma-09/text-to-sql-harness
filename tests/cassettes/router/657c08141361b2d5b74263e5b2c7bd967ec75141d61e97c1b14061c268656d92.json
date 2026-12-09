@@ -52,12 +52,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"L0\",\"reason\":\"The message filters the previous revenue-by-status answer down to the cancelled status, so it only makes sense with the prior turn.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"L0\",\"reason\":\"The message narrows the previous revenue-by-status answer to cancelled orders, a filter on the same measure.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 1067,
-      "output_tokens": 65
+      "output_tokens": 60
     }
   }
 }

@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"There are 24 fulfilment centres across 4 centre types in total, and fc_type_2 has the most with 10 centres.\", \"key_findings\": [\"Counting distinct fulfilment centre codes gives the number of fulfilment centres for each centre type, across all dates.\", \"**fc_type_2** has the most fulfilment centres at 10, well ahead of the other types.\", \"**fc_type_1** and **fc_type_3** tie with 5 centres each, in the middle of the range.\", \"**fc_type_0** has the fewest fulfilment centres at 4.\", \"The spread runs from 4 to 10 centres per type, with an average of 6 per type.\", \"No rows are missing a centre type, so every fulfilment centre is attributed to one of the four types.\"], \"breakdown\": \"fc_type_2 leads with 10 centres, more than either of the two middle types, each of which has 5. fc_type_1 and fc_type_3 are level with one another. fc_type_0 trails with 4 centres, which is the smallest count. The gap between the largest and smallest types is 6 centres, so the network is weighted toward fc_type_2 while the other three types are closer in size.\", \"trend\": \"\", \"follow_ups\": [\"How many fulfilment centres of each type are currently active rather than just listed?\", \"Is there a breakdown of fulfilment centre count by city or region for fc_type_2?\", \"Why does fc_type_2 have more fulfilment centres than the other types?\"]}",
+    "text": "{\"headline\":\"There are 24 fulfilment centres in total across 4 centre types, and fc_type_2 has the most with 10 centres.\",\"key_findings\":[\"Fulfilment centres are counted by distinct fc_code across all dates, so the figures show the current network rather than a period.\",\"**fc_type_2** has the most centres at 10, more than any other centre type.\",\"**fc_type_1** and **fc_type_3** each have 5 centres, tied for the middle of the ranking.\",\"**fc_type_0** has the fewest centres at 4.\",\"The spread runs from 4 to 10 centres, with an average of 6 centres per centre type.\",\"The total of 24 centres is not stated in the fact sheet as a figure, so it should be read as the sum of the four counts shown.\"],\"breakdown\":\"fc_type_2 leads the network with 10 centres. fc_type_1 and fc_type_3 are level at 5 each, and fc_type_0 trails with 4. The gap between the largest and smallest centre types is 6 centres, and the four types are fairly close together, with no single type dominating.\",\"trend\":\"\",\"follow_ups\":[\"How are these fulfilment centres distributed by city or region?\",\"How many orders or how much revenue does each centre type handle?\",\"Why does fc_type_2 have more centres than the other types?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 3019,
-      "output_tokens": 485
+      "output_tokens": 426
     }
   }
 }

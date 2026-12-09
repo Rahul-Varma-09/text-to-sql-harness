@@ -6,9 +6,10 @@
  *   closes the abandoned turn when the next question comes).
  * - **retry** asks a stopped or failed turn's question again, in its place.
  * - **new conversation** forgets the session; the next question starts a new one.
- * - **open** loads a past conversation (P4.3): its turns come back as summaries from the
- *   memory log (headline, rows, query; not the full answer), and the next question
- *   continues it, so follow-ups build on its last answer.
+ * - **open** loads a past conversation (P4.3) and the next question continues it, so
+ *   follow-ups build on its last answer. Each turn is replayed from the events the memory log
+ *   kept of its stream, so it shows exactly as it did; a turn kept without them (older ones,
+ *   or one left mid-way) comes back as a summary: headline, rows, query.
  */
 import { useCallback, useEffect, useReducer, useRef } from "react";
 
@@ -115,9 +116,15 @@ function blankTurn(id: string, question: string): Turn {
   };
 }
 
-/** A stored turn as a turn of this page: finished, with what the log kept. */
+/** A stored turn as a turn of this page: replayed from its transcript when the log kept
+ * one, otherwise finished with the summary the log kept. */
 export function restoredTurn(sessionId: string, stored: StoredTurn): Turn {
   const turn = blankTurn(`${sessionId}#${stored.number}`, stored.question);
+  const transcript = stored.transcript ?? [];
+  if (transcript.some((event) => event.type === "done")) {
+    const replayed = transcript.reduce(apply, turn);
+    return { ...replayed, number: stored.number, steps: finishSteps(replayed.steps), restored: stored };
+  }
   return {
     ...turn,
     number: stored.number,

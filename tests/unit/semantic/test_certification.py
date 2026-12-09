@@ -25,10 +25,10 @@ from harness.semantic import (
     CertificationDeniedError,
     SemanticService,
     SemanticValidationError,
-    YamlSemanticStore,
 )
 from testkit.catalogs import ingested_catalog
 from testkit.seed import fake_tables
+from testkit.semantic import load_starter
 
 NOW = datetime(2026, 12, 2, tzinfo=UTC)
 REPO = Path(__file__).resolve().parents[3]
@@ -65,7 +65,7 @@ class Lab:
 
 @pytest.fixture
 async def lab() -> Lab:
-    model = await YamlSemanticStore(REPO / "semantic" / "model").load()
+    model = await load_starter()  # nothing certified: each test certifies what it needs
     return Lab(model, await ingested_catalog(SEED))
 
 

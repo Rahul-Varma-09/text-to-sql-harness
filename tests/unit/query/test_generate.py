@@ -29,8 +29,9 @@ from harness.core import (
 from harness.observability import Tracer
 from harness.query import GenerationStatus, IRGenerator, IRIssueCode, Retrieval, Retriever
 from harness.query.generate import PURPOSE, RESPONSE_SCHEMA
-from harness.semantic import CardIndex, YamlSemanticStore, build_cards
+from harness.semantic import CardIndex, build_cards
 from harness.skills import load_skill
+from testkit.semantic import load_starter
 
 REPO = Path(__file__).resolve().parents[3]
 SETTINGS = load_settings(REPO / ".env.test")
@@ -39,7 +40,7 @@ TODAY = date(2026, 12, 2)
 
 
 async def _lab() -> tuple[SemanticModel, Retrieval]:
-    model = await YamlSemanticStore(REPO / "semantic" / "model").load()
+    model = await load_starter()  # nothing certified: uncertified metrics draw a warning
     cards = CardIndex(InMemoryVectorStore())
     await cards.rebuild(build_cards(model))
     retrieval = await Retriever(cards, None, SETTINGS.retrieval).retrieve(
