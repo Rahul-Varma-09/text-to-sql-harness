@@ -33,13 +33,16 @@ A threshold in `evals/gates.yaml` is raised only with the reason in the commit m
 ## 2. Release
 
 1. Tag the commit that passed the gates on `main`.
-2. Database migrations first: `make db-status`, then `make db-migrate` against the production
-   metadata database. Migrations must work with the build being replaced too (add columns and
-   tables; drop only in a later release), so the old build keeps running during the canary and
-   after a rollback.
+2. Database scripts first, run by DevOps (`docs/deployment/docker-commands.md`, section 2): the
+   new files in `docs/deployment/sql/postgres_upgrades/`, in order, then
+   `postgres_startup_rows.sql`. The app never migrates: in production
+   (`META_DB_STARTUP_WRITES=false`) it only checks. Migrations must work with the build being
+   replaced too (add columns and tables; drop only in a later release), so the old build keeps
+   running during the canary and after a rollback.
 3. Deploy the new build **beside** the serving one (the canary), with the same settings,
-   secrets (`SECRETS_DIR`, P10.4) and database role. The app refuses to start while
-   migrations are pending or a secret is missing.
+   secrets (`SECRETS_DIR`, P10.4) and database role. The app refuses to start while a
+   migration is missing from `schema_migrations` or a secret is missing, and logs an error
+   for each skill version the start-up rows didn't register.
 4. Check it is up: `GET <prefix>ROUTE_HEALTH` returns `status: ok` and the new `version`.
 
 ## 3. Canary

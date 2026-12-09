@@ -47,6 +47,7 @@ svg text{font-family:"Schibsted Grotesk",system-ui,sans-serif;fill:var(--ink)}
 .n .p{font-size:12px;font-weight:500}
 .n.on rect{stroke:var(--accent);stroke-width:2.4;fill:var(--accentbg)}
 .n.gap rect{stroke-dasharray:5 4}
+.n.sa rect{fill:var(--vm);stroke-width:2}
 .n.dim{opacity:.32}
 .e{fill:none;stroke:var(--ink);stroke-width:1.3;opacity:.5}
 .e.file{stroke-dasharray:4 4}
@@ -93,7 +94,7 @@ tr.hot td{background:var(--accentbg)}
 
 <section class="band" id="drawing"><div class="wrap">
 <h1>Deployment architecture</h1>
-<p class="lead">Five VMs, four of them new. Everything the harness runs sits on the App VM behind one public port, 443. Qdrant, ClickHouse and the LLM each get their own VM; Postgres runs on a VM you already have. None of them accepts connections from anywhere but the App VM.</p>
+<p class="lead">Five VMs, four of them new. The harness runs as containers on the App VM behind one public port, 443: the API image, the web image, and Cube with Cube Store. Redis, Qdrant, Postgres and ClickHouse are standalone installations reached through connection settings, and DevOps run every database script; the app never migrates a schema.</p>
 <div class="bar" role="group" aria-label="Flow"><span>Show</span>
 <button data-flow="all" aria-pressed="true">Every link</button>
 <button data-flow="ask" aria-pressed="false">A question</button>
@@ -109,7 +110,8 @@ tr.hot td{background:var(--accentbg)}
 <li>Each number on a link is the port at its arrowhead, the listening end.</li>
 <li>Dashed links are files on a shared Docker volume, not network traffic.</li>
 <li>Dashed outline: the harness cannot use it yet (the on-premises LLM needs a new adapter).</li>
-<li>Inside the App VM nothing is published except nginx: Redis, Cube, Cube Store and the API talk on the Docker network <code>t2s</code>.</li>
+<li>Shaded, heavier boxes are standalone installations (Redis, Qdrant, Postgres, ClickHouse) reached through connection settings; the rest are containers. Only three images run: <code>t2s-api</code> (API, worker, Beat), <code>t2s-web</code>, and Cube with Cube Store.</li>
+<li>Inside the App VM nothing is published except nginx: Cube, Cube Store and the API talk on the Docker network <code>t2s</code>.</li>
 </ul></div>
 </div>
 </div></section>
@@ -157,17 +159,16 @@ const N=[
 {id:"chvm",kind:"vm",t:"ClickHouse VM",s:"the warehouse, in UTC",x:850,y:360,w:310,h:150},
 {id:"llmvm",kind:"vm",t:"LLM VM",s:"on-premises",x:850,y:530,w:310,h:150},
 {id:"web",t:"Web · nginx",s:"t2s-web",x:240,y:70,w:220,h:76,ports:":443 :80",vm:"App VM",img:"t2s-web (nginx:1.29-alpine)",set:["API_UPSTREAM","API_BASE_PATH"],note:"Serves the built web app and proxies /api to the API, including server-sent event streams and the MCP endpoint (no buffering). Terminates TLS here or at a load balancer."},
-{id:"redis",t:"Redis 7.4",s:"redis:7.4-alpine",x:240,y:190,w:220,h:76,ports:":6379",vm:"App VM",img:"redis:7.4-alpine",set:["MEMORY_CACHE_URL","CELERY_BROKER_URL","CELERY_RESULT_BACKEND","CACHE_KEY_PREFIX"],vol:"t2s-redis",note:"Answer and result cache, token budgets and cost counters, the Celery broker and results. Append-only file on, password from the secrets folder."},
+{id:"redis",t:"Redis",s:"standalone install",x:240,y:190,w:220,h:76,ports:":6379",vm:"App VM",img:"installed on the App VM, not a container",set:["MEMORY_CACHE_URL","CELERY_BROKER_URL","CELERY_RESULT_BACKEND","CACHE_KEY_PREFIX"],sa:true,note:"Answer and result cache, token budgets and cost counters, the Celery broker and results. Bound to the App VM's address the containers reach. Append-only file on, password from the secrets folder."},
 {id:"beat",t:"Celery Beat",s:"t2s-api image",x:240,y:310,w:220,h:76,ports:"no port",vm:"App VM",img:"t2s-api: celery beat",set:["*_CRON","CELERY_TIMEZONE"],vol:"t2s-beat",note:"Fires the scheduled jobs (sweeps, forecasts, ingestion) onto the queues. Run exactly one."},
 {id:"cs",t:"Cube Store",s:"cubejs/cubestore",x:240,y:430,w:220,h:76,ports:":3030",vm:"App VM",img:"cubejs/cubestore:v1.8.30",set:["CUBEJS_CUBESTORE_HOST","CUBESTORE_REMOTE_DIR"],vol:"t2s-cubestore",note:"Cube's cache and queue in production (spike condition C5). One container is both router and worker: a separate router and workers only pay off with pre-aggregations, and the Cube model defines none. Without it Cube can run its cache and queue in memory, as dev and tests do, but loses them on every restart."},
 {id:"api",t:"API · FastAPI",s:"t2s-api",x:540,y:110,w:220,h:76,ports:":8080",vm:"App VM",img:"t2s-api: python -m app",set:["META_DB_*","VECTOR_URL","CUBE_API_URL","SOURCE__<ID>__*","LLM_*","MEMORY_CACHE_URL","AUTH_*","SECRETS_DIR"],vol:"t2s-semantic, t2s-cube-model",note:"Ask (L0 to L3), sessions, admin, MCP. Writes the Cube model from the semantic store. Bound to localhost on the VM for health checks; reached through nginx."},
 {id:"worker",t:"Celery worker",s:"t2s-api image",x:540,y:260,w:220,h:76,ports:"no port",vm:"App VM",img:"t2s-api: celery worker",set:["CELERY_QUEUES","CELERY_WORKER_CONCURRENCY","same as API"],vol:"t2s-semantic, t2s-cube-model",note:"Queues ingest, insights, forecast and agents: ingestion, sweeps, forecasts, narration. Regenerates the Cube model after ingestion."},
 {id:"cube",t:"Cube API",s:"cubejs/cube",x:540,y:430,w:220,h:76,ports:":4000",vm:"App VM",img:"cubejs/cube:v1.8.30",set:["CUBEJS_API_SECRET = CUBE_API_SECRET","SOURCE__<ID>__*","CUBE_ROLE_PASSWORD__<role>"],vol:"t2s-cube-model (read only), cube.js",note:"The semantic layer: turns the API's queries into SQL and runs it as the asking user's database role, so the warehouse's grants and row policies apply."},
 {id:"vol",t:"Shared volumes",s:"t2s-semantic · t2s-cube-model",x:540,y:548,w:220,h:76,ports:"files",vm:"App VM",img:"",set:["CUBE_MODEL_DIR"],note:"The semantic store (certification writes to it, so it outlives a deploy) and the Cube model the API and worker write and Cube reads."},
-{id:"mig",t:"DB migrate (once per release)",s:"t2s-api",x:540,y:634,w:220,h:72,ports:"one-off",vm:"App VM",img:"t2s-api: python -m adapter_store_postgres up",set:["META_DB_*"],note:"Runs before the new API starts and applies only new migrations. On a new server sql/postgres.sql replaces it."},
-{id:"qdrant",t:"Qdrant",s:"qdrant/qdrant:v1.20.0",x:880,y:70,w:250,h:80,ports:":6333 :6334",vm:"Qdrant VM",img:"qdrant/qdrant:v1.20.0",set:["VECTOR_URL","VECTOR_COLLECTION_PREFIX"],vol:"t2s-qdrant",note:"Retrieval indexes (cards, values), hybrid dense and sparse. 6333 is REST, which the harness uses; 6334 (gRPC) is unused. No API key is sent, so restrict 6333 to the App VM."},
-{id:"pg",t:"Postgres 17",s:"postgres:17",x:880,y:240,w:250,h:80,ports:":5432",vm:"Existing VM",img:"postgres:17 (pg_stat_statements), or the Postgres already there",set:["META_DB_*","MEMORY_DB_*","SOURCE__DW_PG__*"],vol:"t2s-pgdata",note:"Runs on a VM you already have; if Postgres 17 is already installed there, use it and only run sql/postgres.sql. t2s_meta: users, catalog, audit, events, findings, forecasts, skills. t2s_memory: reserved. Also the Postgres warehouse source if you use one."},
-{id:"ch",t:"ClickHouse",s:"clickhouse-server:26.10",x:880,y:410,w:250,h:80,ports:":8123 :9000",vm:"ClickHouse VM",img:"clickhouse/clickhouse-server:26.10, TZ=UTC",set:["SOURCE__DW_CH__HOST","SOURCE__DW_CH__PORT","SOURCE__DW_CH__USER","SOURCE__DW_CH__ROLE"],vol:"t2s-clickhouse",note:"The bronze and silver warehouse. The harness and Cube use HTTP 8123 as a read-only user; 9000 is for the DBA and loading pipelines. Must run in UTC."},
+{id:"qdrant",t:"Qdrant",s:"standalone install",x:880,y:70,w:250,h:80,ports:":6333 :6334",vm:"Qdrant VM",img:"installed on the Qdrant VM, not a container",set:["VECTOR_URL","VECTOR_COLLECTION_PREFIX"],sa:true,note:"Retrieval indexes (cards, values), hybrid dense and sparse. 6333 is REST, which the harness uses; 6334 (gRPC) is unused. No API key is sent, so restrict 6333 to the App VM."},
+{id:"pg",t:"Postgres",s:"standalone install",x:880,y:240,w:250,h:80,ports:":5432",vm:"Existing VM",img:"Postgres 17 with pg_stat_statements, installed on the VM",set:["META_DB_*","MEMORY_DB_*","SOURCE__DW_PG__*"],sa:true,note:"t2s_meta: users, catalog, audit, events, findings, forecasts, skills. t2s_memory: reserved. Runs on a VM you already have. DevOps create and change every table and index with docs/deployment/sql (postgres.sql, then postgres_upgrades and postgres_startup_rows.sql each release); the app only checks the schema ledger at start-up and, with META_DB_STARTUP_WRITES=false, writes nothing then. Also the Postgres warehouse source if you use one."},
+{id:"ch",t:"ClickHouse",s:"standalone install",x:880,y:410,w:250,h:80,ports:":8123 :9000",vm:"ClickHouse VM",img:"ClickHouse, installed on the VM, TZ=UTC",set:["SOURCE__DW_CH__HOST","SOURCE__DW_CH__PORT","SOURCE__DW_CH__USER","SOURCE__DW_CH__ROLE"],sa:true,note:"The bronze and silver warehouse. The harness and Cube use HTTP 8123 as a read-only user; 9000 is for the DBA and loading pipelines. Must run in UTC."},
 {id:"llm",t:"LLM",s:"on-premises",x:880,y:580,w:250,h:80,ports:":8000",vm:"LLM VM",img:"",set:["LLM_SMALL_ADAPTER","LLM_FRONTIER_ADAPTER","LLM_SMALL_MODEL","LLM_FRONTIER_MODEL","LLM_API_KEY"],gap:true,note:"The on-premises LLM, serving an HTTP API on one port (8000 here). The harness can't call it yet: its only LLM adapter is anthropic, so an adapter for this API, with a base URL setting, comes first (E15)."},
 ];
 const E=[
@@ -186,7 +187,6 @@ const E=[
 ["api","pg","5432","Postgres","Users, catalog, audit, events, skills","META_DB_HOST, META_DB_PORT","ask"],
 ["worker","pg","5432","Postgres","Findings, forecasts, task events","META_DB_HOST","jobs"],
 ["cube","pg","5432","Postgres","Postgres warehouse source, if used","SOURCE__DW_PG__HOST","ask"],
-["mig","pg","5432","Postgres","Apply new migrations","META_DB_*","deploy"],
 ["api","ch","8123","HTTP","L2 SQL and profiling, as the user's role","SOURCE__DW_CH__HOST, __PORT","ask"],
 ["worker","ch","8123","HTTP","Ingestion, sweeps, forecasts","SOURCE__DW_CH__HOST","jobs"],
 ["cube","ch","8123","HTTP","SQL Cube writes, as the user's role","SOURCE__DW_CH__* in Cube","ask"],
@@ -247,7 +247,7 @@ function draw(){
   N.filter(n=>n.kind==="vm").forEach(v=>{h+=`<rect class="vmbox" x="${v.x}" y="${v.y}" width="${v.w}" height="${v.h}" rx="3"/><text class="vmname" x="${v.x+14}" y="${v.y+24}">${esc(v.t)}</text><text class="vmsub" x="${v.x+14}" y="${v.y+41}">${esc(v.s)}</text>`});
   E.forEach(e=>{const on=live(e),cls=`e${e.proto==="file"?" file":""}${focus&&on?" hot":""}${!on?" off":""}`;h+=`<path class="${cls}" d="${e.d}"${e.proto==="file"?"":' marker-end="url(#ar)"'}/>`});
   N.filter(n=>!n.kind).forEach(n=>{
-    const cls=`n${st.sel===n.id?" on":""}${n.gap?" gap":""}${focus&&!near.has(n.id)&&st.sel!==n.id?" dim":""}`;
+    const cls=`n${st.sel===n.id?" on":""}${n.gap?" gap":""}${n.sa?" sa":""}${focus&&!near.has(n.id)&&st.sel!==n.id?" dim":""}`;
     h+=`<g class="${cls}" data-id="${n.id}" tabindex="0" role="button" aria-label="${esc(n.t)}"><rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="2"/><text class="t" x="${n.x+12}" y="${n.y+24}">${esc(n.t)}</text><text class="s" x="${n.x+12}" y="${n.y+42}">${esc(n.s)}</text>${n.ports?`<text class="p" x="${n.x+12}" y="${n.y+n.h-12}">${esc(n.ports)}</text>`:""}</g>`});
   L.forEach(l=>{const on=l.edges.some(live);h+=`<text class="el${focus&&on?" hot":""}${!on?" off":""}" x="${l.x}" y="${l.y}" text-anchor="${l.anchor}">${esc(l.port)}</text>`});
   svg.innerHTML=h;
@@ -256,7 +256,7 @@ function draw(){
 }
 function detail(){
   const el=document.getElementById("detail");
-  if(!st.sel){el.innerHTML=`<h3>Pick a component</h3><p class="meta">Click any box in the drawing.</p><p>The App VM holds eight containers and a one-off migration job; four VMs hold the data stores and the LLM. Every arrow ends at the port that is listening.</p>`;return}
+  if(!st.sel){el.innerHTML=`<h3>Pick a component</h3><p class="meta">Click any box in the drawing.</p><p>The App VM runs six containers from three images, plus Redis installed beside them; four VMs hold the data stores and the LLM. Every arrow ends at the port that is listening.</p>`;return}
   const n=byId[st.sel];
   const out=E.filter(e=>e.from===n.id&&e.proto!=="file"),inn=E.filter(e=>e.to===n.id&&e.proto!=="file");
   const li=(l,f)=>l.length?l.map(f).join("<br>"):"none";
@@ -282,9 +282,9 @@ document.getElementById("clear").addEventListener("click",()=>{st.sel=null;st.fl
 const P=[
 {t:"CI, every pull request",w:"exists: ci.yml",j:[["T0 static","make static: lint, types, boundaries, hardcode, skills"],["T1 unit + T2 contract","make test-fast, affected tests"],["Web","make web-check, make web-build"],["T3 integration","make test-int on the stack (needs Linux databases: E14)"],["Release gate","make release-gate: evals on recordings vs evals/gates.yaml"]]},
 {t:"Build, every push to main",w:"to add",j:[["API image","docker build -f docs/deployment/docker/api.Dockerfile"],["Web image","docker build -f docs/deployment/docker/web.Dockerfile"],["Scan and push","image scan, then push both tagged with the commit"],["Deployment SQL check","scripts/deploy_sql.py --check (unit test)"]]},
-{t:"Release, on a tag",w:"to add; manual approval",j:[["Migrate","t2s-api: python -m adapter_store_postgres up, before the API"],["Deploy App VM","SSH: pull, then restart Redis, Cube Store, Cube, API, worker, Beat, web in order"],["Smoke","GET /api/v1/health shows the new version"],["Canary","make canary STABLE_URL= CANARY_URL=: promote or roll back"],["Rollback","redeploy the previous tag (runbook table)"]]},
+{t:"Release, on a tag",w:"to add; manual approval",j:[["Database scripts (DevOps)","new postgres_upgrades files, then postgres_startup_rows.sql; the API refuses to start until they ran"],["Deploy App VM","SSH: pull, then restart Cube Store, Cube, API, worker, Beat, web in order"],["Smoke","GET /api/v1/health shows the new version"],["Canary","make canary STABLE_URL= CANARY_URL=: promote or roll back"],["Rollback","redeploy the previous tag (runbook table)"]]},
 {t:"Nightly",w:"exists: nightly.yml",j:[["Every tier","T0 to T2, T3, phase exit tests"],["Release gates","make release-gate, and make release-gate-live with the model key"],["Load","make load against staging before a release"]]},
-{t:"Infrastructure, per VM",w:"to add; on change, by hand",j:[["Postgres (existing VM)","backup, pinned version, sql/postgres.sql on a new server"],["ClickHouse","pinned image, TZ=UTC, sql/clickhouse.sql on a new server"],["Qdrant","snapshot, pinned image; the API re-indexes on start"],["LLM","owned by the team that runs it; update llm_prices.toml when its model changes"],["Redis, Cube, Cube Store","pinned images, deployed with the App VM release"]]}
+{t:"Infrastructure, per VM",w:"to add; on change, by hand",j:[["Postgres (existing VM)","backup, version upgrades; sql/postgres.sql on a new server"],["ClickHouse","version upgrades, TZ=UTC; sql/clickhouse.sql on a new server"],["Qdrant","snapshots, version upgrades; the API creates and refills its collections on start"],["LLM","owned by the team that runs it; update llm_prices.toml when its model changes"],["Redis","installed on the App VM; append-only file on"]]}
 ];
 document.getElementById("pipe").innerHTML=P.map(s=>`<div class="stage"><h3>${esc(s.t)}</h3><div class="when">${esc(s.w)}</div>${s.j.map(([a,b])=>`<div class="job"><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join("")}</div>`).join("");
 
@@ -294,7 +294,7 @@ const I=[
 {t:"ClickHouse must run in UTC",p:"In a local zone, date ranges and buckets shift at day boundaries: the golden set's oracle fell from 110/110 to 96/110 on Asia/Kolkata. The run command sets TZ=UTC."},
 {t:"Qdrant has no API key",p:"The harness sends none, so 6333 must be reachable from the App VM only."},
 {t:"One Celery Beat",p:"Two Beats fire every schedule twice. Scheduled jobs firing once across replicas is P10.9.",ok:true},
-{t:"Users are the DBA's",p:"Neither SQL script creates users, roles, grants or row policies: create the app's Postgres login, ClickHouse's read-only harness_ro user and its row policies by hand.",ok:true}
+{t:"Databases are DevOps'",p:"The app never migrates: it checks schema_migrations at start-up and refuses to start while a migration is missing. With META_DB_STARTUP_WRITES=false it inserts nothing either: postgres_startup_rows.sql registers the skill versions and, optionally, the first administrator. No script creates database users, roles, grants or row policies.",ok:true}
 ];
 document.getElementById("issuelist").innerHTML=I.map(i=>`<div class="issue${i.ok?" ok":""}"><h3>${esc(i.t)}</h3><p>${esc(i.p)}</p></div>`).join("");
 draw();

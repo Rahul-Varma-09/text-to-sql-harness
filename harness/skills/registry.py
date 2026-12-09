@@ -77,6 +77,8 @@ class SyncReport(CoreModel):
     """Folder -> why its SKILL.md couldn't be read."""
     unpinned_missing: list[str] = Field(default_factory=list)
     """Pins naming a version that isn't on disk or registered."""
+    unregistered: list[str] = Field(default_factory=list)
+    """Versions on disk the registry doesn't hold (``check`` only: it registers nothing)."""
 
 
 class SkillSummary(CoreModel):
@@ -224,6 +226,36 @@ class SkillRegistry:
             ref = f"{name}@{pinned_version}"
             if ref not in on_disk and await self._store.get(name, pinned_version) is None:
                 report.unpinned_missing.append(ref)
+        return report
+
+    async def check(self, skills_dir: Path, pins: Mapping[str, str]) -> SyncReport:
+        """What ``sync`` would find, without writing: versions on disk not registered, ones
+        registered with other content, and pins naming a version nobody registered. For
+        deployments whose database is set up by its own scripts
+        (META_DB_STARTUP_WRITES=false)."""
+        report = SyncReport()
+        for path in sorted(skills_dir.glob(f"*/{SKILL_FILE}")):
+            folder = path.parent.name
+            try:
+                skill = parse_skill(path.read_bytes(), str(path), name=folder)
+            except SkillError as exc:
+                report.invalid[folder] = str(exc)
+                continue
+            ref = f"{skill.name}@{skill.version}"
+            stored = await self._store.get(skill.name, skill.version)
+            if stored is None:
+                report.unregistered.append(ref)
+            elif stored.content_hash != skill.content_hash:
+                report.mismatched.append(
+                    Mismatch(
+                        ref=ref, registered_hash=stored.content_hash, file_hash=skill.content_hash
+                    )
+                )
+            else:
+                report.unchanged.append(ref)
+        for name, pinned_version in pins.items():
+            if await self._store.get(name, pinned_version) is None:
+                report.unpinned_missing.append(f"{name}@{pinned_version}")
         return report
 
     # -------------------------------------------------------------- lifecycle

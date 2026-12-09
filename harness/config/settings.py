@@ -244,6 +244,10 @@ class StoreSettings(BaseModel):
     meta_db_database: OptionalStr
     meta_db_secure: bool
     meta_db_pool_max: PositiveInt
+    meta_db_startup_writes: bool
+    """At start-up, register SKILLS_DIR's skill versions and create the AUTH_BOOTSTRAP_ADMIN_*
+    administrator (true, for development); or only check the skills are registered and write
+    nothing (false, for production, where docs/deployment/sql inserts those rows)."""
     memory_db_host: OptionalStr
     memory_db_port: OptionalPort
     memory_db_user: OptionalStr

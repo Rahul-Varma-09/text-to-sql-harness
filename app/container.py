@@ -731,10 +731,28 @@ class Container:
         return changed
 
     async def sync_skills(self) -> None:
-        """Register SKILLS_DIR's versions; a skill edited without a new version is logged."""
-        report = await self.skills_registry.sync(
-            Path(self.settings.skills.dir), parse_pins(self.settings.skills.pinned)
-        )
+        """Register SKILLS_DIR's versions; a skill edited without a new version is logged. With
+        META_DB_STARTUP_WRITES=false only check them: the deployment SQL registers them."""
+        skills_dir, pins = Path(self.settings.skills.dir), parse_pins(self.settings.skills.pinned)
+        if not self.settings.stores.meta_db_startup_writes:
+            checked = await self.skills_registry.check(skills_dir, pins)
+            for ref in [*checked.unregistered, *checked.unpinned_missing]:
+                log.error(
+                    "skill %s isn't registered; run docs/deployment/sql/postgres_startup_rows.sql",
+                    ref,
+                )
+            for mismatch in checked.mismatched:
+                log.error(
+                    "skill %s is registered with other content (%s, the file is %s); "
+                    "a changed skill needs a new metadata.version",
+                    mismatch.ref,
+                    mismatch.registered_hash[:12],
+                    mismatch.file_hash[:12],
+                )
+            for folder, error in checked.invalid.items():
+                log.error("skill folder %s can't be read: %s", folder, error)
+            return
+        report = await self.skills_registry.sync(skills_dir, pins)
         for mismatch in report.mismatched:
             log.error(
                 "skill %s changed without a new metadata.version (registered %s, file %s); "

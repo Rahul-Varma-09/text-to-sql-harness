@@ -98,7 +98,8 @@ class PostgresStores:
         if pending:
             labels = ", ".join(m.label for m in pending)
             raise SchemaNotReadyError(
-                f"{len(pending)} migration(s) pending ({labels}); run `make db-migrate`"
+                f"{len(pending)} migration(s) pending ({labels}); run `make db-migrate`, or in "
+                "production the scripts in docs/deployment/sql/postgres_upgrades"
             )
         await self._pool.open(wait=True)
 

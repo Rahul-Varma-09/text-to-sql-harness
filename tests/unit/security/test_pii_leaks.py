@@ -141,3 +141,10 @@ def test_masking_keeps_the_arguments_a_formatter_unpacks() -> None:
     assert (client, method, version, status) == ("127.0.0.1:5000", "GET", "1.1", 200)
     assert path == "/api/v1/x?who=<email>"
     assert EMAIL not in record.getMessage()
+
+
+def test_a_skill_ref_is_not_an_email() -> None:
+    from harness.core import mask_pii
+
+    masked = mask_pii("skill query-ir-generation@1.1.0 for asha.k@example.co.in")
+    assert masked == "skill query-ir-generation@1.1.0 for <email>"

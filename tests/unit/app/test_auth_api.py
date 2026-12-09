@@ -204,6 +204,26 @@ def test_bootstrap_admin_is_created_at_startup(settings: Settings, telemetry: Te
         assert me["must_change_password"] is True
 
 
+def test_no_bootstrap_admin_without_startup_writes(
+    settings: Settings, telemetry: Telemetry
+) -> None:
+    configured = settings.model_copy(
+        update={
+            "auth": settings.auth.model_copy(
+                update={
+                    "bootstrap_admin_email": "root@example.in",
+                    "bootstrap_admin_password": SecretStr("bootstrap password"),
+                }
+            ),
+            "stores": settings.stores.model_copy(update={"meta_db_startup_writes": False}),
+        }
+    )
+    container = build_container(configured, telemetry=telemetry)
+    with TestClient(create_app(container=container)) as client:
+        users = client.portal.call(container.stores.users.list_users)  # type: ignore[union-attr]
+    assert users == ()  # in production the deployment SQL creates the first admin
+
+
 def test_store_adapter_comes_from_settings(settings: Settings) -> None:
     from app.stores import UnknownStoreAdapterError, available_store_adapters
     from harness.core import InMemoryStores

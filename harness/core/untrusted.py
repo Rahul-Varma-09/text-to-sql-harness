@@ -68,7 +68,9 @@ def _luhn(digits: str) -> bool:
 
 
 PII_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
-    ("email", re.compile(r"(?<![\w.+-])[\w.+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(?!\w)")),
+    # the domain ends in a letter TLD, so a skill ref such as ``query-ir-generation@1.1.0`` isn't
+    # taken for an address
+    ("email", re.compile(r"(?<![\w.+-])[\w.+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}(?![\w-])")),
     ("card", re.compile(r"(?<!\d)(\d[ -]?){12,18}\d(?!\d)")),
     ("aadhaar", re.compile(r"(?<!\d)[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}(?!\d)")),
     ("phone", re.compile(r"(?<![\w+])(\+?91[ -]?|0)?[6-9]\d{4}[ -]?\d{5}(?!\d)")),

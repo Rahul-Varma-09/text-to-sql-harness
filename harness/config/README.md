@@ -34,6 +34,9 @@ prefix = f"{settings.api.base_path}/{settings.api.version}"
   environment alone is used. If `ENV_FILE` is set explicitly, the file must exist.
 - **Database connections are plain properties**, never DSNs: `<PREFIX>_HOST`, `_PORT`, `_USER`,
   `_PASSWORD`, `_DATABASE`, `_SECURE` for `META_DB`, `MEMORY_DB` and each `SOURCE__<ID>`.
+  `META_DB_STARTUP_WRITES` decides whether the app writes to the metadata database at start-up
+  (registering skill versions, the bootstrap admin): true in development, false in production,
+  where the deployment SQL inserts those rows.
 - **Secrets** (`AUTH_JWT_SIGNING_KEY`, database passwords, broker URLs, `LLM_API_KEY`) are `SecretStr`:
   hidden in `repr` and dumps.
 - **Sources** are dynamic: `SOURCE_IDS=a,b` plus one complete `SOURCE__<ID>__<FIELD>` block

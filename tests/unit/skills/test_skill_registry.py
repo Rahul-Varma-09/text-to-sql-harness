@@ -292,3 +292,34 @@ def test_the_app_registers_the_shipped_skills_at_startup(
         catalog = client.portal.call(container.skills_registry.catalog)  # type: ignore[union-attr]
     pins = parse_pins(settings.skills.pinned)
     assert {s.name: s.active.version for s in catalog if s.active} == pins
+
+
+async def test_check_reports_what_sync_would_do_and_writes_nothing(
+    rig: Rig, tmp_path: Path
+) -> None:
+    write(tmp_path, NAME, skill_md("1.0.0"))
+    write(tmp_path, "answer-composition", skill_md("2.0.0", name="answer-composition"))
+    pins = {NAME: "1.0.0", "gone": "1.0.0"}
+    report = await rig.registry.check(tmp_path, pins)
+    assert sorted(report.unregistered) == ["answer-composition@2.0.0", f"{NAME}@1.0.0"]
+    assert report.unpinned_missing == [f"{NAME}@1.0.0", "gone@1.0.0"]
+    assert await rig.registry.catalog() == []  # nothing registered
+    await rig.registry.sync(tmp_path, {NAME: "1.0.0"})
+    write(tmp_path, NAME, skill_md("1.0.0", body="Quietly changed."))
+    after = await rig.registry.check(tmp_path, pins)
+    assert (after.unregistered, after.unchanged) == ([], ["answer-composition@2.0.0"])
+    assert [m.ref for m in after.mismatched] == [f"{NAME}@1.0.0"]
+
+
+def test_without_startup_writes_the_app_registers_nothing(
+    settings: Settings, telemetry: Telemetry, caplog: pytest.LogCaptureFixture
+) -> None:
+    read_only = settings.model_copy(
+        update={"stores": settings.stores.model_copy(update={"meta_db_startup_writes": False})}
+    )
+    container = build_container(read_only, telemetry=telemetry)
+    with TestClient(create_app(container=container)) as client:
+        catalog = client.portal.call(container.skills_registry.catalog)  # type: ignore[union-attr]
+    assert catalog == []  # the deployment SQL registers them, not the app
+    missing = {r.args[0] for r in caplog.records if "isn't registered" in r.getMessage()}  # type: ignore[index]
+    assert {f"{n}@{v}" for n, v in parse_pins(settings.skills.pinned).items()} <= missing
