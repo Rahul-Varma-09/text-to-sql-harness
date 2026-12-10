@@ -2604,12 +2604,14 @@ version = "0.1.0"
 source = { editable = "adapters/llm" }
 dependencies = [
     { name = "anthropic" },
+    { name = "httpx" },
     { name = "t2s-harness" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "anthropic", specifier = ">=2.14.0" },
+    { name = "httpx", specifier = ">=0.29.0" },
     { name = "t2s-harness", editable = "." },
 ]
 

@@ -15,6 +15,7 @@ next, **P2** before the next release gate, **P3** when convenient.
 | O8 | Delivery has only the outbox and memory adapters | P2 | Pick the team's email (SMTP or a provider) and tracker (Jira, Linear...) and add `DigestSender` / `TicketSink` adapters behind `DELIVERY_ADAPTER`; set `DELIVERY_RECIPIENT_DOMAINS` to the company's domains. |
 | O7 | Growth detector thresholds are placeholders | P2 | A Domain Head confirms `insights/growth.yaml` (peer min volume 5 flags Hyderabad on 6 orders in the seed; benchmark quantile, z thresholds, basket support, cohort sizes, channel min shift). |
 | O6 | Starter invariant rules use placeholder thresholds | P2 | Review `insights/rules/starter.yaml` (discounts ≤ 20% of gross, cancellations ≤ 10%, billed ≥ 95% of booked, average order value ≥ 100, `min_sample` 5); set the real policy numbers, bump `version`, add your own rules. Findings record the rule version that found them. |
+| O11 | On-prem LLM adapter is built but no llama.cpp server exists yet | P1 | Install llama.cpp, choose and approve models, start `llama-server` and set the `LLM_*` keys as in `docs/runbook/on-prem-llm.md`; then `make eval` to score the local models before switching anyone over. |
 
 ## Environment and operations
 

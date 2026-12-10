@@ -69,9 +69,8 @@ class AnthropicLlmClient:
         fallback_tiers: frozenset[LlmTier] = frozenset(),
         sdk: anthropic.AsyncAnthropic | None = None,
     ) -> None:
-        missing = [tier.value for tier in LlmTier if not models.get(tier)]
-        if missing:
-            raise ValueError(f"no model ID configured for tier(s): {', '.join(missing)}")
+        if not any(models.values()):
+            raise ValueError("no model ID configured for any tier")
         self._models = dict(models)
         self._fallback_tiers = fallback_tiers
         self._sdk = sdk or anthropic.AsyncAnthropic(

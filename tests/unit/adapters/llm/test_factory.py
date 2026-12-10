@@ -8,8 +8,10 @@ import pytest
 from adapter_llm import (
     AnthropicLlmClient,
     MeteredLlmClient,
+    OpenAiCompatLlmClient,
     RecordingLlmClient,
     ReplayLlmClient,
+    TieredLlmClient,
     build_llm_client,
 )
 from harness.config import LlmSettings, load_settings
@@ -72,8 +74,70 @@ def test_live_mode_builds_the_anthropic_client_without_calling_it() -> None:
         _settings(mode="live", api_key=SecretStr("k")), usage_sink=InMemoryUsageSink(), clock=CLOCK
     )
     inner = _inner(client)
-    assert isinstance(inner, AnthropicLlmClient)
-    assert inner._fallback_tiers == {LlmTier.FRONTIER}
+    assert isinstance(inner, TieredLlmClient)
+    anthropic = inner._clients[LlmTier.FRONTIER]
+    assert isinstance(anthropic, AnthropicLlmClient)
+    assert inner._clients[LlmTier.SMALL] is anthropic
+    assert anthropic._fallback_tiers == {LlmTier.FRONTIER}
+
+
+def test_tiers_can_run_on_an_on_prem_server() -> None:
+    client = build_llm_client(
+        _settings(
+            mode="live",
+            small_adapter="openai_compat",
+            small_model="qwen2.5-7b-instruct",
+            small_base_url="http://llm.test:8081/v1",
+            frontier_adapter="openai_compat",
+            frontier_model="qwen2.5-32b-instruct",
+            frontier_base_url="http://llm.test:8082/v1",
+        ),
+        usage_sink=InMemoryUsageSink(),
+        clock=CLOCK,
+    )
+    inner = _inner(client)
+    assert isinstance(inner, TieredLlmClient)
+    local = inner._clients[LlmTier.SMALL]
+    assert isinstance(local, OpenAiCompatLlmClient)
+    assert inner._clients[LlmTier.FRONTIER] is local
+    assert local._urls == {
+        LlmTier.SMALL: "http://llm.test:8081/v1/chat/completions",
+        LlmTier.FRONTIER: "http://llm.test:8082/v1/chat/completions",
+    }
+
+
+def test_one_tier_local_and_one_on_anthropic() -> None:
+    from pydantic import SecretStr
+
+    client = build_llm_client(
+        _settings(
+            mode="live",
+            api_key=SecretStr("k"),
+            small_adapter="openai_compat",
+            small_model="qwen2.5-7b-instruct",
+            small_base_url="http://llm.test:8081/v1",
+        ),
+        usage_sink=InMemoryUsageSink(),
+        clock=CLOCK,
+    )
+    inner = _inner(client)
+    assert isinstance(inner, TieredLlmClient)
+    assert isinstance(inner._clients[LlmTier.SMALL], OpenAiCompatLlmClient)
+    assert isinstance(inner._clients[LlmTier.FRONTIER], AnthropicLlmClient)
+
+
+def test_a_local_tier_needs_its_server() -> None:
+    with pytest.raises(ValueError, match="LLM_SMALL_BASE_URL"):
+        build_llm_client(
+            _settings(
+                mode="live",
+                small_adapter="openai_compat",
+                frontier_adapter="openai_compat",
+                frontier_base_url="http://llm.test:8081/v1",
+            ),
+            usage_sink=InMemoryUsageSink(),
+            clock=CLOCK,
+        )
 
 
 def test_record_mode_wraps_the_live_client() -> None:

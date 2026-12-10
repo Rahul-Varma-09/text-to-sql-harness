@@ -321,15 +321,27 @@ class CelerySettings(BaseModel):
     """IANA zone Beat reads the ``*_CRON`` schedules in, e.g. ``UTC`` or ``Asia/Kolkata``."""
 
 
+LlmAdapterName = Literal["anthropic", "openai_compat"]
+"""``anthropic``: the Messages API. ``openai_compat``: any server speaking OpenAI's chat
+completions API (llama.cpp's llama-server, vLLM, Ollama, LM Studio...)."""
+
+
 class LlmSettings(BaseModel):
     model_config = section("LLM_")
 
     mode: Literal["live", "record", "replay", "fake"]
-    small_adapter: str
+    small_adapter: LlmAdapterName
     small_model: OptionalStr
-    frontier_adapter: str
+    small_base_url: OptionalStr
+    """``openai_compat`` only: the server's OpenAI-compatible base, ending in ``/v1``."""
+    frontier_adapter: LlmAdapterName
     frontier_model: OptionalStr
+    frontier_base_url: OptionalStr
     api_key: OptionalSecret
+    """Anthropic's key (``anthropic`` tiers)."""
+    local_api_key: OptionalSecret
+    """``openai_compat`` tiers: the bearer key the server expects (llama-server --api-key);
+    None when it needs none."""
     timeout_s: PositiveInt
     max_retries: Annotated[int, Field(ge=0)]
     frontier_refusal_fallback: bool
@@ -338,15 +350,17 @@ class LlmSettings(BaseModel):
     @model_validator(mode="after")
     def _live_needs_credentials(self) -> Self:
         if self.mode in ("live", "record"):
-            missing = [
-                key
-                for key, value in (
-                    ("LLM_API_KEY", self.api_key),
-                    ("LLM_SMALL_MODEL", self.small_model),
-                    ("LLM_FRONTIER_MODEL", self.frontier_model),
-                )
-                if value is None
+            needed: list[tuple[str, object]] = [
+                ("LLM_SMALL_MODEL", self.small_model),
+                ("LLM_FRONTIER_MODEL", self.frontier_model),
             ]
+            if "anthropic" in (self.small_adapter, self.frontier_adapter):
+                needed.append(("LLM_API_KEY", self.api_key))
+            if self.small_adapter == "openai_compat":
+                needed.append(("LLM_SMALL_BASE_URL", self.small_base_url))
+            if self.frontier_adapter == "openai_compat":
+                needed.append(("LLM_FRONTIER_BASE_URL", self.frontier_base_url))
+            missing = [key for key, value in needed if value is None]
             if missing:
                 raise ValueError(f"LLM_MODE={self.mode} needs {', '.join(missing)}")
         return self

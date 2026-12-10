@@ -322,3 +322,33 @@ def test_source_connection_properties(write_env: EnvWriter) -> None:
     )
     # the memory adapter has nothing to connect to
     assert "takes no connection properties (HOST set)" in _error(write_env(SOURCE__DW_CH__HOST="h"))
+
+
+# ------------------------------------------------------------------ on-prem LLM
+
+
+def test_an_on_prem_llm_needs_its_server_not_the_anthropic_key() -> None:
+    local = {
+        "LLM_MODE": "live",
+        "LLM_SMALL_ADAPTER": "openai_compat",
+        "LLM_FRONTIER_ADAPTER": "openai_compat",
+        "LLM_SMALL_MODEL": "qwen2.5-7b-instruct",
+        "LLM_FRONTIER_MODEL": "qwen2.5-32b-instruct",
+    }
+    message = _error(REPO_ROOT / ".env.test", environ=local)
+    assert "LLM_SMALL_BASE_URL" in message
+    assert "LLM_FRONTIER_BASE_URL" in message
+    assert "LLM_API_KEY" not in message
+    urls = {
+        "LLM_SMALL_BASE_URL": "http://llm.test:8081/v1",
+        "LLM_FRONTIER_BASE_URL": "http://llm.test:8081/v1",
+    }
+    settings = load_settings(REPO_ROOT / ".env.test", environ=local | urls)
+    assert settings.llm.small_adapter == "openai_compat"
+    assert settings.llm.local_api_key is None
+
+
+def test_an_unknown_llm_adapter_is_refused() -> None:
+    assert "LLM_SMALL_ADAPTER" in _error(
+        REPO_ROOT / ".env.test", environ={"LLM_SMALL_ADAPTER": "openai"}
+    )
