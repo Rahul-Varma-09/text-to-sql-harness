@@ -936,6 +936,8 @@ class UiSettings(BaseModel):
     model_config = section("UI_")
 
     app_title: str
+    app_tagline: str
+    """Under the title on the sign-in page and in the sidebar; empty for none."""
     features: Annotated[tuple[UiFeature, ...], BeforeValidator(_split_csv)]
     theme: str
     default_locale: Annotated[str, Field(pattern=r"^[a-z]{2,3}(-[A-Z]{2})?$")]

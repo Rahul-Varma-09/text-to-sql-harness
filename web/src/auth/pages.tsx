@@ -1,11 +1,13 @@
-import { Sparkles } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { Eye, EyeOff, LockKeyhole, UserRound } from "lucide-react";
+import { useState, type FormEvent, type InputHTMLAttributes, type ReactNode } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router";
 
 import { ApiError } from "../api";
 import { useConfig } from "../config";
 import { useAppearance, type Appearance } from "../app/appearance";
 import { Alert, Button, Card, controlClass, Field, PageHeader, Segmented } from "../ui";
+import hero from "../assets/login/hero.webp";
+import logo from "../assets/login/logo.webp";
 import { useAuth } from "./AuthProvider";
 
 const input = `${controlClass} h-9 w-full`;
@@ -19,60 +21,142 @@ function message(error: unknown, fallback: string): string {
   return fallback;
 }
 
+const BRAND = "#1a7738";
+
+interface FormState {
+  email: string;
+  setEmail: (v: string) => void;
+  password: string;
+  setPassword: (v: string) => void;
+  shown: boolean;
+  toggleShown: () => void;
+  error: string | null;
+  busy: boolean;
+  submit: (event: FormEvent) => void;
+}
+
+function useLoginForm(): FormState {
+  const auth = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [shown, setShown] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    auth
+      .login(email, password)
+      .catch((caught: unknown) => setError(message(caught, "Sign-in failed. Try again.")))
+      .finally(() => setBusy(false));
+  };
+  return { email, setEmail, password, setPassword, shown, toggleShown: () => setShown((s) => !s), error, busy, submit };
+}
+
+/** One labelled field: the label above, an icon inside on the left. */
+function LoginField({
+  id,
+  label,
+  icon: Icon,
+  trailing,
+  ...input
+}: { id: string; label: string; icon: typeof UserRound; trailing?: ReactNode } & InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="block text-sm font-medium text-[#1f2937]">
+        {label}
+      </label>
+      <div className="flex h-11 items-center gap-2.5 rounded-lg border border-[#d1d5db] bg-white px-3.5 shadow-[0_1px_2px_rgb(16_24_40/0.05)] transition focus-within:border-[#1a7738] focus-within:ring-4 focus-within:ring-[#1a7738]/15">
+        <Icon aria-hidden className="size-[18px] shrink-0 text-[#6b7280]" />
+        <input
+          id={id}
+          className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-[#111827] outline-none placeholder:text-[#9ca3af]"
+          {...input}
+        />
+        {trailing}
+      </div>
+    </div>
+  );
+}
+
+function LoginCard({ form, title }: { form: FormState; title: string }) {
+  return (
+    <div className="w-full max-w-[440px] rounded-2xl bg-white px-8 py-10 shadow-[0_24px_48px_-12px_rgb(16_24_40/0.18)] ring-1 ring-black/5 sm:px-10">
+      <div className="flex flex-col items-center text-center">
+        <img src={logo} alt="DMart Ready" className="h-[72px] w-auto mix-blend-multiply" />
+        <p className="mt-3 text-sm font-medium tracking-wide text-[#4b5563]">Enterprise AI for Retail &amp; Commerce</p>
+        <h1 className="mt-8 text-2xl font-semibold tracking-tight text-[#111827]">Welcome back</h1>
+        <p className="mt-1.5 text-[15px] text-[#6b7280]">Sign in to your {title} account</p>
+      </div>
+      <form onSubmit={form.submit} className="mt-8 space-y-5" aria-label="Sign in" noValidate={false}>
+        <LoginField
+          id="login-email"
+          label="Email"
+          icon={UserRound}
+          type="email"
+          autoComplete="username"
+          placeholder="you@company.com"
+          required
+          value={form.email}
+          onChange={(e) => form.setEmail(e.target.value)}
+        />
+        <LoginField
+          id="login-password"
+          label="Password"
+          icon={LockKeyhole}
+          type={form.shown ? "text" : "password"}
+          autoComplete="current-password"
+          placeholder="Enter your password"
+          required
+          value={form.password}
+          onChange={(e) => form.setPassword(e.target.value)}
+          trailing={
+            <button
+              type="button"
+              onClick={form.toggleShown}
+              aria-label={form.shown ? "Hide password" : "Show password"}
+              aria-pressed={form.shown}
+              className="-mr-1.5 flex size-8 shrink-0 items-center justify-center rounded-md text-[#6b7280] hover:bg-[#f3f4f6] hover:text-[#111827] focus-visible:outline-2 focus-visible:outline-[#1a7738]"
+            >
+              {form.shown ? <Eye aria-hidden className="size-[18px]" /> : <EyeOff aria-hidden className="size-[18px]" />}
+            </button>
+          }
+        />
+        {form.error && <Alert>{form.error}</Alert>}
+        <button
+          type="submit"
+          disabled={form.busy}
+          style={{ backgroundColor: BRAND }}
+          className="flex h-11 w-full items-center justify-center rounded-lg text-[15px] font-semibold text-white shadow-[0_1px_2px_rgb(16_24_40/0.1)] transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1a7738] disabled:cursor-wait disabled:opacity-75"
+        >
+          {form.busy ? "Signing in…" : "Sign in"}
+        </button>
+      </form>
+      <p className="mt-6 text-center text-[13px] text-[#6b7280]">Trouble signing in? Contact your administrator.</p>
+    </div>
+  );
+}
+
 export function LoginPage() {
   const auth = useAuth();
   const { ui } = useConfig();
   const location = useLocation();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const form = useLoginForm();
 
   const from = (location.state as { from?: string } | null)?.from ?? "/";
   if (auth.status === "authenticated") return <Navigate to={from} replace />;
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await auth.login(email, password);
-    } catch (caught) {
-      setError(message(caught, "Sign-in failed. Try again."));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
-    <main className="flex min-h-screen items-center justify-center bg-canvas bg-[radial-gradient(ellipse_at_top,var(--color-accent-soft),transparent_60%)] p-4">
-      <div className="w-full max-w-md space-y-7">
-        <div className="flex flex-col items-center gap-3 text-center">
-          <span aria-hidden className="flex size-11 items-center justify-center rounded-xl bg-gradient-to-br from-accent to-accent-hover text-white shadow-lg ring-1 ring-white/10">
-            <Sparkles className="size-5" />
-          </span>
-          <div className="space-y-1">
-            <h1 className="text-2xl font-semibold tracking-tight text-fg">{ui.appTitle}</h1>
-            <p className="text-sm text-muted">Sign in with your work account.</p>
-          </div>
-        </div>
-        <form
-          onSubmit={(event) => void submit(event)}
-          className="space-y-5 rounded-xl border border-border bg-surface p-8 shadow-lg"
-        >
-          <Field label="Email">
-            <input className={input} type="email" autoComplete="username" required
-              value={email} onChange={(e) => setEmail(e.target.value)} />
-          </Field>
-          <Field label="Password">
-            <input className={input} type="password" autoComplete="current-password" required
-              value={password} onChange={(e) => setPassword(e.target.value)} />
-          </Field>
-          {error && <Alert>{error}</Alert>}
-          <Button type="submit" variant="primary" className="h-9 w-full" disabled={busy}>
-            {busy ? "Signing in…" : "Sign in"}
-          </Button>
-        </form>
+    <main className="flex min-h-screen bg-[#e0f4ec] font-sans antialiased">
+      <img
+        src={hero}
+        alt={`${ui.appTitle}: turn business data into decisions. Ask in natural language, get trusted insights, powered by your business data, secure and governed.`}
+        className="hidden h-screen w-auto shrink-0 select-none lg:sticky lg:top-0 lg:block"
+        draggable={false}
+      />
+      <div className="flex flex-1 items-center justify-center px-4 py-10 sm:px-8">
+        <LoginCard form={form} title={ui.appTitle} />
       </div>
     </main>
   );

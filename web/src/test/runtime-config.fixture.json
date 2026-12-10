@@ -32,6 +32,7 @@
     "sources": "/sources"
   },
   "ui": {
+    "appTagline": "Natural-language answers from your warehouse",
     "appTitle": "Ask your data",
     "chartRenderer": "chartjs",
     "currency": "INR",

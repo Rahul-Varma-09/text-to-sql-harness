@@ -51,6 +51,7 @@ export function parseRuntimeConfig(raw: unknown): RuntimeConfig {
   for (const key of UI_PAGES) str(uiRoutes, "uiRoutes", key);
 
   const ui = section("ui");
+  if (typeof ui.appTagline !== "string") problems.push("ui.appTagline: expected text (may be empty)");
   for (const key of ["appTitle", "theme", "defaultLocale", "currency"]) str(ui, "ui", key);
   for (const key of ["pollIntervalMs", "progressPollMs", "pageSize", "tableVirtualizeAfter"]) num(ui, "ui", key);
   oneOf(ui, "ui", "streamTransport", ["sse", "websocket"]);
