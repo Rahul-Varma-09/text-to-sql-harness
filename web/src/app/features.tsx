@@ -19,12 +19,12 @@ import { UsersAdminPage } from "../features/admin/UsersAdminPage";
 import { ApprovalsPage } from "../features/approvals/ApprovalsPage";
 import { CatalogPage } from "../features/catalog/CatalogPage";
 import { ChatPage } from "../features/chat/ChatPage";
+import { EvalsPage } from "../features/evals/EvalsPage";
 import { ForecastsPage } from "../features/forecasts/ForecastsPage";
 import { InsightsPage } from "../features/insights/InsightsPage";
 import { ReviewPage } from "../features/review/ReviewPage";
 import { SemanticPage } from "../features/semantic/SemanticPage";
 import { SourcesPage } from "../features/sources/SourcesPage";
-import { Placeholder } from "./pages";
 
 /**
  * A feature module: its page, nav label, and the roles that may use it. UI_FEATURES turns
@@ -52,22 +52,6 @@ const EVERYONE: readonly Role[] = [
   "approver",
   "admin",
 ];
-
-const planned = (
-  key: Feature,
-  label: string,
-  roles: readonly Role[],
-  phase: string,
-  group: NavGroup,
-  icon: LucideIcon,
-): FeatureModule => ({
-  key,
-  label,
-  roles,
-  group,
-  icon,
-  Page: () => <Placeholder title={label} phase={phase} icon={icon} />,
-});
 
 /** Registered features. Real pages replace the placeholders in the phase that builds them. */
 export const FEATURE_MODULES: readonly FeatureModule[] = [
@@ -115,7 +99,7 @@ export const FEATURE_MODULES: readonly FeatureModule[] = [
     group: "Governance",
     icon: ShieldCheck,
   },
-  planned("evals", "Evals", ["analyst", "admin"], "P10", "Governance", FlaskConical),
+  { key: "evals", label: "Evals", roles: ["analyst", "admin"], Page: EvalsPage, group: "Governance", icon: FlaskConical },
   { key: "admin", label: "Admin", roles: ["admin"], Page: UsersAdminPage, group: "Administration", icon: Users },
 ];
 

@@ -134,3 +134,14 @@ nightly runs both. A replay that misses its recordings fails: the prompts change
 fix the regression or, when the change is intended, re-record (`make eval-record`,
 `make agent-eval-record`) and commit the recordings with the change. The whole release, canary
 and rollback procedure is in [docs/runbook/release.md](../docs/runbook/release.md).
+
+## The Evals page (P10.8)
+
+The web app's **Evals** page (analysts and admins) lists every report in `EVAL_REPORT_DIR`,
+golden-set and agent runs, newest first (`GET <ROUTE_EVALS>/runs`, `harness.evals.ReportHistory`).
+Each run is compared with the run before it of the same set and mode: a case correct then and
+wrong now **regressed**, one wrong then and correct now was **fixed**. A run's page
+(`GET <ROUTE_EVALS>/runs/<id>`) shows its numbers, the changed cases with why (the reason now
+for a regression, before for a fix), its skill scores, and every case, filterable to the wrong
+ones. Only reports written into `EVAL_REPORT_DIR` appear: the release gate's own folders under
+`.cache/gate/` don't. What the model calls cost is on Admin › Costs (`GET <ROUTE_ADMIN>/costs`).

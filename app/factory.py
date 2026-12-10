@@ -19,6 +19,7 @@ from app.routers import (
     ask,
     auth,
     config,
+    evals,
     forecasts,
     health,
     insights,
@@ -49,6 +50,7 @@ ROUTERS: Mapping[str, APIRouter] = {
     "insights": insights.router,
     "forecasts": forecasts.router,
     "admin": admin.router,
+    "evals": evals.router,
     "mcp": mcp.router,
 }
 """Route key (a RouteSettings field) -> router. Feature routers register here as they land."""

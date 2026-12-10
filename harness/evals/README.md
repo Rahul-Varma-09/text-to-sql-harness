@@ -72,6 +72,15 @@ Skill scores (P9.1's promotion gate):
   registered or was registered with other content (hash). `app/skill_scores.py` (`make
   skill-scores REPORT=...`) does it from a report, for another environment's registry.
 
+Run history (P10.8, the Evals page):
+
+- `ReportHistory(directory).runs() -> list[RunListing]`: every report in the folder, newest
+  first, golden or agents, each with the run before it of the same set and mode and how many
+  cases `regressed` or were `fixed` since; `.run(id) -> RunDetail` adds the summary, every case
+  (`CaseRow`), the `CaseChange`s and the skill scores. An unknown id is `NotFoundError`; a file
+  that isn't a report is left out; parsed files are kept until they change.
+- `parse_report(id, data)` and `compare(before, after)` are the two steps, for tests.
+
 The command lines and their wiring to the app are in `app/evals.py` and `app/agent_evals.py`; the data, how to run it and
 the Phase 3 gate are in [evals/README.md](../../evals/README.md).
 

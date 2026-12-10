@@ -56,6 +56,15 @@ from harness.evals.golden import (
     PriorTurn,
     load_golden_set,
 )
+from harness.evals.history import (
+    CaseChange,
+    CaseRow,
+    ReportHistory,
+    RunDetail,
+    RunListing,
+    compare,
+    parse_report,
+)
 from harness.evals.oracle import OracleMiss, oracle_responders
 from harness.evals.report import (
     Baseline,
@@ -96,7 +105,9 @@ __all__ = [
     "Ask",
     "Baseline",
     "BaselineError",
+    "CaseChange",
     "CaseResult",
+    "CaseRow",
     "Check",
     "EvalRun",
     "EvalRunner",
@@ -116,6 +127,9 @@ __all__ = [
     "RecordingClient",
     "ReleaseGates",
     "ReplayClient",
+    "ReportHistory",
+    "RunDetail",
+    "RunListing",
     "Score",
     "SkillScore",
     "Summary",
@@ -124,6 +138,7 @@ __all__ = [
     "after_of",
     "agent_markdown",
     "check_run",
+    "compare",
     "compare_rows",
     "gate_agents",
     "gate_golden",
@@ -137,6 +152,7 @@ __all__ = [
     "missing_report",
     "normalise",
     "oracle_responders",
+    "parse_report",
     "purpose_of",
     "record_skill_scores",
     "recording_path",

@@ -55,6 +55,7 @@ from harness.core import (
     UserStore,
     VectorStore,
 )
+from harness.evals import ReportHistory
 from harness.forecast import (
     EXPLAINER_SKILL,
     Backtester,
@@ -735,6 +736,11 @@ class Container:
             self.forecast_explainer,
             self.semantic.model,
         )
+
+    @cached_property
+    def eval_history(self) -> ReportHistory:
+        """The eval runs in EVAL_REPORT_DIR, for the Evals page (P10.8)."""
+        return ReportHistory(Path(self.settings.evals.report_dir))
 
     @cached_property
     def skills_registry(self) -> SkillRegistry:
