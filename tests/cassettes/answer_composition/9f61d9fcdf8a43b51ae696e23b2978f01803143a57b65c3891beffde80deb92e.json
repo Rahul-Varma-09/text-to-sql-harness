@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"Across all dates, 90 trips have been run.\", \"key_findings\": [\"The total trip count across all dates is 90.\", \"The trip count is a certified measure, counting every row in the trips data.\", \"The result covers all dates, so it is not limited to a particular period.\", \"The result is a single total with no breakdown by group or time period.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many trips have been run each month?\", \"How many trips were run in the previous 3 months?\"]}",
+    "text": "{\"headline\": \"We have run 90 trips in total across all dates.\", \"key_findings\": [\"The total trip count across all dates is 90.\", \"The Trip count metric is certified, so the figure is an official count of trips in the trips data.\", \"The result is a single overall figure, with no breakdown by group or time period in this query.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many trips were run each month?\", \"How does the trip count break down by city or route?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2869,
-      "output_tokens": 164
+      "output_tokens": 153
     }
   }
 }

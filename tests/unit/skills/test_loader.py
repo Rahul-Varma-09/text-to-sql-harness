@@ -8,12 +8,12 @@ import pytest
 from harness.skills import Skill, SkillError, load_skill, parse_pins
 
 REPO = Path(__file__).resolve().parents[3]
-PINS = {"query-ir-generation": "1.1.0"}
+PINS = {"query-ir-generation": "1.2.0"}
 
 
 def test_the_ir_skill_loads() -> None:
     skill = load_skill(REPO / "skills", "query-ir-generation", PINS)
-    assert skill.ref == "query-ir-generation@1.1.0"
+    assert skill.ref == "query-ir-generation@1.2.0"
     assert skill.instructions.startswith("# Query IR generation")
     assert "---" not in skill.instructions.split("\n")[0]
     assert len(skill.content_hash) == 64

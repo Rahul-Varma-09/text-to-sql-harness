@@ -52,12 +52,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"L3\",\"reason\":\"Asking what drives a rise in cancellations requires multi-step investigation of causes.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"L3\",\"reason\":\"Asking what drives a change in cancellations requires multi-step investigation of causes.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 1015,
-      "output_tokens": 53
+      "output_tokens": 52
     }
   }
 }

@@ -19,7 +19,7 @@ from testkit.followups import BASE, BASE_QUESTION, TODAY, follow_up_retrieval
 
 REPO = Path(__file__).resolve().parents[3]
 SETTINGS = load_settings(REPO / ".env.test")
-SKILL = load_skill(REPO / "skills", "query-ir-delta", {"query-ir-delta": "1.1.0"})
+SKILL = load_skill(REPO / "skills", "query-ir-delta", {"query-ir-delta": "1.2.0"})
 MODEL, RETRIEVAL = asyncio.run(follow_up_retrieval("now by vehicle type", SETTINGS.retrieval))
 
 EMPTY: dict[str, Any] = {
@@ -96,12 +96,12 @@ async def test_an_unknown_member_is_repaired_with_a_suggestion() -> None:
 
 
 async def test_a_breakdown_that_cannot_be_joined_is_repaired() -> None:
-    revenue = QueryIR(metrics=("orders.revenue",))
+    lines = QueryIR(metrics=("items.line_count",))
     generator, llm = _generator(
-        _ok(add_dimensions=["vehicles.vehicle_type"]),  # orders never reach vehicles
-        _ok(replace_metrics=["shipments.billed_value"], add_dimensions=["vehicles.vehicle_type"]),
+        _ok(add_dimensions=["vehicles.vehicle_type"]),  # nothing reaches items and vehicles
+        _ok(replace_metrics=["shipments.shipment_count"], add_dimensions=["vehicles.vehicle_type"]),
     )
-    result = await _run(generator, base=revenue, follow_up="revenue by vehicle type")
+    result = await _run(generator, base=lines, follow_up="order lines by vehicle type")
     assert (result.status, result.attempts) == (FollowUpStatus.OK, 2)
     assert "cannot be joined" in llm.calls[1].messages[2].content
 

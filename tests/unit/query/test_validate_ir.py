@@ -143,19 +143,23 @@ def test_fitting_filters_pass(filter_: dict[str, Any]) -> None:
         ({"metrics": ["shipments.shipment_count"], "dimensions": ["vehicles.vehicle_type"]}, True),
         ({"metrics": ["customers.customer_count"], "dimensions": ["shipments.app_status"]}, True),
         ({"metrics": ["orders.revenue", "vehicles.vehicle_count"]}, True),  # two separate totals
-        ({"metrics": ["orders.revenue"], "dimensions": ["vehicles.vehicle_type"]}, False),
-        ({"metrics": ["vehicles.vehicle_count"], "dimensions": ["fulfilment_centres.city"]}, False),
+        # asked from a bridge (shipments; trips), which the planner hands Cube as join hints
+        ({"metrics": ["orders.revenue"], "dimensions": ["vehicles.vehicle_type"]}, True),
+        ({"metrics": ["vehicles.vehicle_count"], "dimensions": ["fulfilment_centres.city"]}, True),
+        # no entity reaches both items and vehicles
+        ({"metrics": ["items.line_count"], "dimensions": ["vehicles.vehicle_type"]}, False),
     ],
 )
 def test_joins_are_checked_the_way_cube_walks_them(ir: dict[str, Any], joinable: bool) -> None:
-    """These cases were run against Cube on the seed: it accepts exactly the joinable ones."""
+    """These cases were run against Cube on the seed: it accepts exactly the joinable ones
+    (a bridged one with ``joinHints``)."""
     errors = parse_ir(ir, MODEL, max_rows=MAX_ROWS).errors
     assert (not errors) is joinable
     if not joinable:
         (issue,) = errors
         assert issue.code is IRIssueCode.NOT_JOINABLE
-        assert issue.suggestions  # an entity that reaches them all
-        assert "ask from that point of view" in issue.message
+        assert not issue.suggestions
+        assert "no entity reaches all of them" in issue.message
 
 
 def test_the_limit_is_capped() -> None:

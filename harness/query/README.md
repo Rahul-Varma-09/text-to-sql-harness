@@ -110,7 +110,10 @@ Then the **router** makes one small-model call (`purpose="router"`,
    term low.
 4. **Values:** exact value mentions from the value index (P2.9), modelled dimensions only
    ("Pune" is a `vehicles.city`).
-5. **Entities kept:** the best `RETRIEVAL_MAX_ENTITIES`, plus a **bridge** when neither of
+5. **Entities kept:** an entity the question names (a name, synonym or vocabulary term:
+   "FC" is `fulfilment_centres`) always, ahead of searched ones, which collect a vote per
+   search scope and used to outrank it; then the best up to `RETRIEVAL_MAX_ENTITIES`, plus
+   a **bridge** when neither of
    the top two reaches the other (revenue by vehicle type: `shipments` reaches `orders`, and
    `vehicles` through `trips`).
 
@@ -601,3 +604,21 @@ the per-engine section).
 | `uncertified_metric` | warning only: the metric is not certified yet |
 
 Metrics with no dimensions are separate totals and never need a join.
+
+## Bridged queries
+
+A query whose entities don't reach each other (orders by FC: `orders` has no FC, and
+nothing joins orders to `fulfilment_centres`) is asked from a **bridge**, the model's entity
+that reaches them all (`shipments` joins both; `joins.bridge`, fewest entities reached,
+then name, the same pick retrieval shows). `validate_ir` accepts it, the planner records
+`QueryPlan.bridge` and `join_paths`, and the Cube compiler sends them as `joinHints`:
+without them Cube answers "Can't find join path". Cube counts the one side once per group
+(`COUNT(DISTINCT order_id)`, sums over distinct keys), and the answer's "How this was
+calculated" says what it was joined through: rows with no bridge record (orders never
+shipped) are left out, and a row linked to several groups counts in each. Only when no
+entity reaches them all is the query refused (`not_joinable`).
+
+The same holds without a bridge when a metric is grouped by an entity it doesn't reach
+(orders by `shipments.fc_code`): the planner lists its entity in `QueryPlan.repeated`, the
+summary gives it no total or shares (the groups overlap: an order shipped from two FCs is
+in both), and the answer carries the "Joined through" line.

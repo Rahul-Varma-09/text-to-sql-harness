@@ -68,6 +68,15 @@ class QueryPlan(CoreModel):
     timezone: NonEmptyStr
     """IANA zone dates are in (``today``, day boundaries, time buckets)."""
     today: date
+    bridge: Identifier | None = None
+    """The entity the query is asked from when none of its own reaches the others (orders
+    by FC: shipments); its members aren't in the result."""
+    join_paths: tuple[tuple[Identifier, ...], ...] = ()
+    """With a bridge: the entities on each join path from it (Cube's ``joinHints``)."""
+    repeated: tuple[Identifier, ...] = ()
+    """Entities whose metrics are broken down by members of an entity on their many side
+    (orders by a shipment's FC): Cube counts each row once per group, but a row linked to
+    several groups is in each, so the groups don't add up to the total."""
 
     @property
     def time_key(self) -> str | None:

@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"Revenue from cancelled orders across all dates totals 2,387,424.19.\", \"key_findings\": [\"Cancelled orders account for 2,387,424.19 in total amount charged, covering all dates in the data.\", \"The result is a single figure with no breakdown by group, so it is one overall total for cancelled orders.\", \"This figure is the total amount charged on orders that were cancelled, so it does not show money actually retained by the business.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How does cancelled revenue break down by customer city?\", \"How did cancelled revenue change month by month?\", \"How does this compare with revenue from orders that were not cancelled?\"]}",
+    "text": "{\"headline\": \"Cancelled orders account for \u20b92,387,424.19 in revenue across all dates.\", \"key_findings\": [\"Total revenue from cancelled orders over all dates is 2,387,424.19.\", \"The result is a single total with no breakdown by group, so no city, payment method or other split is shown.\", \"Revenue here is the total amount charged for orders that were cancelled, as recorded in the orders data.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How much cancelled revenue was there month by month?\", \"How does the cancelled revenue compare with revenue from orders that were not cancelled?\", \"Which customer cities had the most cancelled revenue?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2909,
-      "output_tokens": 399
+      "output_tokens": 227
     }
   }
 }

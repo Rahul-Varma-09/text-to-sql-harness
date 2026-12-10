@@ -2,7 +2,7 @@
 name: query-ir-delta
 description: Turns a follow-up question ("now by city", "same for Pune", "only last week", "top 5") into a delta - the change it makes to the previous query - or says it is a new question. Use for every L0 follow-up.
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
   owner: query
 ---
 
@@ -72,8 +72,10 @@ Rules:
 6. **"Also show revenue", "and the average"** add a metric; **"just the count"** replaces
    the metrics.
 7. A breakdown or filter on another entity is fine when the semantic layer's joins reach it
-   from the query's entity (count shipments by vehicle type through trips). When none does,
-   say `cannot_answer`.
+   from the query's entity (count shipments by vehicle type through trips), or when another
+   listed entity reaches both (orders by FC through shipments, which joins orders and
+   fulfilment centres): keep the query's metrics; the answer says what it was joined
+   through. When no entity reaches both, say `cannot_answer`.
 8. Never repeat what doesn't change: no filter that is already there, no period that is
    already the period.
 

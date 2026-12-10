@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"order_status_1 has the highest revenue at 1,366,832.24, 53.0% of the total of 2,580,882.93 across both statuses shown.\",\"key_findings\":[\"Total revenue across the two order statuses is 2,580,882.93, measured over all dates.\",\"**order_status_1** leads with 1,366,832.24, which is 53.0% of the total.\",\"**order_status_3** follows with 1,214,050.69, or 47.0% of the total.\",\"The two statuses are fairly close, with the spread between the highest and lowest at 1,214,050.69 to 1,366,832.24 and a mean of 1,290,441.46 per row.\",\"Revenue is the sum of total amount charged for orders and is certified.\"],\"breakdown\":\"order_status_1 and order_status_3 together account for the full result. order_status_1 is the top status with 53.0% of revenue, and order_status_3 holds the remaining 47.0%. Because only two statuses appear, the split is nearly even, and neither status dominates the total.\",\"trend\":\"\",\"follow_ups\":[\"How does revenue split by order status for a specific period?\",\"What is the number of orders for each order status?\",\"Why is order_status_1 generating more revenue than order_status_3?\"]}",
+    "text": "{\"headline\":\"order_status_1 has the highest revenue at 1,366,832.24, 53.0% of the total of 2,580,882.93 across the two order statuses.\",\"key_findings\":[\"Total revenue across both order statuses is 2,580,882.93, covering all dates.\",\"**order_status_1** is the top status at 1,366,832.24, 53.0% of the total.\",\"**order_status_3** is second at 1,214,050.69, 47.0% of the total.\",\"The two statuses are fairly close, with order_status_1 only slightly ahead of order_status_3.\",\"The mean revenue per status is 1,290,441.46, with the range running from 1,214,050.69 to 1,366,832.24.\"],\"breakdown\":\"Revenue is split between two order statuses. order_status_1 leads with 53.0% of the total, and order_status_3 follows with 47.0%. The gap between them is modest, so neither status dominates the result.\",\"trend\":\"\",\"follow_ups\":[\"How does revenue by order status change over time?\",\"What is the average order value for each order status?\",\"What share of orders falls into each order status?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 3035,
-      "output_tokens": 401
+      "output_tokens": 354
     }
   }
 }

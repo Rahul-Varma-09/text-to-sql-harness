@@ -52,12 +52,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"L1\",\"reason\":\"Asks how many trips there are broken down by job type, a count with a breakdown.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"L1\",\"reason\":\"A count of trips broken down by job type is a business measure with a breakdown, answerable as a new question.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 1008,
-      "output_tokens": 51
+      "output_tokens": 57
     }
   }
 }

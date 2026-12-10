@@ -365,6 +365,20 @@ def build_fact_sheet(
         grouped = ", ".join(f"{member_label(d)} ({d})" for d in ir.dimensions)
         lines.append(f"Grouped by: {grouped}")
         calc.append(f"- **Grouped by:** {', '.join(member_label(d) for d in ir.dimensions)}")
+    if plan.repeated:
+        groups = ", ".join(w.label(d) for d in ir.dimensions)
+        counted = " and ".join(e.replace("_", " ") for e in plan.repeated)
+        via = plan.bridge or ", ".join(
+            sorted({d.split(".", 1)[0] for d in ir.dimensions} - set(plan.repeated))
+        )
+        through = (
+            f"{counted} are linked to {groups} through"
+            f" {via.replace('_', ' ')}, so one can count under"
+            " several groups and the groups don't add up to the overall total; ones with no"
+            " link are left out"
+        )
+        lines.append(f"Joined through: {through}")
+        calc.append(f"- **Joined through:** {through}")
     if plan.window is not None and ir.time is not None:
         span = f"{w.day(plan.window.start)} to {w.day(plan.window.end)}"
         relative = (

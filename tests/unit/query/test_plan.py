@@ -140,3 +140,30 @@ def test_what_cannot_be_planned() -> None:
         Planner({}, FakeClock(datetime(2026, 12, 2, tzinfo=UTC)), max_rows=10, timezone="UTC").plan(
             QueryIR(metrics=("orders.revenue",)), MODEL
         )
+
+
+def test_a_query_none_of_whose_entities_reaches_the_rest_is_asked_from_a_bridge() -> None:
+    planner = _planner(datetime(2026, 12, 2, tzinfo=UTC))
+    bridged = planner.plan(
+        QueryIR(metrics=("orders.order_count",), dimensions=("vehicles.vehicle_type",)), MODEL
+    )
+    assert bridged.bridge == "shipments"
+    assert bridged.join_paths == (("shipments", "orders"), ("shipments", "trips", "vehicles"))
+    direct = planner.plan(
+        QueryIR(metrics=("shipments.shipment_count",), dimensions=("vehicles.vehicle_type",)), MODEL
+    )
+    assert (direct.bridge, direct.join_paths) == (None, ())
+    totals = planner.plan(QueryIR(metrics=("orders.revenue", "vehicles.vehicle_count")), MODEL)
+    assert totals.bridge is None  # separate totals need no join
+
+
+def test_metrics_grouped_by_an_entity_they_dont_reach_are_marked_repeated() -> None:
+    planner = _planner(datetime(2026, 12, 2, tzinfo=UTC))
+    by_status = planner.plan(
+        QueryIR(metrics=("orders.order_count",), dimensions=("shipments.app_status",)), MODEL
+    )
+    assert (by_status.bridge, by_status.repeated) == (None, ("orders",))
+    by_city = planner.plan(
+        QueryIR(metrics=("orders.order_count",), dimensions=("customers.city",)), MODEL
+    )
+    assert by_city.repeated == ()

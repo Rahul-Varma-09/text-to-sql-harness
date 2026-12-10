@@ -397,3 +397,18 @@ async def test_warm_asks_for_metadata_once_per_role() -> None:
 async def test_a_failed_warm_up_is_only_logged() -> None:
     compiler, _ = _compiler(lambda _: httpx.Response(500, json={"error": "boom"}))
     await compiler.warm(["harness_ro"])  # does not raise
+
+
+def test_a_bridged_query_tells_cube_the_way_through() -> None:
+    """Orders by vehicle type: neither entity reaches the other, shipments reaches both, and
+    Cube finds no join path without being told it ("Can't find join path")."""
+    plan = PLANNER.plan(
+        QueryIR(metrics=("orders.revenue",), dimensions=("vehicles.vehicle_type",)), MODEL
+    )
+    query = to_cube_query(plan)
+    assert query["joinHints"] == [["shipments", "orders"], ["shipments", "trips", "vehicles"]]
+    assert query["measures"] == ["orders.revenue"]  # the bridge adds nothing to the result
+    plain = PLANNER.plan(
+        QueryIR(metrics=("orders.revenue",), dimensions=("customers.city",)), MODEL
+    )
+    assert "joinHints" not in to_cube_query(plain)

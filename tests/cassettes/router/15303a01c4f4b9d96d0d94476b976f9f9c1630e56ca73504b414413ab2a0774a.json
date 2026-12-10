@@ -52,12 +52,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"L1\",\"reason\":\"New question asking for a business measure (revenue) over a time period, which is a trend-style aggregate.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"L1\",\"reason\":\"New question asking for a business measure (revenue) as a trend over a time window, which is a standard aggregate query.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 1013,
-      "output_tokens": 57
+      "output_tokens": 60
     }
   }
 }

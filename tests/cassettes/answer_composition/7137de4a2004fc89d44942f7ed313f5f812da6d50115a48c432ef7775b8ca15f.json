@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"Revenue from customers in Mumbai, across all dates, was 456,972.03.\",\"key_findings\":[\"Total revenue from orders where the customer city is Mumbai was 456,972.03, covering all dates in the data.\",\"The result is a single figure, so there is no split by period or by other groups to compare.\",\"Revenue here is the total amount charged for these orders, summed across the matching records.\"],\"breakdown\":\"\",\"trend\":\"\",\"follow_ups\":[\"How does Mumbai's revenue compare with other customer cities?\",\"How did Mumbai's revenue change month by month?\",\"Which payment methods account for Mumbai's revenue?\"]}",
+    "text": "{\"headline\": \"Revenue from customers in Mumbai across all dates was 456,972.03.\", \"key_findings\": [\"Total revenue from orders where the customer city is Mumbai, over all dates, was 456,972.03.\", \"The figure is the sum of the total amount charged for those orders.\", \"The result is a single total for Mumbai, so there is no split by time period or by other customer groups.\", \"Revenue for all other cities is not included in this figure.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How did Mumbai's revenue change month by month across all dates?\", \"How does Mumbai's revenue compare with other customer cities?\", \"What is the average order value for Mumbai customers?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2908,
-      "output_tokens": 479
+      "output_tokens": 584
     }
   }
 }

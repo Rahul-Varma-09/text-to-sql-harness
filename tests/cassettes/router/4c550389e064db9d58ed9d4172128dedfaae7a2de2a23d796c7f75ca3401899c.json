@@ -52,12 +52,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"L1\",\"reason\":\"A count of a business entity (vehicles) filtered by city, which is a measure question answerable by aggregation.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"L1\",\"reason\":\"Counting vehicles filtered by city is a new measure-based question about a business entity.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 1018,
-      "output_tokens": 60
+      "output_tokens": 52
     }
   }
 }

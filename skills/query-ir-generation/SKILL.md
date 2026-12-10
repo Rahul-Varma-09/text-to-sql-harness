@@ -2,7 +2,7 @@
 name: query-ir-generation
 description: Turns a business question into a QueryIR (metrics, dimensions, filters, a time window, sorting and a row limit) over the semantic layer's members, or says why it cannot be answered there. Use for every L1 question after retrieval.
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
   owner: query
 ---
 
@@ -64,11 +64,12 @@ Answer with JSON only: `{"status": ..., "reason": ..., "query": ...}`.
      a yes/no dimension or a metric that names it instead (`orders.is_cancelled`,
      `orders.cancelled_orders`). With `Values include`, a value missing from the list may
      still exist, so use it when the question names it outright.
-5. **Joins.** Members of several entities can be combined only when one of those entities
-   reaches all the others through the listed joins (from the many side to the one side);
-   the line "asked from" names it. When the question needs entities none of which reaches
-   the rest, use the members of the entity that does (count shipments by vehicle type,
-   not orders).
+5. **Joins.** Members of several entities can be combined when one entity reaches all of
+   them through the listed joins (from the many side to the one side); the lines "asked
+   from" name it. It may be an entity whose members the query doesn't use: order count by
+   FC is asked from shipments, which joins orders and fulfilment centres, so use
+   `orders.order_count` with the FC dimension, not a shipment metric. When no listed entity
+   reaches all the ones the question needs, say `cannot_answer`.
 6. **Top N and sorting.** "top 5", "highest", "lowest" set `order_by` on the measured member
    (`desc` for highest) and `limit`. Sort only by selected members. Otherwise leave
    `order_by` empty and `limit` null; never set `limit` above the row limit.

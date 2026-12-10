@@ -21,6 +21,29 @@ def reach(model: SemanticModel, start: str) -> set[str]:
     return seen
 
 
+def bridge(model: SemanticModel, names: Collection[str]) -> str | None:
+    """For entities none of which reaches all the others: the model's entity that does (fewest
+    entities reached, then name), which a query over them is asked from; None when one of
+    them already does or no entity does."""
+    wanted = set(names)
+    if len(wanted) < 2 or any(wanted <= reach(model, e) for e in wanted):
+        return None
+    found = [e.name for e in model.entities if wanted <= reach(model, e.name)]
+    return min(found, key=lambda e: (len(reach(model, e)), e)) if found else None
+
+
+def bridge_paths(
+    model: SemanticModel, start: str, names: Collection[str]
+) -> tuple[tuple[str, ...], ...]:
+    """The entities on each directed path from ``start`` to each of ``names``, e.g.
+    ``(("shipments", "orders"), ("shipments", "fulfilment_centres"))``: Cube's join hints."""
+    paths = []
+    for end in sorted(set(names) - {start}):
+        steps = directed_path(model, start, end) or []
+        paths.append((start, *(s.join.to for s in steps)))
+    return tuple(paths)
+
+
 def directed_path(model: SemanticModel, start: str, end: str) -> list[JoinStep] | None:
     """The shortest chain of joins from ``start`` to ``end`` walking each join only in its
     declared direction; None when ``end`` can't be reached. Ties go to declaration order."""

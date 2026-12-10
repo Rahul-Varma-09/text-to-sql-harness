@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"Revenue for April 2026 (1 Apr 2026 to 30 Apr 2026) was 271,720.70.\", \"key_findings\": [\"Total revenue for 1 Apr 2026 to 30 Apr 2026 was 271,720.70, taken as the sum of the total amount charged for orders.\", \"The result is a single figure with no breakdown by group, so no leading or lagging segments can be identified.\", \"No other metrics were measured for this period, so the figure stands alone without an average or count to compare it against.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How does April's revenue compare with the previous month?\", \"How did revenue change week by week during April 2026?\", \"What was revenue in April 2026 broken down by customer city?\"]}",
+    "text": "{\"headline\": \"Revenue for April 2026 (1 Apr 2026 to 30 Apr 2026) was 271,720.70.\", \"key_findings\": [\"Total revenue for the period was 271,720.70, measured as the total amount charged for orders.\", \"The result is a single total with no breakdown by group, so no leader or laggard can be identified.\", \"The figure is certified, so it can be relied on as the official revenue number for April 2026.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How did revenue change week by week during April 2026?\", \"How does April 2026 revenue compare with March 2026?\", \"Can revenue for April 2026 be broken down by customer city or payment method?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2902,
-      "output_tokens": 254
+      "output_tokens": 232
     }
   }
 }

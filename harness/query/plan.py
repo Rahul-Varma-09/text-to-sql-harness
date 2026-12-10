@@ -22,6 +22,7 @@ from harness.core import (
     ResolvedWindow,
     SemanticModel,
 )
+from harness.query.joins import bridge, bridge_paths, reach
 
 
 class PlanError(HarnessError):
@@ -160,6 +161,19 @@ class Planner:
                 granularity=ir.time.granularity,
             )
         limit = min(ir.limit, self._max_rows) if ir.limit is not None else self._max_rows
+        owners = {ref.split(".", 1)[0] for ref in ir.members()}
+        joined = bool(set(ir.members()) - set(ir.metrics))  # metrics alone: separate totals
+        asked_from = bridge(model, owners) if joined else None
+        grouped = {ref.split(".", 1)[0] for ref in ir.dimensions}
+        # a metric repeats across groups when a grouping entity isn't one it reaches (an
+        # order's FC comes from its shipments, of which it can have several)
+        repeated = tuple(
+            sorted(
+                e
+                for e in {m.split(".", 1)[0] for m in ir.metrics}
+                if not grouped <= reach(model, e)
+            )
+        )
         return QueryPlan(
             ir=ir,
             source_id=source,
@@ -170,4 +184,7 @@ class Planner:
             fetch_limit=limit if ir.limit is not None else limit + 1,
             timezone=self._timezone,
             today=today,
+            bridge=asked_from,
+            join_paths=bridge_paths(model, asked_from, owners) if asked_from else (),
+            repeated=repeated,
         )

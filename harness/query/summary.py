@@ -124,9 +124,11 @@ def summarise(plan: QueryPlan, result: QueryResult, *, top_n: int) -> Summary:
         values = [_number(row[at]) for row in result.rows]
         present = [(g, v) for g, v in zip(groups, values, strict=True) if v is not None]
         nums = [v for _, v in present]
-        total = sum(nums) if member.additive and nums else None
+        # a metric repeated across groups (orders by a shipment's FC) doesn't add up
+        additive = member.additive and metric.split(".", 1)[0] not in plan.repeated
+        total = sum(nums) if additive and nums else None
         summary = MetricSummary(
-            metric=metric, format=member.format, additive=member.additive, values=len(nums)
+            metric=metric, format=member.format, additive=additive, values=len(nums)
         )
         if nums:
             ranked = sorted(present, key=lambda gv: gv[1], reverse=True)

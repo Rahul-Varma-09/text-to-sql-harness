@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"The fleet currently consists of 45 vehicles across all records, based on the vehicle count for all dates.\", \"key_findings\": [\"The total vehicle count is 45, covering all dates in the data.\", \"The figure comes from a single result row, so there is no breakdown by group or time period.\", \"The vehicle count is a certified measure.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How does the vehicle count break down by vehicle type or location?\", \"How has the fleet size changed over the past few months?\"]}",
+    "text": "{\"headline\": \"Our fleet currently has 45 vehicles across all dates in the vehicles data.\", \"key_findings\": [\"The total vehicle count is 45, measured as the number of vehicle records and certified.\", \"The result is a single total with no breakdown by any dimension, so there are no groups to compare.\", \"The count covers all dates, so it reflects every vehicle recorded rather than a specific period.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many vehicles are there broken down by vehicle type or location?\", \"How has the fleet size changed over time?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2883,
-      "output_tokens": 175
+      "output_tokens": 192
     }
   }
 }

@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"We have 24 fulfilment centres in total, across all dates.\", \"key_findings\": [\"The fulfilment centre count is 24, measured as the number of distinct fulfilment centre codes.\", \"The figure covers all dates and carries no filters, so it reflects the full set of fulfilment centres on record.\", \"The fact sheet does not separate dark stores from other fulfilment centres, so 24 is the closest measure of dark stores available here.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many fulfilment centres were active in each month over the past year?\", \"Can the count be broken down by city to see where the 24 centres are located?\"]}",
+    "text": "{\"headline\": \"We have 24 fulfilment centres in total, counted across all dates.\", \"key_findings\": [\"The count of fulfilment centres is 24, based on distinct fulfilment centre codes across all dates.\", \"The result is a single total with no breakdown by city, type or period, so it does not show which of these centres are dark stores specifically.\", \"The figure counts fulfilment centres as recorded in the fulfilment centres data, which is the closest measure available for dark stores.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many fulfilment centres do we have in each city?\", \"How has the number of fulfilment centres changed over time?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2887,
-      "output_tokens": 219
+      "output_tokens": 217
     }
   }
 }

@@ -366,3 +366,35 @@ async def test_one_span_with_the_outcome() -> None:
         span.attributes["t2s.answer.attempts"],
         span.attributes["t2s.answer.rejected"],
     ) == (False, 2, 1)
+
+
+def test_a_bridged_query_says_what_it_was_joined_through() -> None:
+    """Revenue by vehicle type is asked from shipments: an order counts under each vehicle
+    type it was carried by, so the rows don't add up and no total is given."""
+    sheet = _sheet(
+        {"metrics": ["orders.revenue"], "dimensions": ["vehicles.vehicle_type"]},
+        [
+            {"vehicles.vehicle_type": "truck", "orders.revenue": 1000.0},
+            {"vehicles.vehicle_type": "van", "orders.revenue": 500.0},
+        ],
+        "Revenue by vehicle type",
+    )
+    for text in (sheet.text, sheet.calculation.body):
+        assert "Joined through: orders are linked to Vehicle type through shipments" in (
+            text.replace("**", "")
+        )
+    assert "Total:" not in sheet.text
+    assert "Joined through" not in BY_CITY_SHEET.text  # an order has one customer city
+
+
+def test_a_breakdown_by_a_many_side_member_is_not_totalled() -> None:
+    sheet = _sheet(
+        {"metrics": ["orders.order_count"], "dimensions": ["shipments.app_status"]},
+        [
+            {"shipments.app_status": "DELIVERED", "orders.order_count": 4},
+            {"shipments.app_status": "RETURNED", "orders.order_count": 2},
+        ],
+        "Orders by shipment status",
+    )
+    assert "orders are linked to App status through shipments" in sheet.text
+    assert "Total:" not in sheet.text

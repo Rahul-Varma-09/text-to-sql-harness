@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"Revenue from orders that were not cancelled, across all dates, was 2,353,945.71.\",\"key_findings\":[\"Total revenue from orders that were not cancelled was 2,353,945.71 over all dates.\",\"Revenue here is the total amount charged for those orders, so it counts money charged, not a breakdown by product or customer.\",\"The result is a single total with no groups, so it does not show which cities, payment methods or periods contributed most.\"],\"breakdown\":\"\",\"trend\":\"\",\"follow_ups\":[\"How does this revenue break down by customer city?\",\"What was revenue from cancelled orders over the same period?\",\"How did revenue from orders that were not cancelled change month by month?\"]}",
+    "text": "{\"headline\": \"Revenue from orders that were not cancelled, across all dates, was 2,353,945.71.\", \"key_findings\": [\"Total revenue from non-cancelled orders over all dates is 2,353,945.71, based on the total amount charged for those orders.\", \"The result is a single total with no breakdown by group, so no leaders, laggards or shares can be identified.\", \"Only the non-cancelled filter applies; cancelled orders are excluded from this figure.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How does this revenue split by month or quarter?\", \"What is the revenue from cancelled orders for comparison?\", \"How does revenue from non-cancelled orders break down by customer city?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2910,
-      "output_tokens": 582
+      "output_tokens": 237
     }
   }
 }

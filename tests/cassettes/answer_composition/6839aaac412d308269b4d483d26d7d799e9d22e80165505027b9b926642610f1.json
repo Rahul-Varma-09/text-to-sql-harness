@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\":\"Shipment count across all dates was 90 in total, with the top 3 customer cities being Hyderabad with 31 (34.4% of the total), Bengaluru with 30 (33.3%), and Jaipur with 29 (32.2%).\",\"key_findings\":[\"Total shipment count for all dates was 90 across the 3 customer cities shown.\",\"**Hyderabad** leads with 31 shipments, 34.4% of the total.\",\"**Bengaluru** follows with 30 shipments, 33.3% of the total.\",\"**Jaipur** is third with 29 shipments, 32.2% of the total.\",\"The spread is very even: the range runs from 29 to 31 shipments, with a mean of 30 per city.\",\"The three cities split the total almost equally, so no single city dominates.\"],\"breakdown\":\"The top 3 cities are closely matched. Hyderabad leads with 31 shipments (34.4%), Bengaluru has 30 (33.3%), and Jaipur has 29 (32.2%). The gap between the highest and lowest is only 2 shipments, and the mean is 30 per city, so the shares sit within a narrow band.\",\"trend\":\"\",\"follow_ups\":[\"How does shipment count by customer city compare across the full list of cities?\",\"How did shipments per city change month by month over all dates?\",\"Why are shipments so evenly spread across these three cities?\"]}",
+    "text": "{\"headline\":\"Shipment count across all dates was 90 across the 3 top customer cities, with Hyderabad leading at 31 shipments, 34.4% of the total.\",\"key_findings\":[\"Total shipment count for all dates across the top 3 customer cities is 90.\",\"**Hyderabad** leads with 31 shipments, 34.4% of the total.\",\"**Bengaluru** follows with 30 shipments, 33.3% of the total.\",\"**Jaipur** is third with 29 shipments, 32.2% of the total.\",\"The spread is very narrow: the range runs from 29 to 31 shipments, with a mean of 30 per city, so the three cities are close to evenly matched.\",\"All figures are shipment counts, counting every shipment row for each customer city across all dates.\"],\"breakdown\":\"The three cities are almost level. Hyderabad has the highest count at 31 (34.4%), Bengaluru is close behind at 30 (33.3%), and Jaipur trails at 29 (32.2%). The gap from the top to the bottom is only 2 shipments, so no single city dominates the top 3.\",\"trend\":\"\",\"follow_ups\":[\"How do shipment counts by customer city compare across the full list, not just the top 3?\",\"How have shipments for Hyderabad, Bengaluru and Jaipur changed month by month?\",\"Which shipment status accounts for most of these shipments in each city?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 3005,
-      "output_tokens": 448
+      "output_tokens": 453
     }
   }
 }

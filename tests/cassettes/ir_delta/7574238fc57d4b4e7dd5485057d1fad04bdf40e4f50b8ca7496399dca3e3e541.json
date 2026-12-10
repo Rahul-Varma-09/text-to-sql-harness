@@ -1,0 +1,390 @@
+{
+  "adapter": "anthropic",
+  "format": 1,
+  "key": "7574238fc57d4b4e7dd5485057d1fad04bdf40e4f50b8ca7496399dca3e3e541",
+  "model": "claude-haiku-5-5",
+  "request": {
+    "effort": null,
+    "max_tokens": 1200,
+    "messages": [
+      {
+        "content": "Today: 2026-12-02\nRow limit: 10000\nPrevious question: shipments by channel last month in Mumbai\nPrevious query: {\"dimensions\": [\"shipments.channel\"], \"filters\": [{\"member\": \"shipments.customer_city\", \"op\": \"equals\", \"values\": [\"Mumbai\"]}], \"metrics\": [\"shipments.shipment_count\"], \"time\": {\"dimension\": \"orders.order_date\", \"period\": {\"count\": 1, \"unit\": \"month\"}}}\nFollow-up: same for Pune, but only last week\n\nSemantic layer (for the follow-up):\n## shipments (domain operations) One row per shipment delivered (or attempted) to a customer. Also: deliveries, consignments.\n- shipments.channel [dimension: string]\n- shipments.customer_city [dimension: string]\n- shipments.shipment_count [metric: count(rows), number, certified] Number of shipments. Also: number of deliveries.\n- shipments.billed_value [metric: sum(actual_billed_value), currency, certified] Value billed for shipments. Also: billed value.\n- shipments.avg_billed_value [metric: avg(actual_billed_value), currency, certified] Average billed value per shipment.\n- shipments.booked_value [metric: sum(booked_value), currency, certified]\n- shipments.delivery_charges [metric: sum(delivery_charges), currency, certified]\n- shipments.delivery_date [dimension: time] The day the shipment was delivered (stored as text in the warehouse, parsed). Also: delivered on.\n- shipments.app_status [dimension: string] Also: delivery status.\n- shipments.customer_type [dimension: string]\n## orders (domain sales) One row per customer order.\n- orders.order_date [dimension: time]\n- orders.revenue [metric: sum(total_amount), currency, certified] Total amount charged for orders. Also: sales.\n- orders.avg_order_value [metric: avg(total_amount), currency, certified] Also: AOV.\n- orders.cancelled_orders [metric: count(rows) where is_cancelled equals 1, number, certified] Number of cancelled orders.\n- orders.discounts [metric: sum(discount_amount), currency, certified]\n- orders.gross_order_value [metric: sum(order_value), currency, certified] Order value before discounts. Also: GMV.\n- orders.order_count [metric: count(rows), number, certified] Number of orders. Also: number of orders.\n- orders.ordered_at [dimension: time]\n- orders.is_cancelled [dimension: boolean]\n- orders.order_status [dimension: string]\n- orders.payment_method [dimension: string]\nJoins (from the many side to the one side):\n- shipments -> orders on shipments.order_id = orders.order_id\nA question over all of these is asked from: shipments",
+        "role": "user"
+      }
+    ],
+    "purpose": "ir_delta",
+    "response_schema": {
+      "$defs": {
+        "AbsoluteRange": {
+          "additionalProperties": false,
+          "description": "Inclusive calendar dates.",
+          "properties": {
+            "end": {
+              "format": "date",
+              "type": "string"
+            },
+            "kind": {
+              "const": "absolute",
+              "type": "string"
+            },
+            "start": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "start",
+            "end"
+          ],
+          "type": "object"
+        },
+        "Filter": {
+          "additionalProperties": false,
+          "properties": {
+            "member": {
+              "type": "string"
+            },
+            "op": {
+              "$ref": "#/$defs/FilterOp"
+            },
+            "values": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "member",
+            "op",
+            "values"
+          ],
+          "type": "object"
+        },
+        "FilterOp": {
+          "enum": [
+            "equals",
+            "not_equals",
+            "in",
+            "not_in",
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "between",
+            "contains",
+            "is_set",
+            "is_not_set"
+          ],
+          "type": "string"
+        },
+        "Granularity": {
+          "enum": [
+            "day",
+            "week",
+            "month",
+            "quarter",
+            "year"
+          ],
+          "type": "string"
+        },
+        "IRDelta": {
+          "additionalProperties": false,
+          "properties": {
+            "add_dimensions": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "add_metrics": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "clear_granularity": {
+              "type": "boolean"
+            },
+            "clear_limit": {
+              "type": "boolean"
+            },
+            "clear_time": {
+              "type": "boolean"
+            },
+            "granularity": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Granularity"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "limit": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "order_by": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/$defs/OrderBy"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "period": {
+              "anyOf": [
+                {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/AbsoluteRange"
+                    },
+                    {
+                      "$ref": "#/$defs/RelativeRange"
+                    }
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "remove_dimensions": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "remove_filters": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "remove_metrics": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "replace_dimensions": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "replace_metrics": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "set_filters": {
+              "items": {
+                "$ref": "#/$defs/Filter"
+              },
+              "type": "array"
+            },
+            "time": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/TimeWindow"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "replace_metrics",
+            "add_metrics",
+            "remove_metrics",
+            "replace_dimensions",
+            "add_dimensions",
+            "remove_dimensions",
+            "set_filters",
+            "remove_filters",
+            "time",
+            "period",
+            "granularity",
+            "clear_granularity",
+            "clear_time",
+            "order_by",
+            "limit",
+            "clear_limit"
+          ],
+          "type": "object"
+        },
+        "OrderBy": {
+          "additionalProperties": false,
+          "properties": {
+            "direction": {
+              "$ref": "#/$defs/SortDirection"
+            },
+            "member": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "member",
+            "direction"
+          ],
+          "type": "object"
+        },
+        "RelativeRange": {
+          "additionalProperties": false,
+          "description": "``count`` whole ``unit``s back from today; ``include_current`` adds the current one.\n\nlast 30 days = (day, 30); last month = (month, 1); this month = (month, 1, current).",
+          "properties": {
+            "count": {
+              "type": "integer"
+            },
+            "include_current": {
+              "type": "boolean"
+            },
+            "kind": {
+              "const": "relative",
+              "type": "string"
+            },
+            "unit": {
+              "$ref": "#/$defs/Granularity"
+            }
+          },
+          "required": [
+            "kind",
+            "unit",
+            "count",
+            "include_current"
+          ],
+          "type": "object"
+        },
+        "SortDirection": {
+          "enum": [
+            "asc",
+            "desc"
+          ],
+          "type": "string"
+        },
+        "TimeWindow": {
+          "additionalProperties": false,
+          "properties": {
+            "dimension": {
+              "type": "string"
+            },
+            "granularity": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Granularity"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "period": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/AbsoluteRange"
+                },
+                {
+                  "$ref": "#/$defs/RelativeRange"
+                }
+              ]
+            }
+          },
+          "required": [
+            "dimension",
+            "period",
+            "granularity"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "delta": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/IRDelta"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "new_question",
+            "cannot_answer"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "reason",
+        "delta"
+      ],
+      "type": "object"
+    },
+    "stop": [],
+    "system": "# Follow-up deltas\n\nThe user asked a question, got an answer, and now asks a follow-up. You write only **what the\nfollow-up changes** in the previous query, as a delta. Everything you don't change carries\nover: the metrics, the breakdown, the filters, the period, the sorting.\n\n## Input\n\n- **Today** and the **row limit**.\n- **Previous question** and **previous query**: the QueryIR that answered it (members as\n  `entity.member`; `time` holds the period; `filters`, `order_by`, `limit`).\n- **Follow-up**: the user's new message.\n- **Semantic layer**: entities and members that may answer the follow-up, one per line, with\n  joins and values named in the follow-up. Use only members listed there or in the previous\n  query.\n\n## Output\n\nJSON only: `{\"status\": ..., \"reason\": ..., \"delta\": ...}`.\n\n- `\"status\": \"ok\"` with the `delta` and a one-sentence `reason` saying what changes.\n- `\"status\": \"new_question\"` with `\"delta\": null` when the follow-up doesn't build on the\n  previous query: a different subject, or it would replace nearly everything (\"what about\n  employee attendance?\", \"show me revenue by region last year\" after a question about\n  shipments by channel). It is answered from scratch.\n- `\"status\": \"cannot_answer\"` with `\"delta\": null` when no listed member fits.\n\n## The delta\n\nEvery field is present; leave what you don't change empty, null or false.\n\n| Field | Meaning |\n|---|---|\n| `replace_metrics` | the new list of metrics, replacing the old one; null to keep it |\n| `add_metrics` / `remove_metrics` | metrics to add or drop (when `replace_metrics` is null) |\n| `replace_dimensions` | the new breakdown, replacing the old one; null to keep it |\n| `add_dimensions` / `remove_dimensions` | breakdowns to add or drop (when `replace_dimensions` is null) |\n| `set_filters` | filters to add, or to replace the filter on the same member |\n| `remove_filters` | members whose filters to drop |\n| `time` | a whole new time window (dimension, period, granularity); null to keep |\n| `period` | a new period on the same time dimension and bucket; null to keep |\n| `granularity` / `clear_granularity` | a new time bucket (\"by month\"), or none |\n| `clear_time` | drop the time window (\"for all time\") |\n| `order_by` | the new sort (replaces the old one); null to keep, [] to clear |\n| `limit` / `clear_limit` | a new row limit (\"top 5\"), or none |\n\nRules:\n\n1. **\"Now by X\", \"by X instead\", \"split by X instead\"** replace the breakdown:\n   `replace_dimensions: [X]`. **\"Also by X\", \"and by X\", \"split further by X\"** add it:\n   `add_dimensions: [X]`.\n2. **\"Same for Pune\", \"what about Mumbai\", \"only for UPI\"** filter: `set_filters` with the\n   value; when the previous query already filters that member, this replaces it. A\n   dimension listed with `Values: ...` takes only one of those values, spelled as listed;\n   when the follow-up names a condition that isn't one of them (\"only the cancelled ones\"\n   and the statuses are codes), filter the yes/no dimension that names it instead\n   (`orders.is_cancelled` equals `true`).\n3. **\"Only last week\", \"for March\", \"this year instead\"** change the period: `period`,\n   with the same shapes as a query (`{\"kind\": \"relative\", \"unit\": \"week\", \"count\": 1,\n   \"include_current\": false}` or `{\"kind\": \"absolute\", \"start\": ..., \"end\": ...}`).\n4. **\"By month\", \"monthly\", \"as a trend\"** set `granularity`; \"in total\" clears it.\n5. **\"Top 5\", \"highest first\", \"the 3 lowest\"** set `order_by` on the measured member and\n   `limit`.\n6. **\"Also show revenue\", \"and the average\"** add a metric; **\"just the count\"** replaces\n   the metrics.\n7. A breakdown or filter on another entity is fine when the semantic layer's joins reach it\n   from the query's entity (count shipments by vehicle type through trips), or when another\n   listed entity reaches both (orders by FC through shipments, which joins orders and\n   fulfilment centres): keep the query's metrics; the answer says what it was joined\n   through. When no entity reaches both, say `cannot_answer`.\n8. Never repeat what doesn't change: no filter that is already there, no period that is\n   already the period.\n\n## Examples\n\nPrevious question: shipments by channel last month in Mumbai\nPrevious query: `{\"metrics\": [\"shipments.shipment_count\"], \"dimensions\": [\"shipments.channel\"], \"filters\": [{\"member\": \"shipments.customer_city\", \"op\": \"equals\", \"values\": [\"Mumbai\"]}], \"time\": {\"dimension\": \"orders.order_date\", \"period\": {\"kind\": \"relative\", \"unit\": \"month\", \"count\": 1}}}`\n\nFollow-up: now by vehicle type\n```json\n{\"status\": \"ok\", \"reason\": \"The same shipments, broken down by vehicle type instead of channel.\",\n \"delta\": {\"replace_metrics\": null, \"add_metrics\": [], \"remove_metrics\": [],\n  \"replace_dimensions\": [\"vehicles.vehicle_type\"], \"add_dimensions\": [], \"remove_dimensions\": [],\n  \"set_filters\": [], \"remove_filters\": [], \"time\": null, \"period\": null, \"granularity\": null,\n  \"clear_granularity\": false, \"clear_time\": false, \"order_by\": null, \"limit\": null, \"clear_limit\": false}}\n```\n\nFollow-up: same for Pune, but only last week\n```json\n{\"status\": \"ok\", \"reason\": \"Pune instead of Mumbai, over last week.\",\n \"delta\": {\"replace_metrics\": null, \"add_metrics\": [], \"remove_metrics\": [],\n  \"replace_dimensions\": null, \"add_dimensions\": [], \"remove_dimensions\": [],\n  \"set_filters\": [{\"member\": \"shipments.customer_city\", \"op\": \"equals\", \"values\": [\"Pune\"]}],\n  \"remove_filters\": [], \"time\": null,\n  \"period\": {\"kind\": \"relative\", \"unit\": \"week\", \"count\": 1, \"include_current\": false},\n  \"granularity\": null, \"clear_granularity\": false, \"clear_time\": false, \"order_by\": null,\n  \"limit\": null, \"clear_limit\": false}}\n```\n\nFollow-up: top 3 channels, all cities\n```json\n{\"status\": \"ok\", \"reason\": \"Every city, the three channels with the most shipments.\",\n \"delta\": {\"replace_metrics\": null, \"add_metrics\": [], \"remove_metrics\": [],\n  \"replace_dimensions\": null, \"add_dimensions\": [], \"remove_dimensions\": [],\n  \"set_filters\": [], \"remove_filters\": [\"shipments.customer_city\"], \"time\": null, \"period\": null,\n  \"granularity\": null, \"clear_granularity\": false, \"clear_time\": false,\n  \"order_by\": [{\"member\": \"shipments.shipment_count\", \"direction\": \"desc\"}], \"limit\": 3,\n  \"clear_limit\": false}}\n```\n\nFollow-up: what about employee attendance?\n```json\n{\"status\": \"new_question\", \"reason\": \"A different subject, not a change to the shipments query.\", \"delta\": null}\n```",
+    "tier": "small"
+  },
+  "response": {
+    "model": "claude-haiku-5-5",
+    "stop_reason": "end_turn",
+    "text": "{\"status\": \"ok\", \"reason\": \"Pune instead of Mumbai, over last week.\", \"delta\": {\"replace_metrics\": null, \"add_metrics\": [], \"remove_metrics\": [], \"replace_dimensions\": null, \"add_dimensions\": [], \"remove_dimensions\": [], \"set_filters\": [{\"member\": \"shipments.customer_city\", \"op\": \"equals\", \"values\": [\"Pune\"]}], \"remove_filters\": [], \"time\": null, \"period\": {\"kind\": \"relative\", \"unit\": \"week\", \"count\": 1, \"include_current\": false}, \"granularity\": null, \"clear_granularity\": false, \"clear_time\": false, \"order_by\": null, \"limit\": null, \"clear_limit\": false}}",
+    "usage": {
+      "cache_read_tokens": 0,
+      "cache_write_tokens": 0,
+      "input_tokens": 5891,
+      "output_tokens": 346
+    }
+  }
+}

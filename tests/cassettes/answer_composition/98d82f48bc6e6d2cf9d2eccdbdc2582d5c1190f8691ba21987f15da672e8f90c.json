@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"There are 200 orders in total across all dates.\", \"key_findings\": [\"The order count across all dates is 200.\", \"The count covers every order in the orders dataset, with no date restriction applied.\", \"The order count is a certified metric.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many orders were placed in each month?\", \"How many orders are there for a specific customer city?\", \"How many orders were placed in the last 30 days?\"]}",
+    "text": "{\"headline\": \"There are 200 orders in total across all dates.\", \"key_findings\": [\"The total order count is 200, covering all dates in the data.\", \"The order count is a certified measure, counting every row in the orders data.\", \"The result is a single overall figure, so no breakdown by group or period is shown.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How many orders were placed in each month?\", \"How many orders are there by customer city?\", \"What is the order count for the previous 3 months?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2865,
-      "output_tokens": 150
+      "output_tokens": 163
     }
   }
 }

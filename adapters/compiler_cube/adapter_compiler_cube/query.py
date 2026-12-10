@@ -84,6 +84,8 @@ def to_cube_query(plan: QueryPlan) -> dict[str, Any]:
         if plan.window.granularity is not None:
             window["granularity"] = plan.window.granularity.value
         query["timeDimensions"].append(window)
+    if plan.join_paths:  # asked from a bridge entity none of the members is on
+        query["joinHints"] = [list(path) for path in plan.join_paths]
     if ir.order_by:
         query["order"] = [[o.member, o.direction.value] for o in ir.order_by]
     elif plan.window is not None and plan.window.granularity is not None:

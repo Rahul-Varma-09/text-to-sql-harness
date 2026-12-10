@@ -54,12 +54,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"headline\": \"The average order value across all dates is 23,706.85.\", \"key_findings\": [\"The average order value across all dates is 23,706.85, calculated as the average of total amount across orders.\", \"The result is a single overall figure, so it does not break down by any group or period.\", \"The metric is certified, so it is based on the approved definition for order totals.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How does the average order value vary by customer city?\", \"What is the average order value for the last 3 months?\", \"How does average order value compare across payment methods?\"]}",
+    "text": "{\"headline\": \"The average order value across all dates is 23,706.85.\", \"key_findings\": [\"The average order value across all dates is 23,706.85, calculated as the average of total amount in orders.\", \"This is a single overall figure; the result has no breakdown by group or time period.\", \"The metric is certified, so it comes from an approved definition.\"], \"breakdown\": \"\", \"trend\": \"\", \"follow_ups\": [\"How does average order value change month by month?\", \"What is the average order value broken down by customer city?\", \"How does average order value compare between the previous 3 months and earlier periods?\"]}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 2872,
-      "output_tokens": 182
+      "output_tokens": 185
     }
   }
 }

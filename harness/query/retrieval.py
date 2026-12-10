@@ -225,10 +225,12 @@ class Retriever:
             span.set_attribute("t2s.retrieval.hits", len(entity_scores) + len(member_scores))
 
         carried = [r for r in previous_members(previous) if model.resolve(r) is not None]
+        named: list[str] = []  # entities the question (or the query it follows) names
         for ref in [*mentioned(model, question), *carried]:  # named outright: a top hit
             if "." in ref:
                 _fuse(member_scores, ref, 0)
             _fuse(entity_scores, ref.split(".", 1)[0], 0)
+            named.append(ref.split(".", 1)[0])
 
         # ---- values the question names
         with self._tracer.stage(
@@ -247,7 +249,11 @@ class Retriever:
                         _fuse(entity_scores, match.entity, 0)  # named outright: a top hit
             span.set_attribute("t2s.retrieval.hits", len(values))
 
-        ranked = sorted(entity_scores, key=lambda e: (-entity_scores[e], e))[: s.max_entities]
+        # a named entity is always shown: searched entities collect a vote per search scope
+        # and outranked it ("by FC" lost fulfilment_centres to fc_scorecards and fc_mappings)
+        by_score = sorted(entity_scores, key=lambda e: (-entity_scores[e], e))
+        first = [e for e in by_score if e in named]
+        ranked = list(dict.fromkeys([*first, *by_score]))[: max(s.max_entities, len(first))]
         bridges = [b for b in _bridges(model, ranked[:2]) if b not in ranked]
         return self._render(
             question,

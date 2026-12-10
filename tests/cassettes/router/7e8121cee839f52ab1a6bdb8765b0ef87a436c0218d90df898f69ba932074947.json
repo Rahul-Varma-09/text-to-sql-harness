@@ -52,12 +52,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"clarify\",\"reason\":\"The message names a thing (delivery runs) and a breakdown (from each FC) but no measure, so it is too vague to answer without knowing what to count or compute.\",\"clarification\":\"What would you like to know about delivery runs from each FC, such as how many there are, their average duration, or their on-time rate?\",\"injection\":false}",
+    "text": "{\"route\":\"clarify\",\"reason\":\"The message names a breakdown (delivery runs per fulfillment center) but no measure, so the metric is unclear.\",\"clarification\":\"What would you like to know about delivery runs from each FC, such as the count, average duration, or on-time rate?\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 1012,
-      "output_tokens": 114
+      "output_tokens": 96
     }
   }
 }

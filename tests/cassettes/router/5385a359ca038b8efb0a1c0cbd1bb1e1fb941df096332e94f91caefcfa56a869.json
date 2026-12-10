@@ -52,12 +52,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"L1\",\"reason\":\"Asks for the top two cities by fleet size, a count of vehicles grouped by city, which is a measure with a ranked breakdown.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"L1\",\"reason\":\"Asks for the top two cities by fleet size, a count aggregated by a breakdown, which is a measure-based question.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 1015,
-      "output_tokens": 69
+      "output_tokens": 63
     }
   }
 }

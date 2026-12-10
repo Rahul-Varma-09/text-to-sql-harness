@@ -52,12 +52,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"L2\",\"reason\":\"Listing individual order rows with their customer names needs raw records rather than aggregated measures or breakdowns.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"L2\",\"reason\":\"Listing individual order rows with their customer names requires raw records rather than aggregated measures, so it is a row-level data question.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 1017,
-      "output_tokens": 60
+      "output_tokens": 64
     }
   }
 }

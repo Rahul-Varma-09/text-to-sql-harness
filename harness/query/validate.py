@@ -5,8 +5,9 @@
 - every member exists, and sits where it belongs (a metric in ``metrics``, a dimension in
   ``dimensions``, a time dimension in ``time``)
 - every filter's operator and values fit its member's type
-- all the entities involved are on one source, and one of them reaches the others through
-  joins in their declared direction (as Cube requires; metrics alone need no joins)
+- all the entities involved are on one source, and one of them, or another entity of the
+  model (a bridge: orders by FC through shipments), reaches the others through joins in
+  their declared direction (as Cube requires; metrics alone need no joins)
 - ``limit`` is within ``QUERY_MAX_ROWS``
 
 Each finding is an ``IRIssue``: a code, the path in the IR (``filters[1].values[0]``), the
@@ -374,6 +375,8 @@ def _check_entities(index: _Index, ir: QueryIR) -> list[IRIssue]:
     if any(names <= reach(model, root) for root in names):
         return []
     bridges = sorted(e.name for e in model.entities if names <= reach(model, e.name))
+    if bridges:
+        return []  # asked from the bridge: the planner sends Cube the path (join hints)
     hint = (
         f"; {', '.join(bridges)} {'reaches' if len(bridges) == 1 else 'reach'} all of them:"
         " ask from that point of view"

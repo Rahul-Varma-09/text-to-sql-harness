@@ -52,12 +52,12 @@
   "response": {
     "model": "claude-haiku-5-5",
     "stop_reason": "end_turn",
-    "text": "{\"route\":\"L1\",\"reason\":\"A business thing (shipments) broken down by vehicle type asks how many shipments there are per group, which is a count breakdown.\",\"clarification\":\"\",\"injection\":false}",
+    "text": "{\"route\":\"L1\",\"reason\":\"Asks how many shipments there are broken down by vehicle type, a count with a breakdown.\",\"clarification\":\"\",\"injection\":false}",
     "usage": {
       "cache_read_tokens": 0,
       "cache_write_tokens": 0,
       "input_tokens": 1012,
-      "output_tokens": 65
+      "output_tokens": 55
     }
   }
 }
