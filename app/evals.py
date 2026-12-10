@@ -5,6 +5,13 @@
     python -m app.evals --llm live --sample 30  # the real model, 30 cases, cost-capped
     python -m app.evals --llm record            # the real model, saving its answers for replay
     python -m app.evals --llm replay            # those saved answers again, for free
+    python -m app.evals --llm replay --save-skill-scores  # and keep them in the registry
+
+Every report scores the skill versions the run used (``By skill version``): a version on the
+cases that called it. ``--save-skill-scores`` keeps them in this environment's skills
+registry, where promotion compares them with the active version's; ``python -m
+app.skill_scores <report.json>`` keeps a report's scores in another environment's registry.
+Only a whole run on the model counts (not the oracle, a sample or a run cut short).
 
 Settings come from the environment (``ENV_FILE``, e.g. ``.env.integration`` for the stack's
 ClickHouse and Cube). The planner's clock is set to the golden set's ``today``, so relative
@@ -23,8 +30,9 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
 from pathlib import Path
+from typing import Final
 
-from app.container import Container, build_container
+from app.container import COMPOSE_SKILL, DELTA_SKILL, IR_SKILL, Container, build_container
 from harness.config import Settings, get_settings
 from harness.core import (
     Clock,
@@ -49,17 +57,35 @@ from harness.evals import (
     load_baseline,
     load_golden_set,
     oracle_responders,
+    record_skill_scores,
+    score_skills,
     summarise_run,
+    unscorable,
     write_report,
 )
 from harness.knowledge import release
 from harness.memory import SessionMemory
 from harness.observability import UsageCostRecorder
-from harness.query import Planner, ResultCache, SemanticCache
+from harness.query import (
+    ANSWER_COMPOSITION_PURPOSE,
+    IR_DELTA_PURPOSE,
+    IR_GENERATION_PURPOSE,
+    Planner,
+    ResultCache,
+    SemanticCache,
+)
+from harness.skills import Skill
 
 log = logging.getLogger(__name__)
 
 REFERENCE_SETTINGS = "SETTINGS join_use_nulls = 1"
+
+SCORED_STAGES: Final = {
+    IR_GENERATION_PURPOSE: IR_SKILL,
+    IR_DELTA_PURPOSE: DELTA_SKILL,
+    ANSWER_COMPOSITION_PURPOSE: COMPOSE_SKILL,
+}
+"""The pipeline stages a golden set measures, and the skill each follows."""
 
 
 @dataclass(frozen=True)
@@ -169,6 +195,8 @@ async def run_eval(
     llm: LlmClient | None = None,
     stores: StoreBundle | None = None,
     vectors: VectorStore | None = None,
+    sampled: bool = False,
+    save_skill_scores: bool = False,
 ) -> EvalOutcome:
     """The golden set through a container built from ``settings``, as the app runs."""
     fakes = oracle_responders(golden) if mode == "oracle" and llm is None else None
@@ -184,6 +212,14 @@ async def run_eval(
     try:
         await open_for_eval(container, shared_cache)
         run = await _run(container, golden, mode)
+        run = run.model_copy(
+            update={
+                "sampled": sampled,
+                "skills": score_skills(run.cases, _skills_by_stage(container)),
+            }
+        )
+        if save_skill_scores:
+            await _save_skill_scores(container, run)
     finally:
         await close_after_eval(container)
     summary = summarise_run(run)
@@ -191,6 +227,27 @@ async def run_eval(
     baseline = load_baseline(Path(baseline_file) if baseline_file else None)
     report_json, report_md = write_report(run, summary, baseline, report_dir)
     return EvalOutcome(run, summary, report_json, report_md)
+
+
+def _skills_by_stage(container: Container) -> dict[str, Skill]:
+    """The skill version each scored pipeline stage followed in this run."""
+    slots = container.skill_slots
+    return {stage: slots[name].current for stage, name in SCORED_STAGES.items() if name in slots}
+
+
+async def _save_skill_scores(container: Container, run: EvalRun) -> None:
+    why = unscorable(
+        run.mode,
+        sampled=run.sampled,
+        skipped=sum(c.skipped for c in run.cases),
+        stopped=run.stopped_for_budget or run.stopped_unreachable,
+    )
+    if why is not None:
+        print(f"skill scores not saved: {why}")
+        return
+    name = f"{run.set_name}-{run.mode}-{run.started_at:%Y%m%dT%H%M%SZ}"
+    for line in await record_skill_scores(container.skills_registry, run.skills, run=name):
+        print(f"skill score saved: {line}")
 
 
 async def _run(container: Container, golden: GoldenSet, mode: Mode) -> EvalRun:
@@ -248,14 +305,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--min-accuracy", type=float, help="exit 1 when accuracy is below this (0 to 1)"
     )
+    parser.add_argument(
+        "--save-skill-scores",
+        action="store_true",
+        help="keep the skill versions' scores in this environment's skills registry",
+    )
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
     settings = get_settings()
     path = args.set or Path(settings.evals.golden_set)
-    golden = load_golden_set(path).sample(settings.evals.sample if args.smoke else args.sample)
+    full = load_golden_set(path)
+    golden = full.sample(settings.evals.sample if args.smoke else args.sample)
     mode: Mode = args.llm
     outcome = asyncio.run(
-        run_eval(settings, golden, mode, report_dir=args.out or Path(settings.evals.report_dir))
+        run_eval(
+            settings,
+            golden,
+            mode,
+            report_dir=args.out or Path(settings.evals.report_dir),
+            sampled=len(golden.cases) < len(full.cases),
+            save_skill_scores=args.save_skill_scores,
+        )
     )
     if outcome.run.stopped_unreachable:
         print(

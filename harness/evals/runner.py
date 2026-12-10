@@ -13,6 +13,7 @@ case that would start past ``EVAL_MAX_COST``; the rest are marked skipped."""
 
 import logging
 import time
+from collections import Counter
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime
 from decimal import Decimal
@@ -21,6 +22,7 @@ from typing import Any, Final, Literal
 from harness.core import Clock, CoreModel, Principal
 from harness.evals.golden import GoldenCase, GoldenSet
 from harness.evals.score import compare_rows
+from harness.evals.skills import SkillScore
 from harness.observability import UsageCostRecorder
 from harness.query import (
     AnswerEvent,
@@ -58,6 +60,9 @@ class CaseResult(CoreModel):
     cost: Decimal = Decimal(0)
     latency_ms: int = 0
     skipped: bool = False
+    purposes: tuple[str, ...] = ()
+    """The pipeline stages that called the model while answering (``ir_generation``,
+    ``ir_delta``...): which skills the case measured."""
 
     @property
     def tokens(self) -> int:
@@ -80,6 +85,17 @@ class EvalRun(CoreModel):
     stopped_unreachable: bool = False
     """The model stopped answering (connection or API errors) and the rest were skipped: the
     run measures nothing and must not be kept as a recording."""
+    sampled: bool = False
+    """Only part of the set ran (``--sample``, ``--smoke``): too few cases to score skills."""
+    skills: tuple[SkillScore, ...] = ()
+    """Each skill version the run used, scored on the cases that called it."""
+
+
+def _calls(recorder: UsageCostRecorder) -> Counter[str]:
+    calls: Counter[str] = Counter()
+    for total in recorder.totals():
+        calls[total.purpose] += total.calls
+    return calls
 
 
 def _usage(recorder: UsageCostRecorder) -> tuple[int, int, int, Decimal]:
@@ -185,10 +201,12 @@ class EvalRunner:
                     )
                 state = await pipeline.session(self._principal, done.session_id)
             calls, tokens_in, tokens_out, cost = _usage(self._usage)
+            by_purpose = _calls(self._usage)
             started = time.monotonic()
             events = await self._ask(pipeline, state, case.question)
             latency = round((time.monotonic() - started) * 1000)
             calls2, tokens_in2, tokens_out2, cost2 = _usage(self._usage)
+            purposes = tuple(sorted(+(_calls(self._usage) - by_purpose)))
         except Exception as exc:  # a broken case must not stop the run
             log.exception("eval case %s crashed", case.id)
             return result.model_copy(update={"reason": f"crashed: {type(exc).__name__}: {exc}"})
@@ -211,6 +229,7 @@ class EvalRunner:
                 "output_tokens": tokens_out2 - tokens_out,
                 "cost": cost2 - cost,
                 "latency_ms": latency,
+                "purposes": purposes,
             }
         )
         if done.outcome is not case.expected:

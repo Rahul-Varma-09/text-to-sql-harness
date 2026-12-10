@@ -32,6 +32,7 @@ from harness.query.cache import (
     semantic_version,
 )
 from harness.query.chart import ChartSpec, ChartType, pick_chart
+from harness.query.compose import PURPOSE as ANSWER_COMPOSITION_PURPOSE
 from harness.query.compose import (
     Answer,
     AnswerSection,
@@ -49,7 +50,9 @@ from harness.query.execute import (
     SourcePool,
     describe_rows,
 )
+from harness.query.followup import PURPOSE as IR_DELTA_PURPOSE
 from harness.query.followup import DeltaGenerator, FollowUp, FollowUpStatus
+from harness.query.generate import PURPOSE as IR_GENERATION_PURPOSE
 from harness.query.generate import Generation, GenerationStatus, IRGenerator
 from harness.query.guard import GuardCode, GuardHit, GuardResult, InputGuard
 from harness.query.guard import clean as clean_question
@@ -121,6 +124,9 @@ from harness.query.validate import (
 )
 
 __all__ = [
+    "ANSWER_COMPOSITION_PURPOSE",
+    "IR_DELTA_PURPOSE",
+    "IR_GENERATION_PURPOSE",
     "SQL_GENERATION_PURPOSE",
     "SQL_SKILL_PREFIX",
     "AgentStepEvent",

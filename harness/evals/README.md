@@ -58,6 +58,20 @@ Release gates (P10.7):
 - `GateVerdict(mode, checks)`: `.passed` (only with at least one check, all passing),
   `.failures`; `gate_markdown(verdict, reports)` is the table CI shows.
 
+Skill scores (P9.1's promotion gate):
+
+- `CaseResult.purposes`: the pipeline stages that called the model on the case's own
+  question (not its earlier turns).
+- `score_skills(cases, {purpose: skill}) -> tuple[SkillScore, ...]`: each skill version
+  scored on the cases that called its stage (`accuracy`, `cases`); `EvalRun.skills` holds
+  them and the report has "By skill version".
+- `unscorable(mode, *, sampled, skipped, stopped)`: why a run's scores can't be kept (the
+  oracle, a sample, a run cut short), or None.
+- `record_skill_scores(registry, scores, *, run)`: keeps them with
+  `SkillRegistry.record_eval` as `EVAL_ACTOR`, refusing them all when a version isn't
+  registered or was registered with other content (hash). `app/skill_scores.py` (`make
+  skill-scores REPORT=...`) does it from a report, for another environment's registry.
+
 The command lines and their wiring to the app are in `app/evals.py` and `app/agent_evals.py`; the data, how to run it and
 the Phase 3 gate are in [evals/README.md](../../evals/README.md).
 

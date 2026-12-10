@@ -45,10 +45,23 @@ describe("admin: skills", () => {
     await expectAccessible(card);
   });
 
-  it("reads a version's SKILL.md", async () => {
+  it("reads a version's SKILL.md, rendered or as source", async () => {
     const { user, card } = await skillsTab();
     await user.click(within(card).getByRole("button", { name: `Read ${RCA}@1.1.0` }));
-    expect(await within(card).findByLabelText(`${RCA}@1.1.0 SKILL.md`)).toHaveTextContent("# Version 1.1.0");
+    const preview = await within(card).findByRole("article", { name: `${RCA}@1.1.0 preview` });
+    expect(within(preview).getByRole("heading", { name: "Version 1.1.0" })).toBeInTheDocument();
+    expect(within(preview).getByText(RCA)).toBeInTheDocument(); // the front matter's name
+    await user.click(within(card).getByRole("radio", { name: "Source" }));
+    expect(within(card).getByLabelText(`${RCA}@1.1.0 SKILL.md`)).toHaveTextContent("# Version 1.1.0");
+    await expectAccessible(card);
+  });
+
+  it("keeps Read last in every row, so the buttons line up", async () => {
+    const { card } = await skillsTab();
+    for (const row of within(card).getAllByRole("row").slice(1)) {
+      const buttons = within(row).getAllByRole("button");
+      expect(buttons.at(-1)).toHaveAccessibleName(/^Read /);
+    }
   });
 
   it("promotes a candidate with a note, then rolls back", async () => {

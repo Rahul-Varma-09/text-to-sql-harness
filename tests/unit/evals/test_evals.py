@@ -362,6 +362,11 @@ async def test_the_runner_scores_each_case(settings: Settings, telemetry: Teleme
     assert by_id["ch-004"].llm_calls == 0  # the guard refused before any model call
     follow = by_id["ch-006"]
     assert (follow.lane, follow.correct) == ("L0", True)  # fake rows ignore the filter
+    # the stages that called the model on the case's own question (not its earlier turns)
+    assert "ir_generation" in by_id["ch-001"].purposes
+    assert "ir_delta" in follow.purposes
+    assert "ir_generation" not in follow.purposes
+    assert by_id["ch-004"].purposes == ()
     summary = summarise_run(run)
     assert (summary.accuracy.correct, summary.accuracy.total) == (5, 6)
     assert summary.by_outcome["answered"].correct == 2

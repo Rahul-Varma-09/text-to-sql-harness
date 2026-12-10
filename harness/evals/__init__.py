@@ -69,8 +69,16 @@ from harness.evals.report import (
 )
 from harness.evals.runner import CaseResult, EvalRun, EvalRunner, Mode
 from harness.evals.score import compare_rows, normalise
+from harness.evals.skills import (
+    EVAL_ACTOR,
+    SkillScore,
+    record_skill_scores,
+    score_skills,
+    unscorable,
+)
 
 __all__ = [
+    "EVAL_ACTOR",
     "AgentAnswer",
     "AgentBudget",
     "AgentCase",
@@ -109,6 +117,7 @@ __all__ = [
     "ReleaseGates",
     "ReplayClient",
     "Score",
+    "SkillScore",
     "Summary",
     "SwitchingLlm",
     "TrajectoryMismatchError",
@@ -129,9 +138,12 @@ __all__ = [
     "normalise",
     "oracle_responders",
     "purpose_of",
+    "record_skill_scores",
     "recording_path",
+    "score_skills",
     "summarise_agent_run",
     "summarise_run",
+    "unscorable",
     "write_agent_report",
     "write_report",
 ]

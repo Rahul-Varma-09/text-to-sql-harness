@@ -10,8 +10,9 @@ import { useState, type FormEvent } from "react";
 
 import { useApi } from "../../api";
 import { useConfig } from "../../config";
-import { Alert, Badge, Button, Card, controlClass, EmptyState, errorText, Field, formatTime, Loading, ScrollRegion, subPath, table, type Tone } from "../../ui";
+import { Alert, Badge, Button, Card, controlClass, EmptyState, errorText, Field, formatTime, Loading, ScrollRegion, Segmented, subPath, table, type Tone } from "../../ui";
 import { who } from "../approvals/api";
+import { SkillMarkdown } from "./SkillMarkdown";
 import { SKILLS_KEY, type SkillContent, type SkillsView, type SkillStatus, type SkillVersionView, type SkillView } from "./api";
 
 const STATUS_TONE: Record<SkillStatus, Tone> = {
@@ -53,12 +54,28 @@ function ContentViewer({ name, version }: { name: string; version: string }) {
     queryKey: [...SKILLS_KEY, name, version],
     queryFn: () => api.getJson<SkillContent>("admin", subPath("skills", name, version)),
   });
+  const [view, setView] = useState<"preview" | "source">("preview");
   if (content.isError) return <Alert>{errorText(content.error)}</Alert>;
   if (!content.data) return <Loading />;
   return (
-    <pre aria-label={`${name}@${version} SKILL.md`} className="max-h-96 overflow-auto rounded bg-surface-muted p-3 font-mono text-xs whitespace-pre-wrap text-fg">
-      {content.data.content}
-    </pre>
+    <div className="space-y-2">
+      <Segmented
+        label={`Show ${name}@${version} as`}
+        value={view}
+        options={[
+          { value: "preview", label: "Preview" },
+          { value: "source", label: "Source" },
+        ]}
+        onChange={setView}
+      />
+      {view === "preview" ? (
+        <SkillMarkdown source={content.data.content} label={`${name}@${version} preview`} />
+      ) : (
+        <pre aria-label={`${name}@${version} SKILL.md`} className="max-h-[32rem] overflow-auto rounded bg-surface-muted p-3 font-mono text-xs whitespace-pre-wrap text-fg">
+          {content.data.content}
+        </pre>
+      )}
+    </div>
   );
 }
 
@@ -200,37 +217,39 @@ function SkillCard({ skill, metric }: { skill: SkillView; metric: string }) {
                   {formatTime(v.activated_at, ui.defaultLocale)}
                   {v.retired_at && <span className="block text-xs text-muted">until {formatTime(v.retired_at, ui.defaultLocale)}</span>}
                 </td>
-                <td className={`${table.td} space-x-1 text-right whitespace-nowrap`}>
-                  <Button
-                    size="sm"
-                    icon={BookOpen}
-                    aria-label={`Read ${skill.name}@${v.version}`}
-                    aria-pressed={reading === v.version}
-                    onClick={() => setReading(reading === v.version ? null : v.version)}
-                  >
-                    Read
-                  </Button>
-                  {PROMOTABLE.has(v.status) && (
+                <td className={table.td}>
+                  <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+                    {PROMOTABLE.has(v.status) && (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        disabled={action !== null}
+                        aria-label={`Promote ${skill.name}@${v.version}`}
+                        onClick={() => setAction({ kind: "promote", version: v.version })}
+                      >
+                        Promote
+                      </Button>
+                    )}
+                    {v.status === "candidate" && (
+                      <Button
+                        size="sm"
+                        disabled={action !== null}
+                        aria-label={`Withdraw ${skill.name}@${v.version}`}
+                        onClick={() => setAction({ kind: "withdraw", version: v.version })}
+                      >
+                        Withdraw
+                      </Button>
+                    )}
                     <Button
                       size="sm"
-                      variant="primary"
-                      disabled={action !== null}
-                      aria-label={`Promote ${skill.name}@${v.version}`}
-                      onClick={() => setAction({ kind: "promote", version: v.version })}
+                      icon={BookOpen}
+                      aria-label={`Read ${skill.name}@${v.version}`}
+                      aria-pressed={reading === v.version}
+                      onClick={() => setReading(reading === v.version ? null : v.version)}
                     >
-                      Promote
+                      Read
                     </Button>
-                  )}
-                  {v.status === "candidate" && (
-                    <Button
-                      size="sm"
-                      disabled={action !== null}
-                      aria-label={`Withdraw ${skill.name}@${v.version}`}
-                      onClick={() => setAction({ kind: "withdraw", version: v.version })}
-                    >
-                      Withdraw
-                    </Button>
-                  )}
+                  </div>
                 </td>
               </tr>
             ))}

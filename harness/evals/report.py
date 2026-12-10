@@ -208,6 +208,12 @@ def markdown(run: EvalRun, summary: Summary, baseline: Baseline | None) -> str:
     lines += [
         f"| {k} | {v.correct}/{v.total} ({_pct(v.rate)}) |" for k, v in summary.by_tag.items()
     ]
+    if run.skills:
+        lines += ["", "## By skill version", "", "| Skill | Stage | Correct |", "|---|---|---|"]
+        lines += [
+            f"| {s.ref} | {s.purpose} | {s.correct}/{s.cases} ({_pct(s.correct / s.cases)}) |"
+            for s in run.skills
+        ]
     wrong = [c for c in run.cases if not c.correct and not c.skipped]
     lines += ["", f"## Cases not correct ({len(wrong)})", ""]
     if wrong:

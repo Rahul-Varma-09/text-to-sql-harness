@@ -20,3 +20,20 @@ promote and rollback change it afterwards. `make skills` (part of `make static`,
 Changing a skill's text changes its content hash and the LLM request, so its replay
 recordings miss until `make record` refreshes them; bump `metadata.version` and the pin
 together.
+
+## Scores for promotion
+
+Promote (Admin › Skills) compares a candidate's eval scores with the active version's, so a
+new version needs scores first. Every golden-set run (`app.evals`) scores the skill versions
+it used, each on the cases that called it (`query-ir-generation` on generated queries,
+`query-ir-delta` on follow-ups, `answer-composition` on composed answers), in the report's
+"By skill version". To keep them:
+
+- `--save-skill-scores` on the run keeps them in that environment's registry, e.g.
+  `ENV_FILE=.env.integration uv run python -m app.evals --llm replay --save-skill-scores`;
+- `make skill-scores REPORT=evals/reports/<run>.json` keeps a report's scores in the registry
+  of `ENV_FILE` (default `.env`, the dev app's).
+
+Only a whole run on the model counts (not the oracle, a sample or a run cut short), and only
+for a version registered with the same content the run used (its hash). The audit trail
+records them as `system:eval-runner`. Without scores, Promote needs the force box and a note.
