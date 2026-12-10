@@ -15,6 +15,7 @@ promote and rollback change it afterwards. `make skills` (part of `make static`,
 | `root-cause-analysis` | 1.0.0 | the Analyst agent's method for "why" questions (P9.4, L3), frontier model: measure the change, split it, drill in, check it, answer with what's unchecked |
 | `growth-playbooks` | 1.0.0 | the Growth Advisor's method (P9.5), frontier model: check growth findings, pick a playbook, and propose each action as an experiment; every suggestion's test design is enforced |
 | `metadata-stewardship` | 1.0.0 | the Metadata Steward's method (P9.7), frontier model: read a source's ingestion leftovers, check each against its table, and propose approve, reject or a change to a named field; proposes only, never applies |
+| `metric-drafting` | 1.0.0 | names and describes metrics drafted from a query log (P2.6), small model; what each computes comes from the log, never from the model |
 | `sql-fallback-clickhouse` | 1.1.0 | the L2 lane's SQL on a ClickHouse source (P5.1), frontier model: one read-only SELECT over the pruned schema it is shown (FINAL after the alias on replacing tables, joins only on listed keys, a literal LIMIT within the row limit), or `cannot_answer`; each source engine gets its own `sql-fallback-<engine>` |
 
 Changing a skill's text changes its content hash and the LLM request, so its replay

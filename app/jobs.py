@@ -11,10 +11,12 @@ from pydantic import JsonValue, SecretStr
 from app.caches import build_cache
 from app.container import Container, build_container
 from harness.config import Settings
+from harness.core import reset_usage_scope, set_usage_scope
 from harness.jobs import ScheduleLock, create_worker
 from harness.knowledge import RunSummary, release
 from harness.observability import Telemetry, configure_tracing
 from harness.orchestration import QueuedTaskRunner
+from harness.semantic import PURPOSE as DRAFTING_LANE
 
 ContainerFactory = Callable[[], Container]
 SCHEDULE_CLAIM_SPANS = 4
@@ -119,6 +121,25 @@ def build_worker(
             await container.source_pool.close()
             await release(container.vectors)
 
+    async def draft() -> dict[str, JsonValue]:
+        """Metric drafts from every registered, configured source's query log (P2.6)."""
+        container = make()
+        await container.stores.open()
+        scope = set_usage_scope(lane=DRAFTING_LANE)
+        try:
+            views = await container.sources.list()
+            runs: dict[str, JsonValue] = {}
+            for view in views:
+                if view.registered and view.configured:
+                    adapter = container.source_pool.get(view.source_id)
+                    run = await container.metric_drafts.run(view.source_id, adapter)
+                    runs[view.source_id] = run.model_dump(mode="json")
+            return runs
+        finally:
+            reset_usage_scope(scope)
+            await container.close_stores()
+            await container.source_pool.close()
+
     async def claim(name: str, slot: datetime, owner: str) -> bool:
         """Each scheduled run once across Beat and worker replicas, in the shared cache. A
         cache per claim: each task runs on its own event loop, and a Redis client is bound to
@@ -142,6 +163,7 @@ def build_worker(
         sweep=sweep,
         forecast=forecast,
         run_task=task,
+        draft=draft,
         claim=claim,
         eager=eager,
     )

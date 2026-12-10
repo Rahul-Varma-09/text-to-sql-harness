@@ -17,6 +17,7 @@ replicas).
 | `INGEST_SOURCE`, `INGEST_ALL`, `INGEST_QUEUE` | Task names and the queue they are routed to |
 | `INSIGHTS_SWEEP`, `INSIGHTS_QUEUE`, `BEAT_INSIGHTS_SWEEP` | The insights sweep task, its queue and its Beat entry (P7.10) |
 | `TASK_RUN`, `AGENTS_QUEUE`, `CeleryTaskQueue`, `TaskRunner` | Orchestrator tasks the API queues with `ORCH_*=worker`, run by `create_worker(run_task=...)` (P10.9) |
+| `METRIC_DRAFTS`, `BEAT_METRIC_DRAFTS`, `DraftRunner` | Metric drafting from every registered source's query log on the `ingest` queue, scheduled by `SEMANTIC_DRAFT_SCHEDULE_CRON` (P2.6) |
 | `ScheduleLock`, `ScheduleClaim`, `last_fire` | Each scheduled run fires once across replicas: `create_worker(claim=...)` (P10.9) |
 
 ## Rules

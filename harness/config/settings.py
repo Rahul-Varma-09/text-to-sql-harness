@@ -444,6 +444,27 @@ class SemanticSettings(BaseModel):
     engine: Literal["cube", "native"]
     """What compiles metric questions: Cube Core from the generated model, or the harness's
     own compiler."""
+    draft_lookback_days: PositiveInt
+    """Metric drafting (P2.6): how far back a source's query log is read."""
+    draft_log_limit: PositiveInt
+    """Logged statements read per drafting run."""
+    draft_min_statements: PositiveInt
+    """An aggregate is drafted once this many logged statements computed it."""
+    draft_max_new: PositiveInt
+    """New drafts written per run (most-used first); the rest wait for the next run."""
+    draft_batch: PositiveInt
+    """Candidates named in one LLM request."""
+    draft_max_tokens: PositiveInt
+    """Output token limit of one drafting request."""
+    draft_schedule_cron: OptionalStr
+    """When Beat drafts metrics from every registered source's log; empty = no schedule."""
+
+    @field_validator("draft_schedule_cron")
+    @classmethod
+    def _draft_five_fields(cls, value: str | None) -> str | None:
+        if value is not None and len(value.split()) != 5:
+            raise ValueError("needs 5 cron fields: minute hour day-of-month month day-of-week")
+        return value
 
 
 class QuerySettings(BaseModel):

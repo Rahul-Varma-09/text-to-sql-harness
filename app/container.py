@@ -156,10 +156,14 @@ from harness.query import (
     SqlValidator,
 )
 from harness.semantic import (
+    DRAFTING_SKILL,
     CardIndex,
     CardService,
     CubeModelWriter,
+    DraftBook,
+    DraftingService,
     IndexRebuild,
+    MetricDrafter,
     SemanticService,
     YamlSemanticStore,
 )
@@ -576,6 +580,27 @@ class Container:
         )
 
     @cached_property
+    def metric_drafts(self) -> DraftingService:
+        """Metrics drafted from the sources' query logs (P2.6); accepted ones are saved
+        uncertified, and only a Domain Head certifies them."""
+        s = self.settings.semantic
+        return DraftingService(
+            self.semantic,
+            DraftBook(self.stores.events, self.clock),
+            MetricDrafter(
+                self.llm,
+                self.skill_slots[DRAFTING_SKILL],
+                batch=s.draft_batch,
+                max_tokens=s.draft_max_tokens,
+            ),
+            self.clock,
+            lookback=timedelta(days=s.draft_lookback_days),
+            log_limit=s.draft_log_limit,
+            min_statements=s.draft_min_statements,
+            max_new=s.draft_max_new,
+        )
+
+    @cached_property
     def narrator(self) -> Narrator:
         """Findings explained by the small model with insight-narration (P7.8)."""
         return Narrator(
@@ -964,6 +989,7 @@ def build_container(
             ANALYST_SKILL,
             GROWTH_SKILL,
             STEWARD_SKILL,
+            DRAFTING_SKILL,
             # L2's SQL skill per engine (P5.1): each sql-fallback-<engine> pinned
             *sorted(n for n in pins if n.startswith(SQL_SKILL_PREFIX)),
         )

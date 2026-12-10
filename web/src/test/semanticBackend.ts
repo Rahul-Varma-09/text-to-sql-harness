@@ -2,7 +2,7 @@ import { http, HttpResponse, type HttpHandler } from "msw";
 
 import { createApiClient } from "../api";
 import type { RuntimeConfig } from "../config";
-import type { AuditEntry, Entity, IndexStatus, Issue, Metric, SemanticModel, Vocabulary } from "../features/semantic/api";
+import type { AuditEntry, DraftRun, Entity, IndexStatus, Issue, Metric, MetricDraft, SemanticModel, Vocabulary } from "../features/semantic/api";
 
 const T0 = "2026-12-01T02:00:00Z";
 
@@ -88,6 +88,37 @@ export class FakeSemanticBackend {
   rebuilds = 0;
   /** Bulk requests (POST /certifications), each with the metrics it named. */
   readonly bulk: { refs: string[]; certified: boolean; note: string }[] = [];
+  /** Metric drafts (P2.6); a run adds ``draftOnRun`` to them. */
+  drafts: MetricDraft[] = [];
+  readonly draftRuns: string[] = [];
+  readonly accepted: { id: string; name: string | null; note: string }[] = [];
+  readonly dismissed: { id: string; note: string }[] = [];
+  draftOnRun: MetricDraft = {
+    id: "d1",
+    entity: "orders",
+    metric: metric("delivered_revenue", {
+      aggregation: "sum",
+      column: "total_amount",
+      filters: [{ dimension: "order_status", op: "equals", values: ["delivered"] }],
+      description: "Revenue from delivered orders only.",
+      synonyms: ["delivered GMV"],
+      format: "currency",
+    }),
+    computes: "sum(total_amount) where order_status equals delivered",
+    statements: 14,
+    users: 3,
+    last_seen: "2026-12-09T08:00:00Z",
+    aliases: ["delivered_rev"],
+    example: "SELECT sum(total_amount) AS delivered_rev FROM silver.order_summary WHERE order_status = 'delivered'",
+    source: "dw_ch",
+    skill: "metric-drafting@1.0.0",
+    drafted_at: "2026-12-10T09:00:00Z",
+    status: "open",
+    decided_by: null,
+    decided_at: null,
+    note: "",
+    accepted_as: null,
+  };
   /** The index refresh: a rebuild is queued, then reports one step of progress per poll. */
   private index: IndexStatus = FakeSemanticBackend.status("idle");
 
@@ -202,6 +233,53 @@ export class FakeSemanticBackend {
         return HttpResponse.json(this.index, { status: 202 });
       }),
       http.get(at("index/rebuild"), () => HttpResponse.json(this.poll())),
+      http.get(at("drafts"), ({ request }) => {
+        const status = new URL(request.url).searchParams.get("status");
+        return HttpResponse.json(this.drafts.filter((d) => !status || d.status === status));
+      }),
+      http.post(at("drafts/run"), async ({ request }) => {
+        const { source } = (await request.json()) as { source: string };
+        this.draftRuns.push(source);
+        const fresh = !this.drafts.some((d) => d.id === this.draftOnRun.id);
+        if (fresh) this.drafts = [...this.drafts, this.draftOnRun];
+        const run: DraftRun = {
+          source,
+          statements: 120,
+          unparsed: 2,
+          known: 30,
+          unmapped: 4,
+          candidates: 1,
+          drafted: fresh ? [this.draftOnRun.id] : [],
+          refreshed: 0,
+          left_out: {},
+          deferred: 0,
+          skipped: null,
+        };
+        return HttpResponse.json(run);
+      }),
+      http.post(at("drafts/:id/accept"), async ({ params, request }) => {
+        const body = (await request.json()) as { name: string | null; note: string };
+        const draft = this.drafts.find((d) => d.id === params.id);
+        if (!draft) return HttpResponse.json({ detail: "no such draft" }, { status: 404 });
+        const name = body.name ?? draft.metric.name;
+        this.accepted.push({ id: draft.id, name: body.name, note: body.note });
+        const saved = { ...draft.metric, name, certified: false };
+        this.drafts = this.drafts.map((d) => (d.id === draft.id ? { ...d, status: "accepted", accepted_as: name, decided_by: "user:steward", decided_at: "2026-12-10T10:00:00Z", note: body.note } : d));
+        this.model = {
+          ...this.model,
+          entities: this.model.entities.map((e) => (e.name === draft.entity ? { ...e, metrics: [...e.metrics, saved] } : e)),
+        };
+        return HttpResponse.json(saved);
+      }),
+      http.post(at("drafts/:id/dismiss"), async ({ params, request }) => {
+        const body = (await request.json()) as { note: string };
+        const draft = this.drafts.find((d) => d.id === params.id);
+        if (!draft) return HttpResponse.json({ detail: "no such draft" }, { status: 404 });
+        this.dismissed.push({ id: draft.id, note: body.note });
+        const done: MetricDraft = { ...draft, status: "dismissed", decided_by: "user:steward", decided_at: "2026-12-10T10:00:00Z", note: body.note };
+        this.drafts = this.drafts.map((d) => (d.id === draft.id ? done : d));
+        return HttpResponse.json(done);
+      }),
     ];
   }
 }

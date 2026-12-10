@@ -47,6 +47,7 @@ import {
   type SemanticModel,
   type Vocabulary,
 } from "./api";
+import { MetricDrafts } from "./MetricDrafts";
 
 const ENTITY_PARAM = "entity";
 const VIEW_PARAM = "view";
@@ -56,7 +57,7 @@ const AUDIT_LIMIT = "50";
 /** Who may change the model (EDITORS in app/routers/semantic.py); everyone else reads it. */
 const EDITORS: readonly Role[] = ["data_steward", "domain_head", "admin"];
 
-type View = "entities" | "vocabulary" | "issues";
+type View = "entities" | "vocabulary" | "issues" | "drafts";
 type EntityTab = "metrics" | "dimensions" | "joins" | "definition" | "history";
 
 const TEMPLATE: Entity = {
@@ -1007,6 +1008,7 @@ export function SemanticPage() {
               { value: "entities", label: "Entities", count: entities.length },
               { value: "vocabulary", label: "Vocabulary", count: Object.keys(model.data.vocabulary.terms).length },
               { value: "issues", label: "Issues", count: allIssues.length },
+              { value: "drafts", label: "Drafts" },
             ]}
           />
           {view === "entities" &&
@@ -1046,6 +1048,7 @@ export function SemanticPage() {
               </div>
             ))}
           {view === "vocabulary" && <VocabularyEditor model={model.data} />}
+          {view === "drafts" && <MetricDrafts canEdit={canEdit} />}
           {view === "issues" && (
             <Card title="Issues" description="The whole model checked against the catalog now. Errors block saving the entity they are in; warnings don't.">
               {issues.isPending ? (

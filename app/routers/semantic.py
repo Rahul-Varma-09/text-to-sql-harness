@@ -14,15 +14,29 @@ from app.index_status import IndexStatus
 from harness.core import (
     AuditEntry,
     Entity,
+    Identifier,
     JoinStep,
     Metric,
     Principal,
     Role,
     SemanticModel,
     Vocabulary,
+    reset_usage_scope,
+    set_usage_scope,
 )
 from harness.knowledge import ValueMatch
-from harness.semantic import CardHit, CardKind, CardLevel, Issue
+from harness.semantic import (
+    PURPOSE as DRAFTING_LANE,
+)
+from harness.semantic import (
+    CardHit,
+    CardKind,
+    CardLevel,
+    DraftRun,
+    DraftStatus,
+    Issue,
+    MetricDraft,
+)
 
 router = APIRouter(tags=["semantic"])
 READERS = (Role.ANALYST, Role.DATA_ENGINEER, Role.DATA_STEWARD, Role.DOMAIN_HEAD, Role.ADMIN)
@@ -235,3 +249,66 @@ async def rebuild_status(_: Editor, container: Deps) -> IndexStatus:
     """Where the latest refresh in this process stands: stage, units done of the total and
     the share as a percent; when finished, what it rebuilt or why it failed."""
     return container.index_progress.status()
+
+
+# ---------------------------------------------------------------- metric drafts (P2.6)
+
+
+class DraftFrom(BaseModel):
+    source: Identifier
+    """The registered source whose query log is read."""
+
+
+class Acceptance(BaseModel):
+    name: Identifier | None = None
+    """Rename the metric; the drafted name when left out."""
+    note: str = Field(default="", max_length=2000)
+
+
+class Dismissal(BaseModel):
+    note: str = Field(default="", max_length=2000)
+
+
+@router.get("/drafts", response_model=list[MetricDraft])
+async def list_drafts(
+    _: Reader, container: Deps, status_: Annotated[DraftStatus | None, Query(alias="status")] = None
+) -> list[MetricDraft]:
+    """Metrics drafted from the query logs, most-used first; ``status`` narrows them."""
+    return await container.metric_drafts.list(status_)
+
+
+@router.post("/drafts/run", response_model=DraftRun)
+async def draft_metrics(body: DraftFrom, principal: Editor, container: Deps) -> DraftRun:
+    """Read the source's query log now and draft what's new (the small model names them)."""
+    if body.source not in container.settings.sources:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"no source {body.source!r} is configured")
+    adapter = container.source_pool.get(body.source)
+    scope = set_usage_scope(user=principal.subject_id, lane=DRAFTING_LANE)
+    try:
+        return await container.metric_drafts.run(body.source, adapter)
+    finally:
+        reset_usage_scope(scope)
+
+
+@router.post("/drafts/{draft_id}/accept", response_model=Metric)
+async def accept_draft(
+    draft_id: str,
+    body: Acceptance,
+    principal: Editor,
+    container: Deps,
+    tasks: BackgroundTasks,
+) -> Metric:
+    """Add the drafted metric to its entity, uncertified; its Domain Head certifies it."""
+    metric = await container.metric_drafts.accept(
+        draft_id, actor=actor(principal), name=body.name, note=body.note
+    )
+    refresh_cards(container, tasks)
+    return metric
+
+
+@router.post("/drafts/{draft_id}/dismiss", response_model=MetricDraft)
+async def dismiss_draft(
+    draft_id: str, body: Dismissal, principal: Editor, container: Deps
+) -> MetricDraft:
+    """Leave the draft out for good: the same aggregate is never drafted again."""
+    return await container.metric_drafts.dismiss(draft_id, actor=actor(principal), note=body.note)

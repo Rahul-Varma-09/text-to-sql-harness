@@ -4,7 +4,7 @@ The in-house semantic store: the source of truth for entities, dimensions, metri
 synonyms and each entity's owning domain. Validation against the catalog, Domain Head
 certification (P2.7) and the Cube model generator (P2.13) build on it.
 
-**Delivered in:** P2.5 (store, validation, API), P2.7 (certification, audit); P2.12 and P2.13 follow.
+**Delivered in:** P2.5 (store, validation, API), P2.7 (certification, audit), P2.8 (cards), P2.9 (values), P2.13 (Cube model), P2.6 (metric drafting from query logs).
 
 ## Public interface
 
@@ -18,6 +18,7 @@ members are `entity.member`).
 | `CertificationDeniedError`, `definition(metric)` | Not the owning Domain Head (403); what a certification vouches for |
 | `YamlSemanticStore(directory)` | The store as YAML files under `SEMANTIC_STORE_DIR` |
 | `validate(model, catalog) -> list[Issue]`, `Issue`, `errors` | The model checked against what ingestion knows |
+| `DraftingService`, `MetricDrafter`, `DraftBook`, `mine`, `MetricDraft`, `DraftRun`, `DraftStatus` | Metric drafting from query logs (P2.6, below); `SemanticService.check_entity(entity)` gives the errors a save would add, saving nothing |
 | `SemanticValidationError` | A change that would add errors (its `issues`; 422 over HTTP) |
 | `EntityNotFoundError`, `SemanticFileError` | Unknown entity; a store file that can't be read as what its place says |
 
@@ -91,6 +92,52 @@ and admins (422 with `issues` when a change adds errors; the warnings left other
   403 for other domains); `POST /certifications` `{certified, note, metrics: [{entity, metric}]}`
   for a batch, answered with the metrics as they now are and followed by one index refresh; `GET /audit?subject=&limit=` (stewards, domain heads, admins); a
   `note` query parameter on `PUT`/`DELETE` goes into the audit entry.
+
+## Metric drafting from query logs (P2.6)
+
+The aggregates analysts keep computing by hand in the warehouse become draft metrics
+(`harness/semantic/drafting.py`). **Drafts are never certified**: a person accepts one, and the
+entity's Domain Head certifies it afterwards like any metric.
+
+1. **Mine** (`mine`): the source's query log (`SourceAdapter.read_query_log`, last
+   `SEMANTIC_DRAFT_LOOKBACK_DAYS`, at most `SEMANTIC_DRAFT_LOG_LIMIT` statements) parsed with
+   sqlglot. A projection that is one plain aggregate over one column of an entity's table
+   (`sum`, `avg`, `min`, `max`, `count(*)`, `count(DISTINCT x)`, `uniq`/`uniqExact`) is an
+   observation; its `WHERE` conditions become metric filters when each is `=`, `!=`, `IN`,
+   `NOT IN` or a comparison with literals on one of the entity's dimensions. Conditions on a
+   time dimension are a window and are left out. Anything else (an expression, a subquery, a
+   column no dimension covers, a condition on another table of a join) makes the meaning
+   uncertain: the aggregate isn't counted (`unmapped`). `count(col)` (non-null count) and
+   arithmetic over aggregates aren't read. Observations group by definition (entity,
+   aggregation, column, filters); one some metric already has is `known`; one seen in fewer
+   than `SEMANTIC_DRAFT_MIN_STATEMENTS` statements is `rare`. Each candidate keeps its
+   statement and user counts, last seen, the aliases people gave it and one example
+   statement (one line, cut to 600 characters, screened like any data value).
+2. **Name** (`MetricDrafter`): the small model with the `metric-drafting` skill answers, in
+   batches of `SEMANTIC_DRAFT_BATCH`, a name, description, synonyms and format per candidate,
+   or `keep: false` with a reason. It never chooses what is computed. A name that isn't an
+   identifier or is taken (by a member of the entity or another draft) is refused, and so is
+   a metric whose entity wouldn't validate against the catalog with it
+   (`SemanticService.check_entity`). An answer cut off at `SEMANTIC_DRAFT_MAX_TOKENS` is asked again in two halves (down to one candidate a call). Any other failed call drafts nothing; the next run asks again.
+3. **Record** (`DraftBook`): events on `semantic:metric-drafts` (`metric_draft.drafted`,
+   `.observed`, `.accepted`, `.dismissed`). A definition is drafted once (its id is a hash of
+   the definition); later runs only refresh its counts, with no LLM call. At most
+   `SEMANTIC_DRAFT_MAX_NEW` new drafts a run, most-used first; the rest wait (`deferred`).
+4. **Decide**: `accept(id, actor, name=, note=)` adds the metric to its entity through
+   `put_entity` (validated, audited as the person, `certified: false`), optionally renamed;
+   `dismiss(id, actor, note=)` leaves it out for good, so the same aggregate is never drafted
+   again. Either needs an open draft (409 otherwise).
+
+API at `<prefix><ROUTE_SEMANTIC>`: `GET /drafts?status=open|accepted|dismissed` (readers);
+`POST /drafts/run {source}` (editors; LLM spend attributed to the person on the
+`metric_drafting` lane), `POST /drafts/{id}/accept {name?, note}`,
+`POST /drafts/{id}/dismiss {note}` (editors). `SEMANTIC_DRAFT_SCHEDULE_CRON` runs
+`t2s.semantic.draft` on the `ingest` queue for every registered source (empty = off). The
+Semantic catalog page's **Drafts** tab shows them.
+
+Tests: `tests/unit/semantic/test_drafting.py` (T1: mining rules, drafting, never certified,
+decisions), `test_drafting_replay.py` (replayed small-model drafts), and the API in
+`tests/unit/app/test_semantic_api.py`.
 
 ## Cards (P2.8)
 

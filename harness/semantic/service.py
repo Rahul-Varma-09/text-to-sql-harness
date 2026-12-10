@@ -182,6 +182,19 @@ class SemanticService:
             raise SemanticValidationError(added)
         return [issue for issue in issues if issue.severity == "warning"]
 
+    async def check_entity(self, entity: Entity) -> list[Issue]:
+        """The errors saving ``entity`` would add (none: it would save). Saves nothing."""
+        model = await self._store.load()
+        others = tuple(e for e in model.entities if e.name != entity.name)
+        candidate = model.model_copy(
+            update={"entities": tuple(sorted((*others, entity), key=lambda e: e.name))}
+        )
+        try:
+            await self._checked(model, candidate)
+        except SemanticValidationError as exc:
+            return list(exc.issues)
+        return []
+
     async def put_entity(self, entity: Entity, *, actor: str, note: str = "") -> list[Issue]:
         """Validate the model with this entity in it, then save and audit. Returns the
         warnings left. Certifications are kept while what they vouch for holds, and never

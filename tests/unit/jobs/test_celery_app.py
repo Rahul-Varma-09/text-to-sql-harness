@@ -33,6 +33,7 @@ from harness.jobs import (
     INGEST_SOURCE,
     INSIGHTS_QUEUE,
     INSIGHTS_SWEEP,
+    METRIC_DRAFTS,
     RECALIBRATE,
     TASK_RUN,
     CeleryJobs,
@@ -94,6 +95,7 @@ def test_queues_routes_and_limits_come_from_settings(settings: Settings) -> None
         INSIGHTS_SWEEP: {"queue": INSIGHTS_QUEUE},
         FORECAST_RUN: {"queue": FORECAST_QUEUE},
         TASK_RUN: {"queue": AGENTS_QUEUE},
+        METRIC_DRAFTS: {"queue": INGEST_QUEUE},
     }
     assert conf.task_time_limit == settings.celery.task_time_limit_s
     assert conf.worker_concurrency == settings.celery.worker_concurrency

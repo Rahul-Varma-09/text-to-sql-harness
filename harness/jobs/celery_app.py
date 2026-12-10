@@ -37,6 +37,8 @@ FORECAST_QUEUE = "forecast"
 FORECAST_RUN = "t2s.forecast.run"
 BEAT_FORECAST_RUN = "forecast-run"
 AGENTS_QUEUE = "agents"
+METRIC_DRAFTS = "t2s.semantic.draft"
+BEAT_METRIC_DRAFTS = "draft-metrics-from-logs"
 TASK_RUN = "t2s.orchestration.run"
 WORKER_LANE = "worker"
 """ORCH_BACKGROUND / ORCH_INTERACTIVE naming the worker adapter (``harness.orchestration``)."""
@@ -48,6 +50,8 @@ SourceLister = Callable[[], Awaitable[Sequence[str]]]
 Recalibrator = Callable[[str], Awaitable[object]]
 SweepRunner = Callable[[], Awaitable[dict[str, JsonValue]]]
 ForecastRunner = Callable[[], Awaitable[dict[str, JsonValue]]]
+DraftRunner = Callable[[], Awaitable[dict[str, JsonValue]]]
+"""Drafts metrics from every registered source's query log (P2.6); a summary per source."""
 TaskRunner = Callable[[str, str], Awaitable[str]]
 """Runs a queued orchestrator task (task id, its token) in the worker; says what happened."""
 ScheduleClaim = Callable[[str, datetime, str], Awaitable[bool]]
@@ -106,6 +110,15 @@ def _configure(app: Celery, settings: Settings, *, eager: bool) -> None:
             "options": {"queue": INSIGHTS_QUEUE},
             "kwargs": {"scheduled": BEAT_INSIGHTS_SWEEP},
         }
+    if settings.semantic.draft_schedule_cron:
+        beat[BEAT_METRIC_DRAFTS] = {
+            "task": METRIC_DRAFTS,
+            "schedule": parse_cron(
+                settings.semantic.draft_schedule_cron, key="SEMANTIC_DRAFT_SCHEDULE_CRON"
+            ),
+            "options": {"queue": INGEST_QUEUE},
+            "kwargs": {"scheduled": BEAT_METRIC_DRAFTS},
+        }
     if settings.forecast.schedule_cron:
         beat[BEAT_FORECAST_RUN] = {
             "task": FORECAST_RUN,
@@ -129,6 +142,7 @@ def _configure(app: Celery, settings: Settings, *, eager: bool) -> None:
             INSIGHTS_SWEEP: {"queue": INSIGHTS_QUEUE},
             FORECAST_RUN: {"queue": FORECAST_QUEUE},
             TASK_RUN: {"queue": AGENTS_QUEUE},
+            METRIC_DRAFTS: {"queue": INGEST_QUEUE},
         },
         task_time_limit=celery.task_time_limit_s,
         worker_concurrency=celery.worker_concurrency,
@@ -165,6 +179,7 @@ def create_worker(
     sweep: SweepRunner | None = None,
     forecast: ForecastRunner | None = None,
     run_task: TaskRunner | None = None,
+    draft: DraftRunner | None = None,
     claim: ScheduleClaim | None = None,
     clock: Clock | None = None,
     eager: bool = False,
@@ -241,6 +256,15 @@ def create_worker(
         if not fires(scheduled, self.request.id):
             return skipped
         return asyncio.run(forecast())
+
+    @app.task(name=METRIC_DRAFTS, shared=False, bind=True)
+    def draft_metrics(self: Task[Any, Any], scheduled: str | None = None) -> dict[str, JsonValue]:
+        """Draft metrics from every registered source's query log (P2.6)."""
+        if draft is None:
+            return {"skipped": "no metric drafting is configured in this worker"}
+        if not fires(scheduled, self.request.id):
+            return skipped
+        return asyncio.run(draft())
 
     @app.task(name=TASK_RUN, shared=False)
     def orchestrated(task_id: str, token: str) -> str:

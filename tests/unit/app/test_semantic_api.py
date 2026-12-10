@@ -1,9 +1,10 @@
 """The semantic store over HTTP: who may read and change it, saves refused with their issues,
 and the store written as files. Tests use a copy of the store in a temporary directory."""
 
+import json
 import shutil
 import time
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -19,12 +20,20 @@ from harness.core import (
     CatalogSource,
     ColumnInfo,
     ColumnProfile,
+    FakeClock,
+    FakeLlmClient,
+    FakeTable,
+    InMemorySourceAdapter,
+    LlmRequest,
     ObjectKind,
     ObjectRef,
+    QueryLogEntry,
     Role,
     SourceObject,
 )
 from harness.observability import Telemetry
+from harness.semantic import PURPOSE as DRAFTING_PURPOSE
+from testkit.seed import fake_tables
 from testkit.semantic import copy_starter
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
@@ -391,3 +400,128 @@ async def test_a_rebuild_keeps_cached_answers_but_a_change_drops_them(
         vehicles = client.get(f"{path}/entities/vehicles", headers=steward).json()
         assert client.put(f"{path}/entities/vehicles", headers=steward, json=vehicles).is_success
         assert dropped == ["cache"]
+
+
+# ---------------------------------------------------------------- metric drafts (P2.6)
+
+DRAFT_LOG = (
+    "SELECT sum(total_amount) AS delivered_revenue FROM silver.order_summary "
+    "WHERE order_status = 'delivered'",
+    "SELECT uniqExact(customer_id) AS buyers FROM silver.order_summary",
+)
+
+
+def _named(request: LlmRequest) -> str:
+    sent = json.loads(request.messages[0].content)["candidates"]
+    return json.dumps(
+        {
+            "drafts": [
+                {
+                    "id": c["id"],
+                    "keep": True,
+                    "name": c["aliases"][0],
+                    "description": c["computes"],
+                    "synonyms": [],
+                    "format": "number",
+                    "reason": "",
+                }
+                for c in sent
+            ]
+        }
+    )
+
+
+@pytest.fixture
+async def drafting(
+    settings: Settings, telemetry: Telemetry, tmp_path: Path
+) -> AsyncIterator[tuple[TestClient, Container]]:
+    """The API with a query log that keeps two aggregates the model lacks, and a scripted
+    small model naming them."""
+    store = await copy_starter(tmp_path / "model")
+    local = settings.model_copy(
+        update={"semantic": settings.semantic.model_copy(update={"store_dir": str(store)})}
+    )
+    clock = FakeClock(NOW)
+    tables = fake_tables(["silver.order_summary"])
+    log = [
+        QueryLogEntry(statement=s, executed_at=NOW, duration_ms=3, user=u)
+        for s in DRAFT_LOG
+        for u in ("asha", "ravi", "meena")
+    ]
+    container = build_container(
+        local,
+        telemetry=telemetry,
+        clock=clock,
+        llm=FakeLlmClient({DRAFTING_PURPOSE: _named}),
+        source_adapters=lambda sid, _: InMemorySourceAdapter(
+            sid, tables, clock=clock, query_log=log, engine="clickhouse"
+        ),
+    )
+    await _catalog_with(container, tables[0])
+    with TestClient(create_app(container=container)) as client:
+        yield client, container
+
+
+async def _catalog_with(container: Container, table: FakeTable) -> None:
+    catalog = container.stores.catalog
+    await catalog.upsert_source(
+        CatalogSource(
+            source_id="dw_ch", engine="memory", display_name="W", created_at=NOW, updated_at=NOW
+        )
+    )
+    await catalog.put_object(
+        CatalogObject(
+            object_id="o-orders",
+            source_id="dw_ch",
+            object=SourceObject(
+                ref=ObjectRef(namespace=table.namespace, name=table.name),
+                kind=ObjectKind.TABLE,
+                columns=tuple(
+                    ColumnInfo(name=name, native_type=kind, nullable=False)
+                    for name, kind in table.columns
+                ),
+            ),
+            object_hash="h",
+            first_seen_run="r1",
+            last_seen_run="r1",
+        )
+    )
+
+
+async def test_metrics_are_drafted_accepted_uncertified_and_dismissed(
+    drafting: tuple[TestClient, Container], path: str
+) -> None:
+    client, container = drafting
+    analyst = await _token(container, Role.ANALYST)
+    steward = await _token(container, Role.DATA_STEWARD)
+    assert client.get(f"{path}/drafts", headers=analyst).json() == []
+    run_path = f"{path}/drafts/run"
+    assert client.post(run_path, json={"source": "dw_ch"}, headers=analyst).status_code == 403
+    assert client.post(run_path, json={"source": "nope"}, headers=steward).status_code == 404
+
+    run = client.post(run_path, json={"source": "dw_ch"}, headers=steward)
+    assert run.status_code == 200, run.text
+    assert (len(run.json()["drafted"]), run.json()["statements"]) == (2, 6)
+    drafts = client.get(f"{path}/drafts", params={"status": "open"}, headers=analyst).json()
+    by_name = {d["metric"]["name"]: d for d in drafts}
+    assert set(by_name) == {"delivered_revenue", "buyers"}
+    assert not any(d["metric"]["certified"] for d in drafts)
+
+    delivered = by_name["delivered_revenue"]["id"]
+    accept = f"{path}/drafts/{delivered}/accept"
+    assert client.post(accept, json={}, headers=analyst).status_code == 403
+    accepted = client.post(accept, json={"note": "finance uses it"}, headers=steward)
+    assert accepted.status_code == 200, accepted.text
+    assert (accepted.json()["name"], accepted.json()["certified"]) == ("delivered_revenue", False)
+    orders = client.get(f"{path}/entities/orders", headers=analyst).json()
+    saved = next(m for m in orders["metrics"] if m["name"] == "delivered_revenue")
+    assert saved["certified"] is False  # a Domain Head certifies it later
+    assert client.post(accept, json={}, headers=steward).status_code == 409
+
+    buyers = by_name["buyers"]["id"]
+    dismissed = client.post(
+        f"{path}/drafts/{buyers}/dismiss", json={"note": "not used"}, headers=steward
+    )
+    assert dismissed.json()["status"] == "dismissed"
+    assert client.get(f"{path}/drafts", params={"status": "open"}, headers=analyst).json() == []
+    assert client.post(f"{path}/drafts/x/dismiss", json={}, headers=steward).status_code == 404

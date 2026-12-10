@@ -223,3 +223,58 @@ export function saveProblems(
     issues: [],
   };
 }
+
+// ---------------------------------------------------------------- metric drafts (P2.6)
+
+export type DraftStatus = "open" | "accepted" | "dismissed";
+
+/** A metric drafted from a source's query log (harness.semantic.MetricDraft). */
+export interface MetricDraft {
+  id: string;
+  entity: string;
+  metric: Metric;
+  computes: string;
+  statements: number;
+  users: number;
+  last_seen: string;
+  aliases: string[];
+  example: string;
+  source: string;
+  skill: string;
+  drafted_at: string;
+  status: DraftStatus;
+  decided_by: string | null;
+  decided_at: string | null;
+  note: string;
+  accepted_as: string | null;
+}
+
+/** What one drafting run did (harness.semantic.DraftRun). */
+export interface DraftRun {
+  source: string;
+  statements: number;
+  unparsed: number;
+  known: number;
+  unmapped: number;
+  candidates: number;
+  drafted: string[];
+  refreshed: number;
+  left_out: Record<string, string>;
+  deferred: number;
+  skipped: string | null;
+}
+
+export const DRAFTS_KEY = ["semantic", "drafts"] as const;
+
+export function draftRunSummary(run: DraftRun): string {
+  if (run.skipped) return `Nothing read from ${run.source}: ${run.skipped}.`;
+  const parts = [
+    `Read ${run.statements} logged statements from ${run.source}`,
+    `${run.drafted.length} new draft${run.drafted.length === 1 ? "" : "s"}`,
+  ];
+  if (run.refreshed) parts.push(`${run.refreshed} updated`);
+  const left = Object.keys(run.left_out).length;
+  if (left) parts.push(`${left} left out`);
+  if (run.deferred) parts.push(`${run.deferred} waiting for the next run`);
+  return `${parts.join(", ")}.`;
+}

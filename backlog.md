@@ -1,6 +1,6 @@
 # Backlog
 
-Open items as of 2026-12-10 (built through P9.9, P5.3 and P10.9; pending tasks: P2.6, P5.4–P5.8, P6.8). Each has a short fix. Priority: **P1** do
+Open items as of 2026-12-10 (built through P9.9, P5.3 and P10.9; pending tasks: P5.4–P5.8, P6.8). Each has a short fix. Priority: **P1** do
 next, **P2** before the next release gate, **P3** when convenient.
 
 ## Owner actions (only you can do these)
@@ -82,6 +82,6 @@ next, **P2** before the next release gate, **P3** when convenient.
 
 | Release | Tasks |
 |---|---|
-| R2 | Done: P6 (except P6.6 and P6.8, both R4), P7 insights, Laya and delivery, P2.4 recalibration, P2.11 semantic editor UI. Still deferred: P2.6 (metric drafting from logs) |
+| R2 | Done: P6 (except P6.6 and P6.8, both R4), P7 insights, Laya and delivery, P2.4 recalibration, P2.11 semantic editor UI, P2.6 metric drafting from query logs (2026-12-10: drafts named by the small model with `metric-drafting`, accepted uncertified from the Semantic › Drafts tab; `SEMANTIC_DRAFT_*`) |
 | R3 | Done: P1.4 Postgres source, P5.1 L2, P5.2 repair loop, P5.3 Postgres through Cube with row-level security (L2 skill for ClickHouse only, G13), P8 forecasts. On hold: P5.4 MongoDB, P5.5 Cassandra rerouting, P5.6 cross-engine planner (DuckDB, Trino), P5.7 their compose and seed, P5.8 engine badge UI |
 | R4 | Done: P6.6 MCP server, P10.1 Scion spike (P10.2 parked, P10.3 dropped: background jobs stay in-process, `spikes/scion/REPORT.md`), P10.4 production secrets, P10.5 costs and load, P10.6 security review, P10.7 release gates, deployment docs (`docs/deployment/`). P10.8 (2026-12-10): the Evals page (runs, regressions against the run before, skill scores, cases; `GET evals/runs`) and Admin › Costs (spend by lane, model, user and day, today's budgets). P10.9 (2026-12-10): `ORCH_BACKGROUND=worker` runs the lane's tasks in the Celery worker (`agents` queue; the API only submits and reads), tasks cut off by a restart are run again (`task.retried`, up to `ORCH_WORKER_MAX_ATTEMPTS`), scheduled runs fire once across Beat replicas (slot claimed in Redis). Next: P6.8 Hermes adapter (incl. the eighth gateway scenario) |
