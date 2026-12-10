@@ -1,19 +1,21 @@
 import { Sparkles } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router";
+import { Navigate, useLocation } from "react-router";
 
 import { ApiError } from "../api";
 import { useConfig } from "../config";
 import { useAppearance, type Appearance } from "../app/appearance";
-import { Alert, Button, Card, controlClass, Field, PageHeader, Segmented } from "../ui";
+import { Alert, Badge, Button, Card, controlClass, Field, formatTime, PageHeader, Segmented } from "../ui";
 import { useAuth } from "./AuthProvider";
 
 const input = `${controlClass} h-9 w-full`;
 
 function message(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
-    if (error.status === 401) return "Invalid email or password.";
-    if (error.status === 429) return "Too many attempts. Wait a minute and try again.";
+    if (error.status === 401) return error.detail ?? "Wrong user ID or password.";
+    if (error.status === 403) return error.detail ?? "Your account has no access to this app.";
+    if (error.status === 429) return "Too many attempts. Wait a few minutes and try again.";
+    if (error.status === 503) return "The sign-in service isn't answering. Try again shortly.";
     return error.detail ?? fallback;
   }
   return fallback;
@@ -23,7 +25,7 @@ export function LoginPage() {
   const auth = useAuth();
   const { ui } = useConfig();
   const location = useLocation();
-  const [email, setEmail] = useState("");
+  const [userId, setUserId] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -36,7 +38,7 @@ export function LoginPage() {
     setBusy(true);
     setError(null);
     try {
-      await auth.login(email, password);
+      await auth.login(userId.trim(), password);
     } catch (caught) {
       setError(message(caught, "Sign-in failed. Try again."));
     } finally {
@@ -60,9 +62,9 @@ export function LoginPage() {
           onSubmit={(event) => void submit(event)}
           className="space-y-5 rounded-xl border border-border bg-surface p-8 shadow-lg"
         >
-          <Field label="Email">
-            <input className={input} type="email" autoComplete="username" required
-              value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Field label="User ID">
+            <input className={input} type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required
+              value={userId} onChange={(e) => setUserId(e.target.value)} />
           </Field>
           <Field label="Password">
             <input className={input} type="password" autoComplete="current-password" required
@@ -96,64 +98,45 @@ function AppearanceCard() {
   );
 }
 
+const roleLabel = (role: string) => role.replaceAll("_", " ");
+
+/** The signed-in person as the enterprise service knows them, and what that gives them
+ * here. Passwords and roles are managed in the enterprise directory, not in this app. */
 export function AccountPage() {
-  const auth = useAuth();
-  const config = useConfig();
-  const minLength = config.auth.passwordMinLength;
-  const navigate = useNavigate();
-  const [current, setCurrent] = useState("");
-  const [next, setNext] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
-  const forced = auth.me?.must_change_password ?? false;
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setError(null);
-    setDone(false);
-    if (next.length < minLength) return setError(`Use at least ${minLength} characters.`);
-    if (next !== confirm) return setError("The new passwords don't match.");
-    try {
-      await auth.changePassword(current, next);
-      setDone(true);
-      setCurrent("");
-      setNext("");
-      setConfirm("");
-      if (forced) void navigate(config.uiRoutes.status, { replace: true });
-    } catch (caught) {
-      setError(
-        caught instanceof ApiError && caught.status === 403
-          ? "Your current password is wrong."
-          : message(caught, "Could not change the password."),
-      );
-    }
-  }
-
+  const { me } = useAuth();
+  const { ui } = useConfig();
+  if (!me) return null;
+  const rows: [string, React.ReactNode][] = [
+    ["User ID", <span className="font-mono">{me.user_id}</span>],
+    ["City", me.city ?? "—"],
+    ["Signed in", formatTime(me.logged_in_at, ui.defaultLocale)],
+    ["Enterprise role", <span className="font-mono">{me.granted_by}</span>],
+    [
+      "Roles here",
+      <span className="flex flex-wrap gap-1">
+        {me.app_roles.map((role) => (
+          <Badge key={role}>{roleLabel(role)}</Badge>
+        ))}
+      </span>,
+    ],
+    ["Domains", me.domains.length ? me.domains.join(", ") : "—"],
+  ];
   return (
     <section className="space-y-6">
-      <PageHeader title="Account" description={auth.me ? `${auth.me.display_name} · ${auth.me.email}` : undefined} />
-      {forced && <Alert tone="accent">Choose a new password before you continue.</Alert>}
-      <Card title="Change password" description={`At least ${minLength} characters.`} className="max-w-lg">
-        <form onSubmit={(event) => void submit(event)} className="space-y-4">
-          <Field label="Current password">
-            <input className={input} type="password" autoComplete="current-password" required
-              value={current} onChange={(e) => setCurrent(e.target.value)} />
-          </Field>
-          <Field label="New password">
-            <input className={input} type="password" autoComplete="new-password" required
-              value={next} onChange={(e) => setNext(e.target.value)} />
-          </Field>
-          <Field label="Confirm new password">
-            <input className={input} type="password" autoComplete="new-password" required
-              value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-          </Field>
-          {error && <Alert>{error}</Alert>}
-          {done && <Alert tone="success">Password changed.</Alert>}
-          <Button type="submit" variant="primary">
-            Change password
-          </Button>
-        </form>
+      <PageHeader title="Account" description={me.full_name} />
+      <Card
+        title="Profile"
+        description="From your work account. Change your password or roles there; ask your administrator if something is wrong."
+        className="max-w-lg"
+      >
+        <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm">
+          {rows.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-muted">{label}</dt>
+              <dd className="text-fg">{value}</dd>
+            </div>
+          ))}
+        </dl>
       </Card>
       <AppearanceCard />
     </section>

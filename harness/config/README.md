@@ -35,9 +35,9 @@ prefix = f"{settings.api.base_path}/{settings.api.version}"
 - **Database connections are plain properties**, never DSNs: `<PREFIX>_HOST`, `_PORT`, `_USER`,
   `_PASSWORD`, `_DATABASE`, `_SECURE` for `META_DB`, `MEMORY_DB` and each `SOURCE__<ID>`.
   `META_DB_STARTUP_WRITES` decides whether the app writes to the metadata database at start-up
-  (registering skill versions, the bootstrap admin): true in development, false in production,
+  (registering skill versions, purging expired sessions): true in development, false in production,
   where the deployment SQL inserts those rows.
-- **Secrets** (`AUTH_JWT_SIGNING_KEY`, database passwords, broker URLs, `LLM_API_KEY`) are `SecretStr`:
+- **Secrets** (`AUTH_PSEUDONYM_KEY`, `GOV_TOKEN_SIGNING_KEY`, database passwords, broker URLs, `LLM_API_KEY`) are `SecretStr`:
   hidden in `repr` and dumps.
 - **Sources** are dynamic: `SOURCE_IDS=a,b` plus one complete `SOURCE__<ID>__<FIELD>` block
   per id. A block for an undeclared id is an error.
@@ -64,8 +64,8 @@ environment variable is refused. With `APP_ENV=prod` startup also refuses:
 - a secret written in the env file (even one the environment overrides);
 - a secret the configuration uses that nobody set: `META_DB_PASSWORD` / `MEMORY_DB_PASSWORD`
   when that database is configured, `SOURCE__<ID>__PASSWORD` for a source with a host,
-  `CUBE_API_SECRET` when `CUBE_API_URL` is set (plus the existing rules: the JWT and token
-  signing keys, `LLM_API_KEY` in live mode, `MEMORY_CACHE_URL`).
+  `CUBE_API_SECRET` when `CUBE_API_URL` is set (plus the existing rules: `AUTH_PSEUDONYM_KEY`,
+  `GOV_TOKEN_SIGNING_KEY`, `LLM_API_KEY` in live mode, `MEMORY_CACHE_URL`).
 
 Every problem is reported at once, by key; values never appear in messages.
 

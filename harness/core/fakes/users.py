@@ -1,64 +1,62 @@
 """In-memory UserStore."""
 
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 
-from harness.core.errors import ConflictError, NotFoundError
-from harness.core.ports.users import RefreshSession, UserRecord
+from harness.core.errors import ConflictError
+from harness.core.ports.users import LoginSession, UserRecord
 from harness.core.principal import Role
 
 
 class InMemoryUserStore:
     def __init__(self) -> None:
         self._users: dict[str, UserRecord] = {}
-        self._sessions: dict[str, RefreshSession] = {}
+        self._sessions: dict[str, LoginSession] = {}
+        self._failures: defaultdict[str, list[datetime]] = defaultdict(list)
         self._mappings: dict[Role, str] = {}
 
-    def _email_taken(self, email: str, except_id: str | None = None) -> bool:
-        return any(u.email == email and u.user_id != except_id for u in self._users.values())
-
-    async def add_user(self, user: UserRecord) -> None:
-        if user.user_id in self._users or self._email_taken(user.email):
-            raise ConflictError(f"user {user.email!r} already exists")
+    async def record_user(self, user: UserRecord) -> None:
         self._users[user.user_id] = user
 
     async def get_user(self, user_id: str) -> UserRecord | None:
         return self._users.get(user_id)
 
-    async def find_user_by_email(self, email: str) -> UserRecord | None:
-        wanted = email.strip().lower()
-        return next((u for u in self._users.values() if u.email == wanted), None)
-
-    async def update_user(self, user: UserRecord) -> None:
-        if user.user_id not in self._users:
-            raise NotFoundError(f"no user {user.user_id!r}")
-        if self._email_taken(user.email, except_id=user.user_id):
-            raise ConflictError(f"email {user.email!r} is taken")
-        self._users[user.user_id] = user
-
     async def list_users(self) -> Sequence[UserRecord]:
-        return tuple(sorted(self._users.values(), key=lambda u: u.email))
+        return tuple(sorted(self._users.values(), key=lambda u: u.last_login_at, reverse=True))
 
-    async def add_session(self, session: RefreshSession) -> None:
-        if session.session_id in self._sessions:
-            raise ConflictError(f"session {session.session_id!r} exists")
-        self._sessions[session.session_id] = session
+    async def add_session(self, session: LoginSession) -> None:
+        if session.id_hash in self._sessions:
+            raise ConflictError("session exists")
+        self._sessions[session.id_hash] = session
 
-    async def get_session_by_token_hash(self, token_hash: str) -> RefreshSession | None:
-        return next((s for s in self._sessions.values() if s.token_hash == token_hash), None)
+    async def get_session(self, id_hash: str) -> LoginSession | None:
+        return self._sessions.get(id_hash)
 
-    async def update_session(self, session: RefreshSession) -> None:
-        if session.session_id not in self._sessions:
-            raise NotFoundError(f"no session {session.session_id!r}")
-        self._sessions[session.session_id] = session
+    async def replace_session(self, session: LoginSession, *, expected_version: int) -> bool:
+        stored = self._sessions.get(session.id_hash)
+        if stored is None or stored.version != expected_version:
+            return False
+        self._sessions[session.id_hash] = session
+        return True
 
-    async def revoke_session_family(self, family_id: str, at: datetime) -> int:
-        revoked = 0
-        for key, session in list(self._sessions.items()):
-            if session.family_id == family_id and session.revoked_at is None:
-                self._sessions[key] = session.model_copy(update={"revoked_at": at})
-                revoked += 1
-        return revoked
+    async def delete_session(self, id_hash: str) -> None:
+        self._sessions.pop(id_hash, None)
+
+    async def delete_sessions_unused_since(self, before: datetime) -> int:
+        gone = [k for k, s in self._sessions.items() if s.last_used_at < before]
+        for key in gone:
+            del self._sessions[key]
+        return len(gone)
+
+    async def add_login_failure(self, key: str, at: datetime) -> None:
+        self._failures[key].append(at)
+
+    async def count_login_failures(self, key: str, since: datetime) -> int:
+        return sum(1 for at in self._failures.get(key, ()) if at >= since)
+
+    async def clear_login_failures(self, key: str) -> None:
+        self._failures.pop(key, None)
 
     async def db_role_mappings(self) -> Mapping[Role, str]:
         return dict(self._mappings)

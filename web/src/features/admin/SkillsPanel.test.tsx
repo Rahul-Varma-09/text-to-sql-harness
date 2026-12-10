@@ -91,7 +91,7 @@ describe("admin: skills", () => {
         : s,
     );
     // the tab reads the registry once; reopen it to see the new candidate
-    await user.click(screen.getByRole("tab", { name: /^Users/ }));
+    await user.click(screen.getByRole("tab", { name: /^People/ }));
     await user.click(screen.getByRole("tab", { name: "Skills" }));
     const card = await screen.findByRole("region", { name: "Skill growth-playbooks" });
     expect(growth).not.toBeInTheDocument();

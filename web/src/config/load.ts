@@ -61,7 +61,7 @@ export function parseRuntimeConfig(raw: unknown): RuntimeConfig {
   if (unknown.length) problems.push(`ui.features: unknown feature(s) ${unknown.join(", ")}`);
 
   const auth = section("auth");
-  for (const key of ["accessTtlS", "refreshTtlS", "passwordMinLength"]) num(auth, "auth", key);
+  for (const key of ["sessionHours", "sessionMaxHours"]) num(auth, "auth", key);
 
   if (problems.length) {
     throw new ConfigError(`Invalid runtime config:\n  ${problems.join("\n  ")}`);

@@ -57,7 +57,7 @@ def test_the_start_up_rows_hold_every_shipped_skill_and_its_pin() -> None:
         is_pinned = pins.get(skill.name) == skill.version
         assert f"CASE WHEN {'true' if is_pinned else 'false'} AND NOT EXISTS" in block
     assert "ON CONFLICT (name, version) DO NOTHING" in rows  # safe to run every release
-    assert "\\if :{?admin_email}" in rows  # the first admin only when asked for
+    assert "INSERT INTO users" not in rows  # people sign in through the enterprise service
     assert "\\ir postgres_startup_rows.sql" in (SQL / "postgres.sql").read_text()
 
 

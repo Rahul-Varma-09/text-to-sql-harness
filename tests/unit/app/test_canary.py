@@ -127,7 +127,13 @@ async def test_a_healthy_canary_is_promoted(settings: Settings, telemetry: Telem
         _client(create_app(container=canary_lab.container)) as canary,
     ):
         report = await run_canary(
-            _profile(), settings, stable=stable, canary=canary, cost_settle_s=0
+            _profile(),
+            settings,
+            stable=stable,
+            canary=canary,
+            stable_issue=stable_lab.container.auth.issue,
+            canary_issue=canary_lab.container.auth.issue,
+            cost_settle_s=0,
         )
     assert report.stable.requests == report.canary.requests == 4
     assert report.decision == "promote", [c for c in report.checks if not c.passed]
@@ -141,7 +147,13 @@ async def test_a_failing_canary_is_rolled_back(settings: Settings, telemetry: Te
     lab = Lab(settings, telemetry)
     async with _client(create_app(container=lab.container)) as stable, _client(broken) as canary:
         report = await run_canary(
-            _profile(), settings, stable=stable, canary=canary, cost_settle_s=0
+            _profile(),
+            settings,
+            stable=stable,
+            canary=canary,
+            stable_issue=lab.container.auth.issue,
+            canary_issue=lab.container.auth.issue,
+            cost_settle_s=0,
         )
     assert report.canary.errors == {"http 500": 4}
     assert report.decision == "roll back"

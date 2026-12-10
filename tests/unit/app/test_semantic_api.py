@@ -35,6 +35,7 @@ from harness.observability import Telemetry
 from harness.semantic import PURPOSE as DRAFTING_PURPOSE
 from testkit.seed import fake_tables
 from testkit.semantic import copy_starter
+from testkit.sessions import person, session_headers
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 REPO = Path(__file__).resolve().parents[3]
@@ -61,16 +62,8 @@ def path(settings: Settings) -> str:
 
 
 async def _token(container: Container, role: Role, domain: str = "operations") -> dict[str, str]:
-    email = f"{role.value}.{domain}@example.in"
-    await container.auth.create_user(
-        email=email,
-        display_name="X",
-        password="correct horse battery",
-        roles=frozenset({role}),
-        domains=frozenset({domain}) if role is Role.DOMAIN_HEAD else frozenset(),
-    )
-    pair = await container.auth.login(email, "correct horse battery", client=email)
-    return {"Authorization": f"Bearer {pair.access_token}"}
+    domains = {domain} if role is Role.DOMAIN_HEAD else set()
+    return await session_headers(container, person(f"{role.value}.{domain}", role, domains=domains))
 
 
 def _rebuilt(client: TestClient, path: str, headers: dict[str, str]) -> dict[str, Any]:
@@ -185,9 +178,9 @@ async def test_certification_and_its_audit_trail(
     trail = client.get(
         f"{path}/audit", headers=steward, params={"subject": "vehicles.vehicle_count"}
     ).json()
-    me = client.get(f"{path.rsplit('/', 1)[0]}/auth/me", headers=ops_head).json()
+    me = client.get(f"{path.rsplit('/', 1)[0]}/auth/session", headers=ops_head).json()
     assert [(e["action"], e["actor"], e["note"]) for e in trail] == [
-        ("semantic.metric.certify", f"user:{me['user_id']}", "fleet register reconciled")
+        ("semantic.metric.certify", f"user:{me['subject_id']}", "fleet register reconciled")
     ]
     analyst = await _token(container, Role.ANALYST)
     assert client.get(f"{path}/audit", headers=analyst).status_code == 403

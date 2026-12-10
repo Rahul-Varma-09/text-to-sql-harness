@@ -28,7 +28,8 @@ import httpx
 import yaml
 from pydantic import Field, PositiveFloat
 
-from app.load import REPORT_DIR, Check, LoadProfile, LoadReport, run_load
+from app.container import build_container
+from app.load import REPORT_DIR, Check, LoadProfile, LoadReport, SessionIssuer, run_load
 from harness.config import Settings, load_settings
 from harness.core import CoreModel
 
@@ -121,12 +122,16 @@ async def run_canary(
     *,
     stable: httpx.AsyncClient,
     canary: httpx.AsyncClient,
+    stable_issue: SessionIssuer,
+    canary_issue: SessionIssuer,
     cost_settle_s: float = 1.0,
 ) -> CanaryReport:
+    """``*_issue`` open sessions where each build reads them (one shared store in a real
+    deployment, so the same issuer twice)."""
     started_at = datetime.now(UTC)
     stable_report, canary_report = await asyncio.gather(
-        run_load(profile, settings, client=stable, cost_settle_s=cost_settle_s),
-        run_load(profile, settings, client=canary, cost_settle_s=cost_settle_s),
+        run_load(profile, settings, client=stable, issue=stable_issue, cost_settle_s=cost_settle_s),
+        run_load(profile, settings, client=canary, issue=canary_issue, cost_settle_s=cost_settle_s),
     )
     checks = decide(stable_report, canary_report, profile.compare)
     return CanaryReport(
@@ -173,7 +178,20 @@ def main(argv: Sequence[str] | None = None) -> int:
                 base_url=args.canary, timeout=profile.timeout_s, limits=limits
             ) as canary,
         ):
-            return await run_canary(profile, settings, stable=stable, canary=canary)
+            container = build_container(settings)
+            await container.stores.open()  # the session store both builds share (META_DB)
+            try:
+                issue = container.auth.issue
+                return await run_canary(
+                    profile,
+                    settings,
+                    stable=stable,
+                    canary=canary,
+                    stable_issue=issue,
+                    canary_issue=issue,
+                )
+            finally:
+                await container.close_stores()
 
     report = asyncio.run(go())
     REPORT_DIR.mkdir(parents=True, exist_ok=True)

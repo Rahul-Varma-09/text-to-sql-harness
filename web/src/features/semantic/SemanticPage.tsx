@@ -78,7 +78,7 @@ function useEditor() {
   return {
     canEdit: hasAnyRole(EDITORS),
     /** Only a Domain Head of the entity's domain certifies its metrics (P2.7). */
-    canCertify: (entity: Entity) => (me?.roles.includes("domain_head") ?? false) && (me?.domains.includes(entity.domain) ?? false),
+    canCertify: (entity: Entity) => (me?.app_roles.includes("domain_head") ?? false) && (me?.domains.includes(entity.domain) ?? false),
   };
 }
 

@@ -13,6 +13,7 @@ from app.factory import create_app
 from harness.config import Settings
 from harness.core import Principal, PrincipalKind, Role
 from harness.observability import Telemetry
+from testkit.sessions import session_headers_now
 
 SKILL = "root-cause-analysis"
 ADMIN = Principal(
@@ -38,7 +39,7 @@ def _url(settings: Settings, *path: str) -> str:
 
 
 def _headers(container: Container, who: Principal = ADMIN) -> dict[str, str]:
-    return {"Authorization": f"Bearer {container.tokens.issue(who)}"}
+    return session_headers_now(container, who)
 
 
 def _register(

@@ -32,16 +32,16 @@ describe("api.url", () => {
 });
 
 describe("api.getJson", () => {
-  it("sends the bearer token when there is one", async () => {
-    let seen: string | null = null;
+  it("sends no token: the session rides in the same-origin cookie", async () => {
+    let seen: string | null = "unset";
     server.use(
       http.get("*/api/v1/sessions", ({ request }) => {
         seen = request.headers.get("authorization");
         return HttpResponse.json([]);
       }),
     );
-    await createApiClient(testConfig, { getToken: () => "tok" }).getJson("sessions");
-    expect(seen).toBe("Bearer tok");
+    await createApiClient(testConfig).getJson("sessions");
+    expect(seen).toBeNull();
   });
 
   it("raises ApiError with status and body", async () => {
@@ -53,34 +53,27 @@ describe("api.getJson", () => {
 });
 
 describe("401 handling", () => {
-  it("retries once with the renewed token", async () => {
-    let token = "old";
-    const seen: (string | null)[] = [];
+  it("retries once when the hook says so", async () => {
+    let calls = 0;
     server.use(
-      http.get("*/api/v1/sessions", ({ request }) => {
-        seen.push(request.headers.get("authorization"));
-        return request.headers.get("authorization") === "Bearer new"
-          ? HttpResponse.json(["ok"])
-          : HttpResponse.json({ detail: "expired" }, { status: 401 });
-      }),
+      http.get("*/api/v1/sessions", () =>
+        ++calls === 1 ? HttpResponse.json({ detail: "ended" }, { status: 401 }) : HttpResponse.json(["ok"]),
+      ),
     );
-    const rejected: (string | null)[] = [];
+    let hooked = 0;
     const api = createApiClient(testConfig, {
-      getToken: () => token,
-      onUnauthorized: async (stale) => {
-        rejected.push(stale);
-        token = "new";
+      onUnauthorized: async () => {
+        hooked += 1;
         return true;
       },
     });
     expect(await api.getJson("sessions")).toEqual(["ok"]);
-    expect(seen).toEqual(["Bearer old", "Bearer new"]);
-    expect(rejected).toEqual(["old"]);
+    expect([calls, hooked]).toEqual([2, 1]);
   });
 
-  it("surfaces the 401 when renewal fails", async () => {
+  it("surfaces the 401 when the session ended", async () => {
     server.use(http.get("*/api/v1/sessions", () => HttpResponse.json({}, { status: 401 })));
-    const api = createApiClient(testConfig, { getToken: () => "t", onUnauthorized: async () => false });
+    const api = createApiClient(testConfig, { onUnauthorized: async () => false });
     await expect(api.getJson("sessions")).rejects.toMatchObject({ status: 401 });
   });
 

@@ -29,6 +29,7 @@ from harness.core import (
 from harness.observability import Telemetry
 from harness.query import Executor, Retriever, SourcePool, SqlGenerator, SqlLane
 from harness.semantic import CardIndex, build_cards
+from testkit.sessions import session_headers_now
 from testkit.sqlgen import seed_objects
 
 ASHA = Principal(
@@ -214,7 +215,7 @@ class Lab:
         )
 
     def headers(self, principal: Principal = ASHA) -> dict[str, str]:
-        return {"Authorization": f"Bearer {self.container.tokens.issue(principal)}"}
+        return session_headers_now(self.container, principal)
 
     async def enable_l2(self) -> None:
         """What L2 needs on the in-memory source: cards to retrieve from, the seed's tables in

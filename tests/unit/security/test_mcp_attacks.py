@@ -56,7 +56,7 @@ def _forgeries(client: TestClient, lab: Lab) -> dict[str, str]:
         "widened scopes, old signature": f"{head}.{_b64(json.loads(widened))}.{signature}",
         "alg none": f"{_b64({'alg': 'none', 'typ': 'JWT'})}.{_b64(claims)}.",
         "signature dropped": f"{head}.{real.split('.')[1]}.",
-        "a login access token": lab.container.tokens.issue(ASHA),
+        "a login session id": lab.headers(ASHA)["X-Session-Id"],
         "truncated": real[:-4],
         "not a jwt": "x" * 40,
     }

@@ -16,6 +16,7 @@ from harness.core import FakeLlmClient, Finding, Role
 from harness.insights.narration import PURPOSE
 from harness.observability import Telemetry
 from testkit.narration import BILLING, PEER
+from testkit.sessions import person, session_headers_now
 
 PASSWORD = "correct horse battery"
 PLAIN = json.dumps(
@@ -47,19 +48,9 @@ class Api:
         self.container: Container = client.app.state.container  # type: ignore[attr-defined]
 
     def add(self, name: str, *roles: Role, domains: frozenset[str] = frozenset()) -> None:
-        email = f"{name}@example.in"
-        c = self.container
-        self.client.portal.call(  # type: ignore[union-attr]
-            lambda: c.auth.create_user(
-                email=email,
-                display_name=name,
-                password=PASSWORD,
-                roles=frozenset(roles),
-                domains=domains,
-            )
+        self.headers[name] = session_headers_now(
+            self.container, person(name, *roles, domains=domains)
         )
-        pair = self.client.portal.call(lambda: c.auth.login(email, PASSWORD, client=email))  # type: ignore[union-attr]
-        self.headers[name] = {"Authorization": f"Bearer {pair.access_token}"}
 
     def record(self, finding: Finding) -> Finding:
         return self.client.portal.call(lambda: self.container.insights.record(finding))  # type: ignore[union-attr]

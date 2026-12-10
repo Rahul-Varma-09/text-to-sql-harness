@@ -35,9 +35,8 @@ def build_runtime_config(settings: Settings) -> dict[str, Any]:
         "ui": _camel(settings.ui),
         "uiRoutes": _camel(settings.ui_routes),
         "auth": {
-            "accessTtlS": settings.auth.access_ttl_s,
-            "refreshTtlS": settings.auth.refresh_ttl_s,
-            "passwordMinLength": settings.auth.password_min_length,
+            "sessionHours": settings.auth.session_hours,
+            "sessionMaxHours": settings.auth.session_max_hours,
         },
     }
 

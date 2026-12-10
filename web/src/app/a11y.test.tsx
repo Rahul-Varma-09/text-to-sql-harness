@@ -91,16 +91,16 @@ describe("pages pass axe", { timeout: 10_000 }, () => {
 
   it("admin", async () => {
     const { auth } = signedIn();
-    auth.addUser("asha@example.in", PASSWORD, ["viewer"]);
+    auth.addUser("emp2", PASSWORD, ["viewer"], { display_name: "Asha Patil" });
     renderApp(testConfig, ui.admin);
-    await screen.findByText("asha@example.in");
+    await screen.findByText("Asha Patil");
     await expectAccessible();
   });
 
   it("account", async () => {
     signedIn();
     renderApp(testConfig, ui.account);
-    await screen.findByRole("heading", { name: "Change password" });
+    await screen.findByRole("heading", { name: "Profile" });
     await expectAccessible();
   });
 });

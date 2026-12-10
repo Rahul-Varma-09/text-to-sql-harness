@@ -29,7 +29,7 @@ make install
 cp .env.example .env
 ```
 
-Then set the values marked REQUIRED in `.env` (today only `AUTH_JWT_SIGNING_KEY`). To be able to log in, also set `AUTH_BOOTSTRAP_ADMIN_EMAIL` and `AUTH_BOOTSTRAP_ADMIN_PASSWORD`: startup creates that admin. With the default `META_DB_ADAPTER=memory`, users reset when the API restarts. To keep them, use Postgres: set `META_DB_ADAPTER=postgres` and the `META_DB_HOST`, `META_DB_PORT`, `META_DB_USER`, `META_DB_PASSWORD`, `META_DB_DATABASE` properties, then run `make db-migrate` (see [adapters/store_postgres](adapters/store_postgres/README.md)). Startup
+Then set the values marked REQUIRED in `.env`: the enterprise login service's `AUTH_LOGIN_URL`, `AUTH_VALIDATE_URL` and `AUTH_LOGOUT_URL`, `AUTH_PSEUDONYM_KEY` and `GOV_TOKEN_SIGNING_KEY`. People sign in with their enterprise user id and password; `AUTH_ROLE_MAP` turns their enterprise roles into harness roles (see [harness/auth](harness/auth/README.md)). Nobody is created in the app. With the default `META_DB_ADAPTER=memory`, sessions reset when the API restarts. To keep them, use Postgres: set `META_DB_ADAPTER=postgres` and the `META_DB_HOST`, `META_DB_PORT`, `META_DB_USER`, `META_DB_PASSWORD`, `META_DB_DATABASE` properties, then run `make db-migrate` (see [adapters/store_postgres](adapters/store_postgres/README.md)). Startup
 fails with a list of every missing or invalid key; see [harness/config](harness/config/README.md).
 
 ```bash

@@ -5,7 +5,6 @@ description = "Governed text-to-SQL harness: semantic-layer answers, insights, f
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
-    "argon2-cffi>=25.1.0",
     "celery[redis]>=5.7.0",
     "fastapi>=0.165.0",
     "opentelemetry-api>=1.45.2",
@@ -28,6 +27,10 @@ memory = "app.stores:memory_stores"
 [project.entry-points."t2s.sources"]
 memory = "app.sources:memory_source"
 
+# Enterprise auth: `memory` for tests; the adapter package adds `enterprise` (AUTH_ADAPTER).
+[project.entry-points."t2s.auth"]
+memory = "app.auth:memory_auth"
+
 # Cache stores: `memory` unless MEMORY_CACHE_URL selects an adapter package (`redis`).
 [project.entry-points."t2s.caches"]
 memory = "app.caches:memory_cache"
@@ -45,6 +48,7 @@ packages = ["harness", "app"]
 
 # Adapters are separate workspace members, one package per adapter (rule 1).
 [tool.uv.sources]
+t2s-adapter-auth-enterprise = { workspace = true }
 t2s-adapter-cache-redis = { workspace = true }
 t2s-adapter-compiler-cube = { workspace = true }
 t2s-adapter-llm = { workspace = true }
@@ -148,6 +152,7 @@ dev = [
     "pytest-timeout>=2.4.0",
     "pytest-xdist>=3.8.0",
     "ruff>=0.17.6",
+    "t2s-adapter-auth-enterprise",
     "t2s-adapter-cache-redis",
     "t2s-adapter-compiler-cube",
     "t2s-adapter-llm",

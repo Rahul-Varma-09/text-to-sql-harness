@@ -66,9 +66,9 @@ held calls (`InMemoryApprovals` is the test fake).
 `TokenService` (`Container.tool_tokens`, the gateway's `TokenVerifier`):
 
 - `issue(principal, scopes, budget_units=, by=, ttl_s=)` signs a JWT (`typ` `capability`,
-  issuer `APP_NAME`, `AUTH_JWT_ALGORITHM`) carrying the whole claims, keyed by
-  `GOV_TOKEN_SIGNING_KEY`, or a key derived from `AUTH_JWT_SIGNING_KEY` when unset (never the
-  same key, so access and tool tokens can't pass as each other). Lifetime `GOV_TOKEN_TTL_S`
+  issuer `APP_NAME`, `GOV_TOKEN_ALGORITHM`) carrying the whole claims, keyed by the required
+  `GOV_TOKEN_SIGNING_KEY` (sign-in uses server-side sessions, so nothing else is signed with
+  it). Lifetime `GOV_TOKEN_TTL_S`
   unless asked, never over `GOV_TOKEN_MAX_TTL_S`. Returns `IssuedToken(token, claims)`; the
   bearer string is never stored or logged.
 - `delegate(parent, to, scopes, budget_units=, ttl_s=)` carves a token for an agent out of
@@ -172,7 +172,7 @@ Run 2026-12-09 against the gateway, its MCP door and every place database values
 model. Attack fixtures live in `testkit/attacks.py`; the suites in `tests/unit/security/`.
 
 **Held without changes:** forged tokens (scopes widened under the old signature, `alg:
-none`, signature dropped, truncated, a login access token as a capability token), tool-name
+none`, signature dropped, truncated, a login session id as a capability token), tool-name
 tricks (case, padding, full-width and zero-width look-alikes, wildcards, paths, `shell`),
 arguments that try to choose who a call runs as (unknown fields are refused by the input
 contract), another user's conversation (read or followed up), questions smuggling SQL that

@@ -73,7 +73,7 @@ def test_runtime_config_shape(client: TestClient) -> None:
     assert body["ui"]["features"][0] == "chat"
     assert body["ui"]["pollIntervalMs"] == 15000
     assert body["ui"]["progressPollMs"] == 50
-    assert body["auth"] == {"accessTtlS": 900, "refreshTtlS": 604800, "passwordMinLength": 12}
+    assert body["auth"] == {"sessionHours": 1.5, "sessionMaxHours": 24.0}
 
 
 def test_runtime_config_carries_every_route_and_ui_key(
@@ -86,7 +86,8 @@ def test_runtime_config_carries_every_route_and_ui_key(
 
 def test_runtime_config_has_no_secrets(client: TestClient, settings: Settings) -> None:
     text = client.get("/api/v1/config").text
-    assert settings.auth.jwt_signing_key.get_secret_value() not in text
+    assert settings.auth.pseudonym_key.get_secret_value() not in text
+    assert settings.governance.token_signing_key.get_secret_value() not in text
     for forbidden in ("signing", "dsn", "api_key", "apiKey", "secret", 'password"'):
         assert forbidden not in text
 

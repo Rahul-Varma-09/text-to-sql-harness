@@ -8,6 +8,7 @@ from functools import cached_property
 from pathlib import Path
 from uuid import UUID
 
+from app.auth import build_enterprise_auth
 from app.caches import build_cache
 from app.capabilities import build_capabilities
 from app.compilers import build_compiler
@@ -39,11 +40,12 @@ from harness.agents import (
     steward_check,
     steward_profile,
 )
-from harness.auth import AccessTokens, AuthService
+from harness.auth import SessionService
 from harness.config import Settings, format_mismatches
 from harness.core import (
     CacheStore,
     Clock,
+    EnterpriseAuth,
     LlmClient,
     QueryCompiler,
     Responder,
@@ -77,7 +79,6 @@ from harness.governance import (
     CapabilityRegistry,
     TokenService,
     ToolGateway,
-    derive_key,
     load_policy,
 )
 from harness.insights import (
@@ -204,7 +205,9 @@ class Container:
     costs: CostLedger
     """Every LLM call's cost kept, summed and watched against budgets (P10.5)."""
     llm: LlmClient
-    auth: AuthService
+    auth: SessionService
+    """Login through the enterprise auth service; sessions, people, database roles."""
+    enterprise_auth: EnterpriseAuth
     sources: SourceRegistry
     ingestion: IngestionService
     catalog: CatalogBrowser
@@ -918,10 +921,6 @@ class Container:
             tracer=self.retriever_tracer,
         )
 
-    @property
-    def tokens(self) -> AccessTokens:
-        return self.auth.tokens
-
 
 def build_container(
     settings: Settings,
@@ -1040,6 +1039,12 @@ def build_container(
         tracer=tracer,
     )
     reviewer = LayaReviewer()
+    semantic = SemanticService(semantic_store, stores.catalog, stores.audit, clock)
+    enterprise_auth = build_enterprise_auth(settings)
+
+    async def semantic_domains() -> frozenset[str]:
+        return frozenset(e.domain for e in (await semantic.model()).entities)
+
     container = Container(
         settings=settings,
         clock=clock,
@@ -1048,7 +1053,10 @@ def build_container(
         usage=usage,
         costs=costs,
         llm=llm,
-        auth=AuthService(stores.users, settings.auth, settings.app, clock),
+        auth=SessionService(
+            stores.users, enterprise_auth, settings.auth, clock, domains=semantic_domains
+        ),
+        enterprise_auth=enterprise_auth,
         sources=SourceRegistry(
             settings.sources,
             stores.catalog,
@@ -1060,7 +1068,7 @@ def build_container(
         ingestion=ingestion,
         catalog=CatalogBrowser(stores.catalog),
         review=ReviewQueue(stores.catalog, clock),
-        semantic=SemanticService(semantic_store, stores.catalog, stores.audit, clock),
+        semantic=semantic,
         vectors=vectors,
         cube_model=(
             CubeModelWriter(semantic_store, stores.catalog, Path(settings.cube.model_dir))
@@ -1169,13 +1177,10 @@ def build_container(
 def _tool_tokens(
     settings: Settings, cache: CacheStore, stores: StoreBundle, clock: Clock
 ) -> TokenService:
-    governance, auth = settings.governance, settings.auth
-    key = governance.token_signing_key
+    governance = settings.governance
     return TokenService(
-        key=key.get_secret_value()
-        if key is not None
-        else derive_key(auth.jwt_signing_key.get_secret_value()),
-        algorithm=auth.jwt_algorithm,
+        key=governance.token_signing_key.get_secret_value(),
+        algorithm=governance.token_algorithm,
         issuer=settings.app.name,
         cache=cache,
         audit=stores.audit,

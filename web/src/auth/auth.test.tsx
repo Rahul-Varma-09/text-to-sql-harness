@@ -1,16 +1,16 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { testConfig } from "../test/config";
 import { renderApp, installAuthBackend } from "../test/render";
-import { AuthSession, RENEW_AT } from "./session";
+import { AuthSession } from "./session";
 
 const PASSWORD = "correct horse battery";
 
-async function signInThroughTheForm(email: string, password = PASSWORD) {
+async function signInThroughTheForm(userId: string, password = PASSWORD) {
   const user = userEvent.setup();
-  await user.type(await screen.findByLabelText("Email"), email);
+  await user.type(await screen.findByLabelText("User ID"), userId);
   await user.type(screen.getByLabelText("Password"), password);
   await user.click(screen.getByRole("button", { name: "Sign in" }));
   return user;
@@ -19,12 +19,12 @@ async function signInThroughTheForm(email: string, password = PASSWORD) {
 describe("sign-in", () => {
   it("sends anonymous visitors to login, then back where they were going", async () => {
     const backend = installAuthBackend(testConfig);
-    backend.addUser("asha@example.in", PASSWORD, ["viewer"]);
+    backend.addUser("emp10234", PASSWORD, ["viewer"]);
     const { router } = renderApp(testConfig, "/status");
     expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(testConfig.uiRoutes.login);
 
-    await signInThroughTheForm("asha@example.in");
+    await signInThroughTheForm("emp10234");
     expect(await screen.findByRole("heading", { name: "Status" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/status");
   });
@@ -36,34 +36,50 @@ describe("sign-in", () => {
     expect(document.title).toBe(testConfig.ui.appTitle);
   });
 
-  it("says only that the credentials are wrong", async () => {
-    const backend = installAuthBackend(testConfig);
-    backend.addUser("asha@example.in", PASSWORD, ["viewer"]);
+  it("asks for the enterprise user id, not an email", async () => {
+    installAuthBackend(testConfig);
     renderApp(testConfig, "/login");
-    await signInThroughTheForm("asha@example.in", "wrong password!");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Invalid email or password.");
+    const field = await screen.findByLabelText("User ID");
+    expect(field).toHaveAttribute("type", "text");
+    expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();
   });
 
-  it("explains rate limiting", async () => {
+  it("shows what the service said about wrong credentials", async () => {
+    const backend = installAuthBackend(testConfig);
+    backend.addUser("emp10234", PASSWORD, ["viewer"]);
+    renderApp(testConfig, "/login");
+    await signInThroughTheForm("emp10234", "wrong password!");
+    expect(await screen.findByRole("alert")).toHaveTextContent("wrong user id or password");
+  });
+
+  it("explains lockout", async () => {
     const backend = installAuthBackend(testConfig);
     backend.rateLimited = true;
     renderApp(testConfig, "/login");
-    await signInThroughTheForm("asha@example.in");
+    await signInThroughTheForm("emp10234");
     expect(await screen.findByRole("alert")).toHaveTextContent("Too many attempts");
   });
 
-  it("signs in silently from the refresh cookie", async () => {
+  it("explains an unreachable sign-in service", async () => {
     const backend = installAuthBackend(testConfig);
-    backend.signIn(backend.addUser("asha@example.in", PASSWORD, ["viewer"]));
+    backend.unavailable = true;
+    renderApp(testConfig, "/login");
+    await signInThroughTheForm("emp10234");
+    expect(await screen.findByRole("alert")).toHaveTextContent("sign-in service isn't answering");
+  });
+
+  it("picks up the session the cookie carries", async () => {
+    const backend = installAuthBackend(testConfig);
+    backend.signIn(backend.addUser("emp10234", PASSWORD, ["viewer"]));
     renderApp(testConfig, "/status");
     expect(await screen.findByRole("heading", { name: "Status" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sign in" })).not.toBeInTheDocument();
-    expect(backend.refreshCalls).toBe(1);
+    expect(backend.sessionChecks).toBe(1);
   });
 
   it("signs out back to the login page", async () => {
     const backend = installAuthBackend(testConfig);
-    backend.signIn(backend.addUser("asha@example.in", PASSWORD, ["viewer"]));
+    backend.signIn(backend.addUser("emp10234", PASSWORD, ["viewer"]));
     renderApp(testConfig, "/status");
     await userEvent.setup().click(await screen.findByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
@@ -71,49 +87,24 @@ describe("sign-in", () => {
   });
 });
 
-describe("token renewal", () => {
-  it("renews an expired access token and retries the request", async () => {
+describe("a session that ends", () => {
+  it("goes back to login when a request gets 401", async () => {
     const backend = installAuthBackend(testConfig);
-    backend.signIn(backend.addUser("root@example.in", PASSWORD, ["admin"]));
+    backend.signIn(backend.addUser("root", PASSWORD, ["admin"]));
     const { router } = renderApp(testConfig, "/status");
     await screen.findByRole("heading", { name: "Status" });
-    backend.expireAccessTokens();
+    backend.endSession();
     await router.navigate(testConfig.uiRoutes.admin);
-    const users = await screen.findByRole("region", { name: "Users" });
-    expect(await within(users).findByText("root@example.in")).toBeInTheDocument();
-    expect(backend.refreshCalls).toBe(2); // silent sign-in, then the 401 renewal
+    expect(await screen.findByRole("button", { name: "Sign in" })).toBeInTheDocument();
   });
 
-  it("shares one refresh between concurrent callers", async () => {
+  it("checks the session once for concurrent callers", async () => {
     const backend = installAuthBackend(testConfig);
-    backend.signIn(backend.addUser("asha@example.in", PASSWORD, ["viewer"]));
+    backend.signIn(backend.addUser("emp10234", PASSWORD, ["viewer"]));
     const session = new AuthSession(testConfig);
-    const results = await Promise.all([session.renew(), session.renew(), session.renew()]);
-    expect(results).toEqual([true, true, true]);
-    expect(backend.refreshCalls).toBe(1);
-    session.dispose();
-  });
-
-  it("retries without refreshing when the token was already renewed", async () => {
-    const backend = installAuthBackend(testConfig);
-    backend.signIn(backend.addUser("asha@example.in", PASSWORD, ["viewer"]));
-    const session = new AuthSession(testConfig);
-    await session.renew();
-    const stale = session.getToken();
-    await session.renew(); // someone else renewed meanwhile
-    expect(await session.renew(stale)).toBe(true);
-    expect(backend.refreshCalls).toBe(2);
-    session.dispose();
-  });
-
-  it("schedules renewal before the access token expires", async () => {
-    const backend = installAuthBackend(testConfig);
-    backend.signIn(backend.addUser("asha@example.in", PASSWORD, ["viewer"]));
-    const timers = vi.spyOn(globalThis, "setTimeout");
-    const session = new AuthSession(testConfig);
-    await session.renew();
-    expect(timers).toHaveBeenCalledWith(expect.any(Function), 900 * 1000 * RENEW_AT);
-    session.dispose();
+    expect(await Promise.all([session.check(), session.check(), session.check()])).toEqual([true, true, true]);
+    expect(backend.sessionChecks).toBe(1);
+    expect(session.getSnapshot().me?.app_roles).toEqual(["viewer"]);
   });
 });
 
@@ -137,36 +128,14 @@ describe("role guards", () => {
   });
 });
 
-describe("must change password", () => {
-  it("holds the user on the account page until they change it", async () => {
+describe("account", () => {
+  it("shows the enterprise profile and offers no password change", async () => {
     const backend = installAuthBackend(testConfig);
-    backend.signIn(
-      backend.addUser("new@example.in", "temporary pass", ["viewer"], { must_change_password: true }),
-    );
-    const { router } = renderApp(testConfig, "/chat");
-    expect(await screen.findByText("Choose a new password before you continue.")).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe(testConfig.uiRoutes.account);
-
-    const user = userEvent.setup();
-    await user.type(screen.getByLabelText("Current password"), "temporary pass");
-    await user.type(screen.getByLabelText("New password"), "brand new password");
-    await user.type(screen.getByLabelText("Confirm new password"), "brand new password");
-    await user.click(screen.getByRole("button", { name: "Change password" }));
-    expect(await screen.findByRole("heading", { name: "Status" })).toBeInTheDocument();
-  });
-
-  it("checks the new password locally first", async () => {
-    const backend = installAuthBackend(testConfig);
-    backend.signIn(backend.addUser("asha@example.in", PASSWORD, ["viewer"]));
-    renderApp(testConfig, "/account");
-    const user = userEvent.setup();
-    await user.type(await screen.findByLabelText("Current password"), PASSWORD);
-    await user.type(screen.getByLabelText("New password"), "short");
-    await user.type(screen.getByLabelText("Confirm new password"), "short");
-    await user.click(screen.getByRole("button", { name: "Change password" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      `Use at least ${testConfig.auth.passwordMinLength} characters.`,
-    );
-    await waitFor(() => expect(backend.users.size).toBe(1));
+    backend.signIn(backend.addUser("emp10234", PASSWORD, ["analyst"], { display_name: "Asha Patil" }));
+    renderApp(testConfig, testConfig.uiRoutes.account);
+    expect(await screen.findByRole("heading", { name: "Account" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("emp10234")).toBeInTheDocument());
+    expect(screen.getByText("Mumbai")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/password/i)).not.toBeInTheDocument();
   });
 });

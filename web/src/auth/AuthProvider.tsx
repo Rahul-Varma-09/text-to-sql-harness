@@ -6,11 +6,10 @@ import { AuthSession, type SessionState } from "./session";
 import type { Role } from "./types";
 
 export interface AuthValue extends SessionState {
-  login(email: string, password: string): Promise<void>;
+  login(userId: string, password: string): Promise<void>;
   logout(): Promise<void>;
-  changePassword(current: string, next: string): Promise<void>;
   hasAnyRole(roles: readonly Role[]): boolean;
-  /** Options for the app's API client: the token, and renewal on 401. */
+  /** Options for the app's API client: signing out when a request gets 401. */
   apiOptions: ApiClientOptions;
 }
 
@@ -27,7 +26,7 @@ export function AuthProvider({ children, session }: { children: ReactNode; sessi
   }, [current]);
 
   const apiOptions = useMemo<ApiClientOptions>(
-    () => ({ getToken: current.getToken, onUnauthorized: current.renew }),
+    () => ({ onUnauthorized: current.onUnauthorized }),
     [current],
   );
 
@@ -36,8 +35,7 @@ export function AuthProvider({ children, session }: { children: ReactNode; sessi
       ...state,
       login: current.login,
       logout: current.logout,
-      changePassword: current.changePassword,
-      hasAnyRole: (roles) => state.me?.roles.some((role) => roles.includes(role)) ?? false,
+      hasAnyRole: (roles) => state.me?.app_roles.some((role) => roles.includes(role)) ?? false,
       apiOptions,
     }),
     [state, current, apiOptions],

@@ -24,8 +24,8 @@ export interface ApiClient {
   url(route: ApiRoute, path?: string): string;
   request<T>(method: Method, route: ApiRoute, path?: string, body?: unknown): Promise<T>;
   /**
-   * POST ``body`` and return the response unread, for a streamed answer: same token and 401
-   * renewal as ``request``; a non-2xx response throws ``ApiError`` with the server's body.
+   * POST ``body`` and return the response unread, for a streamed answer: same session and
+   * 401 handling as ``request``; a non-2xx response throws ``ApiError`` with the server's body.
    */
   stream(route: ApiRoute, path: string | undefined, body: unknown, signal?: AbortSignal): Promise<Response>;
   getJson<T>(route: ApiRoute, path?: string): Promise<T>;
@@ -36,19 +36,15 @@ export interface ApiClient {
 
 export interface ApiClientOptions {
   fetch?: typeof fetch;
-  /** Current access token, sent as a bearer token when present. */
-  getToken?: () => string | null;
   /**
-   * Called once when a request gets 401, with the token that request carried. Resolve true
-   * when a newer access token is available (the request is then retried once), false to
-   * give up and surface the 401.
+   * Called once when a request gets 401 (the session cookie is missing or the session
+   * ended). Resolve true to retry the request once, false to surface the 401.
    */
-  onUnauthorized?: (rejectedToken: string | null) => Promise<boolean>;
+  onUnauthorized?: () => Promise<boolean>;
 }
 
 export function createApiClient(config: RuntimeConfig, options: ApiClientOptions = {}): ApiClient {
   const fetchFn = options.fetch ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
-  const getToken = options.getToken ?? (() => null);
   const onUnauthorized = options.onUnauthorized;
 
   const url = (route: ApiRoute, path?: string) => {
@@ -62,12 +58,10 @@ export function createApiClient(config: RuntimeConfig, options: ApiClientOptions
     method: Method,
     target: string,
     body: unknown,
-    token: string | null,
     accept = "application/json",
     signal?: AbortSignal,
   ): Promise<Response> => {
     const headers = new Headers({ Accept: accept });
-    if (token) headers.set("Authorization", `Bearer ${token}`);
     const init: RequestInit = { method, headers, credentials: "same-origin" };
     if (signal) init.signal = signal;
     if (body !== undefined) {
@@ -79,10 +73,9 @@ export function createApiClient(config: RuntimeConfig, options: ApiClientOptions
 
   async function request<T>(method: Method, route: ApiRoute, path?: string, body?: unknown): Promise<T> {
     const target = url(route, path);
-    const token = getToken();
-    let response = await send(method, target, body, token);
-    if (response.status === 401 && onUnauthorized && (await onUnauthorized(token))) {
-      response = await send(method, target, body, getToken());
+    let response = await send(method, target, body);
+    if (response.status === 401 && onUnauthorized && (await onUnauthorized())) {
+      response = await send(method, target, body);
     }
     if (response.status === 204) return null as T;
     const payload: unknown = await response.json().catch(() => null);
@@ -98,10 +91,9 @@ export function createApiClient(config: RuntimeConfig, options: ApiClientOptions
   ): Promise<Response> {
     const target = url(route, path);
     const accept = "text/event-stream";
-    const token = getToken();
-    let response = await send("POST", target, body, token, accept, signal);
-    if (response.status === 401 && onUnauthorized && (await onUnauthorized(token))) {
-      response = await send("POST", target, body, getToken(), accept, signal);
+    let response = await send("POST", target, body, accept, signal);
+    if (response.status === 401 && onUnauthorized && (await onUnauthorized())) {
+      response = await send("POST", target, body, accept, signal);
     }
     if (!response.ok) {
       const payload: unknown = await response.json().catch(() => null);

@@ -57,8 +57,9 @@ export interface RuntimeConfig {
   };
   readonly uiRoutes: Readonly<Record<UiPage, string>>;
   readonly auth: {
-    readonly accessTtlS: number;
-    readonly refreshTtlS: number;
-    readonly passwordMinLength: number;
+    /** Hours between the server's re-checks of the enterprise token. */
+    readonly sessionHours: number;
+    /** Hours a session may sit unused before it ends. */
+    readonly sessionMaxHours: number;
   };
 }

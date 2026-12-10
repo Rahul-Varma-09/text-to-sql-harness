@@ -16,6 +16,7 @@ from harness.config import Settings
 from harness.core import NotFoundError, Principal, PrincipalKind, Role
 from harness.evals import ReportHistory
 from harness.observability import Telemetry
+from testkit.sessions import session_headers_now
 
 GOLDEN_SUMMARY = {
     "cases": 3,
@@ -214,7 +215,7 @@ def test_analysts_and_admins_read_runs(settings: Settings, client: tuple[TestCli
     test_client, container = client
 
     def headers(who: Principal) -> dict[str, str]:
-        return {"Authorization": f"Bearer {container.tokens.issue(who)}"}
+        return session_headers_now(container, who)
 
     listed = test_client.get(_url(settings, "runs"), headers=headers(USER))
     assert listed.status_code == 200

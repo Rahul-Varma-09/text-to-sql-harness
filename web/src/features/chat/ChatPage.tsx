@@ -276,7 +276,7 @@ export function ChatPage() {
   const scrollKey = last ? `${last.id}:${last.steps.length}:${last.phase}:${last.answer ? 1 : 0}` : "";
   const loading = opening.status === "loading";
   const { open } = chat;
-  const userId = useAuth().me?.user_id;
+  const userId = useAuth().me?.subject_id;
 
   // back on the page with no conversation named: reopen the one open last
   useEffect(() => {

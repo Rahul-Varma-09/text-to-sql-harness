@@ -1,26 +1,33 @@
-"""Auth over HTTP: cookie-carried refresh, generic failures, admin-only management."""
+"""Auth over HTTP, as the runbook's contracts give it: GET /config, POST /sessions (cookie and
+X-Session-Id), GET and DELETE /session, the status codes, and admin reads."""
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from typing import cast
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 
 from app.container import Container, build_container
 from app.factory import create_app
 from harness.config import Settings
-from harness.core import FakeClock, Role
+from harness.core import FakeClock, InMemoryEnterpriseAuth
 from harness.observability import Telemetry
 
-PASSWORD = "correct horse battery"
 AUTH = "/api/v1/auth"
+OWNER = ("emp1", "pw-owner")
+BOSE = ("emp2", "pw-bose")
 
 
 @pytest.fixture
 def container(settings: Settings, telemetry: Telemetry) -> Container:
-    clock = FakeClock(datetime(2026, 11, 30, 9, 0, tzinfo=UTC))
-    return build_container(settings, telemetry=telemetry, clock=clock)
+    clock = FakeClock(datetime(2026, 12, 10, 9, 30, tzinfo=UTC))
+    container = build_container(settings, telemetry=telemetry, clock=clock)
+    enterprise = cast(InMemoryEnterpriseAuth, container.enterprise_auth)
+    enterprise.add(*OWNER, ["clairvoyant-ai:appowner"], full_name="Asha Patil", city="Mumbai")
+    enterprise.add(*BOSE, ["clairvoyant-ai:bose_analyst"], full_name="Ravi Kumar")
+    enterprise.add("emp4", "pw-other", ["other-app:admin"])
+    return container
 
 
 @pytest.fixture
@@ -29,217 +36,147 @@ def client(container: Container) -> Iterator[TestClient]:
         yield client
 
 
-async def _user(container: Container, email: str, *roles: Role) -> None:
-    await container.auth.create_user(
-        email=email, display_name=email.split("@")[0], password=PASSWORD, roles=frozenset(roles)
-    )
+def _login(client: TestClient, user: tuple[str, str]) -> dict[str, object]:
+    response = client.post(f"{AUTH}/sessions", json={"userId": user[0], "password": user[1]})
+    assert response.status_code == 201, response.text
+    return cast(dict[str, object], response.json())
 
 
-def _login(client: TestClient, email: str, password: str = PASSWORD) -> str:
-    response = client.post(f"{AUTH}/login", json={"email": email, "password": password})
-    assert response.status_code == 200, response.text
-    return str(response.json()["access_token"])
+def test_config_needs_no_login(client: TestClient) -> None:
+    assert client.get(f"{AUTH}/config").json() == {"enabled": True}
 
 
-def _bearer(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
-
-
-async def test_login_sets_a_scoped_httponly_refresh_cookie(
-    client: TestClient, container: Container
+def test_login_answers_the_session_and_sets_an_httponly_cookie(
+    client: TestClient, settings: Settings
 ) -> None:
-    await _user(container, "asha@example.in", Role.VIEWER)
-    response = client.post(f"{AUTH}/login", json={"email": "asha@example.in", "password": PASSWORD})
+    response = client.post(f"{AUTH}/sessions", json={"userId": "emp1", "password": "pw-owner"})
+    assert response.status_code == 201
     body = response.json()
-    assert body["token_type"] == "bearer"
-    assert body["expires_in"] == 900
-    assert "refresh" not in str(body)  # the refresh token never reaches page scripts
-    cookie = response.headers["set-cookie"].lower()
-    assert cookie.startswith("t2s_refresh=")
-    for part in ("httponly", "samesite=strict", f"path={AUTH}", "max-age=604800"):
-        assert part in cookie
-    assert "secure" not in cookie  # APP_ENV=dev only
+    assert body["user_id"] == "emp1"
+    assert body["subject_id"].startswith("u:")
+    assert body["full_name"] == "Asha Patil"
+    assert body["city"] == "Mumbai"
+    assert body["granted_by"] == "clairvoyant-ai:appowner"
+    assert body["roles"] == [{"resource": "clairvoyant-ai", "userRoles": ["appowner"]}]
+    assert body["admin"] is True
+    assert "admin" in body["app_roles"]
+    assert body["refresh_at"] > body["logged_in_at"]
+    assert "token" not in response.text.replace("token_validity", "")
+    cookie = response.headers["set-cookie"]
+    assert cookie.startswith(f"{settings.auth.cookie_name}={body['session_id']};")
+    assert "HttpOnly" in cookie
+    assert "SameSite=strict" in cookie
+    assert "Path=/api/v1" in cookie
+    assert f"Max-Age={int(settings.auth.session_max_hours * 3600)}" in cookie
     assert response.headers["cache-control"] == "no-store"
 
 
-async def test_failures_are_generic(client: TestClient, container: Container) -> None:
-    await _user(container, "asha@example.in", Role.VIEWER)
-    wrong = client.post(f"{AUTH}/login", json={"email": "asha@example.in", "password": "x" * 12})
-    unknown = client.post(f"{AUTH}/login", json={"email": "who@example.in", "password": PASSWORD})
-    assert wrong.status_code == unknown.status_code == 401
-    assert wrong.json() == unknown.json() == {"detail": "invalid email or password"}
+def test_the_cookie_or_the_header_opens_the_session(client: TestClient) -> None:
+    session_id = str(_login(client, BOSE)["session_id"])
+    via_cookie = client.get(f"{AUTH}/session")
+    assert via_cookie.status_code == 200
+    assert via_cookie.json()["full_name"] == "Ravi Kumar"
+    assert "session_id" not in via_cookie.json()
+    client.cookies.clear()
+    assert client.get(f"{AUTH}/session").status_code == 401
+    via_header = client.get(f"{AUTH}/session", headers={"X-Session-Id": session_id})
+    assert via_header.json()["app_roles"] == ["viewer"]
+    assert via_header.json()["admin"] is False
 
 
-async def test_me_refresh_and_logout(client: TestClient, container: Container) -> None:
-    await _user(container, "asha@example.in", Role.VIEWER)
-    token = _login(client, "asha@example.in")
-    me = client.get(f"{AUTH}/me", headers=_bearer(token)).json()
-    assert (me["email"], me["roles"], me["db_role"]) == (
-        "asha@example.in",
-        ["viewer"],
-        "harness_ro",
-    )
+@pytest.mark.parametrize(
+    ("body", "status", "detail"),
+    [
+        ({"userId": "emp1", "password": "wrong"}, 401, "wrong user id or password"),
+        ({"userId": "nobody", "password": "x"}, 401, "wrong user id or password"),
+        ({"userId": "emp4", "password": "pw-other"}, 403, "none of the roles this app requires"),
+        ({"userId": "", "password": "x"}, 422, None),
+        ({"userId": "emp1", "password": "x" * 257}, 422, None),
+        ({"email": "a@b.c", "password": "x"}, 422, None),
+    ],
+)
+def test_refusals(
+    client: TestClient, body: dict[str, str], status: int, detail: str | None
+) -> None:
+    response = client.post(f"{AUTH}/sessions", json=body)
+    assert response.status_code == status
+    if detail:
+        assert detail in response.json()["detail"]
+    assert "set-cookie" not in response.headers
 
-    refreshed = client.post(f"{AUTH}/refresh")  # the cookie jar sends the refresh cookie
-    assert refreshed.status_code == 200
+
+def test_too_many_failures_get_429_with_retry_after(client: TestClient, settings: Settings) -> None:
+    for _ in range(settings.auth.lockout_per_user):
+        client.post(f"{AUTH}/sessions", json={"userId": "emp2", "password": "wrong"})
+    locked = client.post(f"{AUTH}/sessions", json={"userId": "emp2", "password": "pw-bose"})
+    assert locked.status_code == 429
+    assert locked.headers["retry-after"] == str(settings.auth.lockout_window_s)
+
+
+def test_an_unreachable_login_service_is_503(client: TestClient, container: Container) -> None:
+    cast(InMemoryEnterpriseAuth, container.enterprise_auth).down = True
+    response = client.post(f"{AUTH}/sessions", json={"userId": "emp1", "password": "pw-owner"})
+    assert response.status_code == 503
+
+
+def test_logout_clears_the_cookie_and_ends_the_session(
+    client: TestClient, container: Container
+) -> None:
+    session_id = str(_login(client, BOSE)["session_id"])
+    response = client.delete(f"{AUTH}/session")
+    assert response.status_code == 204
     assert (
-        client.get(f"{AUTH}/me", headers=_bearer(refreshed.json()["access_token"])).status_code
-        == 200
+        "Max-Age=0" in response.headers["set-cookie"]
+        or "expires=" in response.headers["set-cookie"].lower()
     )
-
-    assert client.post(f"{AUTH}/logout").status_code == 204
-    assert client.post(f"{AUTH}/refresh").status_code == 401
-
-
-def test_refresh_without_a_session(client: TestClient) -> None:
-    assert client.post(f"{AUTH}/refresh").status_code == 401
+    assert "logout" in cast(InMemoryEnterpriseAuth, container.enterprise_auth).calls
+    assert client.get(f"{AUTH}/session", headers={"X-Session-Id": session_id}).status_code == 401
+    assert client.delete(f"{AUTH}/session").status_code == 204  # idempotent
 
 
-async def test_rate_limited_logins_get_429(
-    client: TestClient, container: Container, settings: Settings
+def test_a_session_the_enterprise_service_ended_is_401_after_the_period(
+    client: TestClient, container: Container
 ) -> None:
-    await _user(container, "asha@example.in", Role.VIEWER)
-    for _ in range(settings.auth.login_rate_per_min):
-        client.post(f"{AUTH}/login", json={"email": "asha@example.in", "password": "x" * 12})
-    response = client.post(f"{AUTH}/login", json={"email": "asha@example.in", "password": PASSWORD})
-    assert response.status_code == 429
-    assert int(response.headers["retry-after"]) > 0
+    _login(client, BOSE)
+    cast(InMemoryEnterpriseAuth, container.enterprise_auth).end("emp2")
+    cast(FakeClock, container.clock).advance(timedelta(hours=2))
+    assert client.get(f"{AUTH}/session").status_code == 401
 
 
-async def test_user_management_is_admin_only(client: TestClient, container: Container) -> None:
-    await _user(container, "asha@example.in", Role.VIEWER)
-    await _user(container, "root@example.in", Role.ADMIN)
-    viewer, admin = _login(client, "asha@example.in"), _login(client, "root@example.in")
-    assert client.get(f"{AUTH}/users", headers=_bearer(viewer)).status_code == 403
-
-    created = client.post(
-        f"{AUTH}/users",
-        headers=_bearer(admin),
-        json={
-            "email": "kabir@example.in",
-            "display_name": "Kabir",
-            "password": "temporary password",
-            "roles": ["domain_head"],
-            "domains": ["sales"],
-        },
+def test_people_and_role_mappings_are_admin_only(client: TestClient) -> None:
+    bose = {"X-Session-Id": str(_login(client, BOSE)["session_id"])}
+    owner = {"X-Session-Id": str(_login(client, OWNER)["session_id"])}
+    assert client.get(f"{AUTH}/users", headers=bose).status_code == 403
+    people = client.get(f"{AUTH}/users", headers=owner).json()
+    assert sorted(p["display_name"] for p in people) == ["Asha Patil", "Ravi Kumar"]
+    assert all(p["user_id"].startswith("u:") for p in people)
+    assert client.get(f"{AUTH}/role-mappings", headers=bose).status_code == 403
+    changed = client.put(
+        f"{AUTH}/role-mappings/viewer", json={"db_role": "harness_viewer"}, headers=owner
     )
-    assert created.status_code == 201, created.text
-    kabir = created.json()
-    assert kabir["must_change_password"] is True
-    assert "password_hash" not in kabir
-
-    duplicate = client.post(
-        f"{AUTH}/users",
-        headers=_bearer(admin),
-        json={
-            "email": "KABIR@example.in",
-            "display_name": "K",
-            "password": "x" * 12,
-            "roles": ["viewer"],
-        },
-    )
-    assert duplicate.status_code == 409
-
-    weak = client.post(
-        f"{AUTH}/users",
-        headers=_bearer(admin),
-        json={
-            "email": "z@example.in",
-            "display_name": "Z",
-            "password": "short",
-            "roles": ["viewer"],
-        },
-    )
-    assert weak.status_code == 422
-
-    patched = client.patch(
-        f"{AUTH}/users/{kabir['user_id']}", headers=_bearer(admin), json={"is_active": False}
-    )
-    assert patched.json()["is_active"] is False
-    emails = [u["email"] for u in client.get(f"{AUTH}/users", headers=_bearer(admin)).json()]
-    assert emails == ["asha@example.in", "kabir@example.in", "root@example.in"]
-    assert client.patch(f"{AUTH}/users/nobody", headers=_bearer(admin), json={}).status_code == 404
+    assert changed.json()["mappings"] == {"viewer": "harness_viewer"}
+    assert client.get(f"{AUTH}/session", headers=bose).json()["db_role"] == "harness_viewer"
 
 
-async def test_admin_cannot_lock_themselves_out(client: TestClient, container: Container) -> None:
-    await _user(container, "root@example.in", Role.ADMIN)
-    admin = _login(client, "root@example.in")
-    me = client.get(f"{AUTH}/me", headers=_bearer(admin)).json()
-    response = client.patch(
-        f"{AUTH}/users/{me['user_id']}", headers=_bearer(admin), json={"roles": ["viewer"]}
-    )
-    assert response.status_code == 409
+def test_nobody_can_be_created_or_given_a_password_here(client: TestClient) -> None:
+    owner = {"X-Session-Id": str(_login(client, OWNER)["session_id"])}
+    for method, path in (
+        ("POST", "/users"),
+        ("PATCH", "/users/u:x"),
+        ("POST", "/users/u:x/password"),
+        ("POST", "/password"),
+        ("POST", "/login"),
+        ("POST", "/refresh"),
+        ("GET", "/me"),
+    ):
+        assert client.request(method, f"{AUTH}{path}", headers=owner, json={}).status_code in {
+            404,
+            405,
+        }, path
 
 
-async def test_role_mappings(client: TestClient, container: Container) -> None:
-    await _user(container, "root@example.in", Role.ADMIN)
-    admin = _login(client, "root@example.in")
-    body = client.put(
-        f"{AUTH}/role-mappings/viewer", headers=_bearer(admin), json={"db_role": "sales_reader"}
-    ).json()
-    assert body == {"default_db_role": "harness_ro", "mappings": {"viewer": "sales_reader"}}
-    cleared = client.put(
-        f"{AUTH}/role-mappings/viewer", headers=_bearer(admin), json={"db_role": None}
-    )
-    assert cleared.json()["mappings"] == {}
-
-
-def test_bootstrap_admin_is_created_at_startup(settings: Settings, telemetry: Telemetry) -> None:
-
-    configured = settings.model_copy(
-        update={
-            "auth": settings.auth.model_copy(
-                update={
-                    "bootstrap_admin_email": "root@example.in",
-                    "bootstrap_admin_password": SecretStr("bootstrap password"),
-                }
-            )
-        }
-    )
-    container = build_container(configured, telemetry=telemetry)
-    with TestClient(create_app(container=container)) as client:
-        token = _login(client, "root@example.in", "bootstrap password")
-        me = client.get(f"{AUTH}/me", headers=_bearer(token)).json()
-        assert me["roles"] == ["admin"]
-        assert me["must_change_password"] is True
-
-
-def test_no_bootstrap_admin_without_startup_writes(
-    settings: Settings, telemetry: Telemetry
-) -> None:
-    configured = settings.model_copy(
-        update={
-            "auth": settings.auth.model_copy(
-                update={
-                    "bootstrap_admin_email": "root@example.in",
-                    "bootstrap_admin_password": SecretStr("bootstrap password"),
-                }
-            ),
-            "stores": settings.stores.model_copy(update={"meta_db_startup_writes": False}),
-        }
-    )
-    container = build_container(configured, telemetry=telemetry)
-    with TestClient(create_app(container=container)) as client:
-        users = client.portal.call(container.stores.users.list_users)  # type: ignore[union-attr]
-    assert users == ()  # in production the deployment SQL creates the first admin
-
-
-def test_store_adapter_comes_from_settings(settings: Settings) -> None:
-    from app.stores import UnknownStoreAdapterError, available_store_adapters
-    from harness.core import InMemoryStores
-
-    assert "memory" in available_store_adapters()
-    assert isinstance(build_container(settings).stores, InMemoryStores)
-    missing = settings.model_copy(
-        update={
-            "stores": settings.stores.model_copy(
-                update={
-                    "meta_db_adapter": "nosuch",
-                    "meta_db_host": "db",
-                    "meta_db_database": "t2s_meta",
-                }
-            )
-        }
-    )
-    with pytest.raises(UnknownStoreAdapterError, match="nosuch is not installed"):
-        build_container(missing)
+def test_the_api_needs_a_session(client: TestClient) -> None:
+    assert client.get("/api/v1/admin/policy").status_code == 401
+    garbage = client.get("/api/v1/admin/policy", headers={"X-Session-Id": "not-a-session"})
+    assert garbage.status_code == 401
+    assert garbage.json()["detail"] == "not logged in or the session ended"

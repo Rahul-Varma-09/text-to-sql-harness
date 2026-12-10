@@ -8,8 +8,9 @@ Each simulated user asks its share of the profile's questions one after another 
 profile's think time between), all users at once, through ``POST <prefix>ROUTE_ASK``; a
 question's latency is the time until its stream's ``done`` event. The runner authenticates
 as a load-test principal of its own (``load-<run id>``, the profile's roles and database
-role), signing its access token with the settings' key in memory: run it only where you
-hold that key, against that environment. With an admin token minted the same way it then
+role) through a session it opens directly in that environment's session store (META_DB,
+which the API shares), sent as ``X-Session-Id``: run it only where you hold the store's
+credentials, against that environment. With an admin session opened the same way it then
 reads the run's own spend from the cost report (``ROUTE_ADMIN``/costs, P10.5).
 
 The report (``LoadReport``) gives throughput, latency percentiles, outcomes, errors and the
@@ -25,7 +26,7 @@ import statistics
 import sys
 import time
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -36,10 +37,11 @@ import httpx
 import yaml
 from pydantic import Field, PositiveInt
 
+from app.container import build_container
+from app.dependencies import SESSION_HEADER
 from app.routers.admin import costs_path
-from harness.auth import AccessTokens
 from harness.config import Settings, load_settings
-from harness.core import CoreModel, Principal, PrincipalKind, Role, SystemClock
+from harness.core import CoreModel, Principal, PrincipalKind, Role
 
 log = logging.getLogger(__name__)
 
@@ -109,6 +111,10 @@ class LoadReport(CoreModel):
         return all(c.passed for c in self.checks)
 
 
+SessionIssuer = Callable[[Principal], Awaitable[str]]
+"""Opens a session for a principal where the API reads sessions; returns its id."""
+
+
 def load_profile(path: Path) -> LoadProfile:
     return LoadProfile.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
@@ -129,7 +135,7 @@ async def _ask(
     outcome: str | None = None
     try:
         async with client.stream(
-            "POST", url, json={"question": question}, headers={"Authorization": f"Bearer {token}"}
+            "POST", url, json={"question": question}, headers={SESSION_HEADER: token}
         ) as response:
             if response.status_code != 200:
                 await response.aread()
@@ -154,11 +160,12 @@ async def run_load(
     settings: Settings,
     *,
     client: httpx.AsyncClient,
+    issue: SessionIssuer,
     cost_settle_s: float = COST_SETTLE_S,
 ) -> LoadReport:
-    """Run ``profile`` with ``client`` (its base URL is the API's) and measure it."""
+    """Run ``profile`` with ``client`` (its base URL is the API's) and measure it.
+    ``issue`` opens a session for a principal in the API's session store."""
     run_id = uuid4().hex[:12]
-    tokens = AccessTokens(settings.auth, settings.app, SystemClock())
     me = Principal(
         subject_id=f"load-{run_id}",
         kind=PrincipalKind.USER,
@@ -166,7 +173,7 @@ async def run_load(
         roles=profile.principal.roles,
         db_role=profile.principal.db_role,
     )
-    token = tokens.issue(me)
+    token = await issue(me)
     prefix = f"{settings.api.base_path}/{settings.api.version}"
     ask_url = f"{prefix}{settings.routes.ask}"
 
@@ -191,7 +198,7 @@ async def run_load(
     await asyncio.gather(*(user(i) for i in range(profile.users)))
     duration = time.monotonic() - started
 
-    billed, listed = await _run_cost(client, settings, tokens, me, prefix, cost_settle_s)
+    billed, listed = await _run_cost(client, settings, issue, me, prefix, cost_settle_s)
     requests = len(latencies)
     answered = outcomes.get("answered", 0)
     ordered = sorted(latencies)
@@ -225,7 +232,7 @@ async def run_load(
 async def _run_cost(
     client: httpx.AsyncClient,
     settings: Settings,
-    tokens: AccessTokens,
+    issue: SessionIssuer,
     me: Principal,
     prefix: str,
     settle_s: float,
@@ -236,7 +243,7 @@ async def _run_cost(
     try:
         response = await client.get(
             f"{prefix}{settings.routes.admin}{costs_path()}",
-            headers={"Authorization": f"Bearer {tokens.issue(admin)}"},
+            headers={SESSION_HEADER: await issue(admin)},
         )
     except httpx.HTTPError as exc:
         log.warning("the cost report could not be read: %s", type(exc).__name__)
@@ -328,7 +335,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         async with httpx.AsyncClient(
             base_url=base_url, timeout=profile.timeout_s, limits=limits
         ) as client:
-            return await run_load(profile, settings, client=client)
+            container = build_container(settings)
+            await container.stores.open()  # the API's session store (META_DB), shared
+            try:
+                return await run_load(profile, settings, client=client, issue=container.auth.issue)
+            finally:
+                await container.close_stores()
 
     report = asyncio.run(go())
     REPORT_DIR.mkdir(parents=True, exist_ok=True)

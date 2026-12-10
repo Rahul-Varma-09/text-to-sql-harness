@@ -7,8 +7,7 @@ import { Card, EmptyState, Loading, PageHeader } from "../ui";
 import { useAuth } from "./AuthProvider";
 import type { Role } from "./types";
 
-/** Signed-in users only; anyone else goes to the login page and comes back afterwards. A
- * user who must change their password is held on the account page until they do. */
+/** Signed-in users only; anyone else goes to the login page and comes back afterwards. */
 export function RequireAuth({ children }: { children: ReactNode }) {
   const auth = useAuth();
   const { uiRoutes } = useConfig();
@@ -22,9 +21,6 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   }
   if (auth.status === "anonymous" || !auth.me) {
     return <Navigate to={uiRoutes.login} replace state={{ from: location.pathname }} />;
-  }
-  if (auth.me.must_change_password && location.pathname !== uiRoutes.account) {
-    return <Navigate to={uiRoutes.account} replace />;
   }
   return children;
 }

@@ -26,7 +26,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Final
+from typing import Final, cast
 
 import httpx
 import uvicorn
@@ -38,7 +38,13 @@ from starlette.types import Scope
 from app.container import Container, build_container
 from app.factory import api_prefix, create_app
 from harness.config import Settings, load_settings, recording_environ
-from harness.core import FakeClock, InMemoryCacheStore, InMemoryStores, InMemoryVectorStore, Role
+from harness.core import (
+    FakeClock,
+    InMemoryCacheStore,
+    InMemoryEnterpriseAuth,
+    InMemoryStores,
+    InMemoryVectorStore,
+)
 from harness.memory import SessionMemory
 from harness.query import Planner, ResultCache, SemanticCache
 from testkit.cube import seed_catalog
@@ -51,13 +57,14 @@ READY_TIMEOUT_S: Final = 60.0
 
 @dataclass(frozen=True)
 class Account:
-    email: str
+    user_id: str
+    """The enterprise login id."""
     password: str
     display_name: str
 
 
-VIEWER: Final = Account("asha@example.test", "e2e-only-Viewer-7xQ", "Asha Rao")
-"""A test user that exists only in this in-memory store, for this run."""
+VIEWER: Final = Account("e2e-viewer", "e2e-only-Viewer-7xQ", "Asha Rao")
+"""A business user (bose_analyst) the in-memory enterprise service knows, for this run."""
 
 
 def e2e_settings() -> Settings:
@@ -67,9 +74,6 @@ def e2e_settings() -> Settings:
     return base.model_copy(
         update={
             "stores": base.stores.model_copy(update={"meta_db_adapter": "memory"}),
-            "auth": base.auth.model_copy(
-                update={"bootstrap_admin_email": None, "bootstrap_admin_password": None}
-            ),
         }
     )
 
@@ -101,11 +105,11 @@ async def e2e_container(settings: Settings) -> Container:
     )
     await container.regenerate_cube_model()
     await container.cards.refresh_all()  # before any question, so retrieval is the same
-    await container.auth.create_user(
-        email=VIEWER.email,
-        display_name=VIEWER.display_name,
-        password=VIEWER.password,
-        roles=frozenset({Role.VIEWER}),
+    cast(InMemoryEnterpriseAuth, container.enterprise_auth).add(
+        VIEWER.user_id,
+        VIEWER.password,
+        ["clairvoyant-ai:bose_analyst"],
+        full_name=VIEWER.display_name,
     )
     return container
 

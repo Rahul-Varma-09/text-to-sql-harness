@@ -179,6 +179,8 @@ def _public_models() -> list[type[BaseModel]]:
         if isinstance(obj := getattr(core, name), type)
         and issubclass(obj, BaseModel)
         and obj is not core.CoreModel
+        # the enterprise service's answer: read leniently, extra fields ignored
+        and obj not in {core.RoleGrant, core.EnterpriseProfile}
     ]
 
 

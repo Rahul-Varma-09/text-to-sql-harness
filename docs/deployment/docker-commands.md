@@ -59,7 +59,7 @@ grants: create the app's logins and grants yourselves.
 | Every release | [sql/postgres_startup_rows.sql](sql/postgres_startup_rows.sql): registers new skill versions; safe to run again | none |
 
 ```bash
-psql -h <postgres-vm> -p 5432 -U <dba> -d postgres -v ON_ERROR_STOP=1 -v admin_email=<email> -v admin_password_hash=<hash> -f docs/deployment/sql/postgres.sql
+psql -h <postgres-vm> -p 5432 -U <dba> -d postgres -v ON_ERROR_STOP=1 -f docs/deployment/sql/postgres.sql
 ```
 
 ```bash
@@ -74,13 +74,10 @@ psql -h <postgres-vm> -p 5432 -U <dba> -d t2s_meta -v ON_ERROR_STOP=1 -f docs/de
 clickhouse-client --host <clickhouse-vm> --user <dba> --ask-password --multiquery < docs/deployment/sql/clickhouse.sql
 ```
 
-The two `admin_*` variables are optional and create the first administrator login (an app
-user, not a database user) only while no active administrator exists. Make the hash on the
-App VM; it prompts for the password and prints only the hash:
-
-```bash
-docker run --rm -it --env-file /etc/t2s/app.env <registry>/t2s-api:<tag> python -m app.password_hash
-```
+There are no app logins to create: people sign in with their enterprise user id and
+password through the login service (`AUTH_LOGIN_URL`, `AUTH_VALIDATE_URL`,
+`AUTH_LOGOUT_URL` in `app.env`), and `AUTH_ROLE_MAP` gives each enterprise role its harness
+roles. `AUTH_PSEUDONYM_KEY` and `GOV_TOKEN_SIGNING_KEY` are secrets.
 
 Connection settings:
 

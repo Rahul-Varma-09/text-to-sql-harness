@@ -55,13 +55,20 @@ def test_test_env_loads_with_typed_values() -> None:
 def test_example_loads_once_required_secret_is_supplied() -> None:
     """.env.example holds safe defaults: only the REQUIRED blanks need filling."""
     settings = load_settings(
-        REPO_ROOT / ".env.example", environ={"AUTH_JWT_SIGNING_KEY": SIGNING_KEY}
+        REPO_ROOT / ".env.example",
+        environ={
+            "AUTH_PSEUDONYM_KEY": SIGNING_KEY,
+            "GOV_TOKEN_SIGNING_KEY": SIGNING_KEY,
+            "AUTH_LOGIN_URL": "https://auth.example.test/login",
+            "AUTH_VALIDATE_URL": "https://auth.example.test/validate",
+            "AUTH_LOGOUT_URL": "https://auth.example.test/logout",
+        },
     )
     assert settings.app.env == "dev"
 
 
 def test_example_without_signing_key_fails() -> None:
-    assert "AUTH_JWT_SIGNING_KEY: is empty; it must be set" in _error(REPO_ROOT / ".env.example")
+    assert "AUTH_PSEUDONYM_KEY: is empty; it must be set" in _error(REPO_ROOT / ".env.example")
 
 
 def test_settings_are_immutable() -> None:
@@ -144,7 +151,7 @@ def test_unknown_key_in_file_fails(write_env: EnvWriter) -> None:
         ("TRACE_SAMPLE_RATE", "1.5"),
         ("UI_FEATURES", "chat,unknown"),
         ("UI_CURRENCY", "inr"),
-        ("AUTH_JWT_SIGNING_KEY", "short"),
+        ("AUTH_PSEUDONYM_KEY", "short"),
         ("VECTOR_HYBRID", "maybe"),
     ],
 )
@@ -269,7 +276,7 @@ def test_secrets_never_appear_in_repr_or_dump(write_env: EnvWriter) -> None:
     dsn_secret = "dsn-password-must-not-leak"
     source_secret = "source-password-must-not-leak"
     path = write_env(
-        AUTH_JWT_SIGNING_KEY=secret,
+        AUTH_PSEUDONYM_KEY=secret,
         META_DB_ADAPTER="postgres",
         META_DB_HOST="h",
         META_DB_DATABASE="db",
@@ -282,12 +289,12 @@ def test_secrets_never_appear_in_repr_or_dump(write_env: EnvWriter) -> None:
     assert secret not in rendered
     assert dsn_secret not in rendered
     assert source_secret not in rendered
-    assert settings.auth.jwt_signing_key.get_secret_value() == secret
+    assert settings.auth.pseudonym_key.get_secret_value() == secret
 
 
 def test_errors_never_echo_values(write_env: EnvWriter) -> None:
     secret = "tiny-secret"
-    assert secret not in _error(write_env(AUTH_JWT_SIGNING_KEY=secret))
+    assert secret not in _error(write_env(AUTH_PSEUDONYM_KEY=secret))
 
 
 def test_the_ingest_schedule_needs_five_cron_fields(write_env: Callable[..., Path]) -> None:

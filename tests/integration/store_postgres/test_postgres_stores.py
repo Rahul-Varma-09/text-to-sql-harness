@@ -5,13 +5,13 @@ import asyncio
 import shutil
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
+from typing import cast
 from urllib.parse import urlsplit
 from uuid import uuid4
 
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 
 from adapter_store_postgres import (
     MIGRATIONS_DIR,
@@ -31,6 +31,7 @@ from harness.core import (
     EventStore,
     FindingStore,
     ForecastStore,
+    InMemoryEnterpriseAuth,
     SkillStore,
     UserStore,
 )
@@ -55,7 +56,8 @@ INFRA = load_infra_env()
 REPO_ROOT = Path(__file__).resolve().parents[3]
 APP_TABLES = (
     "artifact_evidence, artifact_revisions, artifacts, column_profiles, catalog_columns, "
-    "catalog_objects, ingest_runs, catalog_sources, refresh_sessions, db_role_mappings, users, "
+    "catalog_objects, ingest_runs, catalog_sources, auth_sessions, login_failures, "
+    "db_role_mappings, users, "
     "audit_log, findings, forecasts, skill_versions"
 )
 
@@ -106,7 +108,7 @@ async def test_migrations_apply_roll_back_and_reapply(database: str) -> None:
 
     applied = await migrator.up()
     assert [m.label for m in applied] == labels
-    assert {"users", "refresh_sessions", "catalog_objects", "artifact_evidence", "audit_log"} <= (
+    assert {"users", "auth_sessions", "catalog_objects", "artifact_evidence", "audit_log"} <= (
         _tables(database)
     )
     assert await migrator.pending() == []
@@ -277,38 +279,34 @@ def _app_settings(dsn: str) -> Settings:
             "stores": settings.stores.model_copy(
                 update={"meta_db_database": urlsplit(dsn).path.lstrip("/")}
             ),
-            "auth": settings.auth.model_copy(
-                update={
-                    "bootstrap_admin_email": "root@example.in",
-                    "bootstrap_admin_password": SecretStr("bootstrap password"),
-                }
-            ),
         }
     )
 
 
-def test_users_survive_an_app_restart(database: str) -> None:
+def _app(settings: Settings) -> TestClient:
+    container = build_container(settings)
+    cast(InMemoryEnterpriseAuth, container.enterprise_auth).add(
+        "emp1", "pw-owner", ["clairvoyant-ai:appowner"], full_name="Asha Patil"
+    )
+    return TestClient(create_app(container=container))
+
+
+def test_sessions_and_people_survive_an_app_restart(database: str) -> None:
     asyncio.run(Migrator(database).up())
     settings = _app_settings(database)
-    login = {"email": "root@example.in", "password": "bootstrap password"}
 
-    with TestClient(create_app(container=build_container(settings))) as first:
-        token = first.post("/api/v1/auth/login", json=login).json()["access_token"]
-        first.post(
-            "/api/v1/auth/password",
-            headers={"Authorization": f"Bearer {token}"},
-            json={"current_password": "bootstrap password", "new_password": "a lasting password"},
-        ).raise_for_status()
+    with _app(settings) as first:
+        login = first.post("/api/v1/auth/sessions", json={"userId": "emp1", "password": "pw-owner"})
+        assert login.status_code == 201, login.text
+        session_id = login.json()["session_id"]
 
-    # a new process: the bootstrap admin is not recreated, the changed password still works
-    with TestClient(create_app(container=build_container(settings))) as second:
-        assert second.post("/api/v1/auth/login", json=login).status_code == 401
-        relogin = second.post(
-            "/api/v1/auth/login",
-            json={"email": "root@example.in", "password": "a lasting password"},
-        )
-        assert relogin.status_code == 200
-        me = second.get(
-            "/api/v1/auth/me", headers={"Authorization": f"Bearer {relogin.json()['access_token']}"}
-        ).json()
-        assert (me["roles"], me["must_change_password"]) == (["admin"], False)
+    # a new process: the session opened by the first still works, and the person is listed
+    with _app(settings) as second:
+        headers = {"X-Session-Id": session_id}
+        me = second.get("/api/v1/auth/session", headers=headers)
+        assert me.status_code == 200, me.text
+        assert me.json()["full_name"] == "Asha Patil"
+        people = second.get("/api/v1/auth/users", headers=headers).json()
+        assert [p["display_name"] for p in people] == ["Asha Patil"]
+        assert second.delete("/api/v1/auth/session", headers=headers).status_code == 204
+        assert second.get("/api/v1/auth/session", headers=headers).status_code == 401

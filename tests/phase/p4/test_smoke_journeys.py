@@ -50,7 +50,7 @@ def base_url(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
 
 def sign_in(page: Page) -> None:
     page.goto("/")
-    page.get_by_label("Email").fill(VIEWER.email)
+    page.get_by_label("User ID").fill(VIEWER.user_id)
     page.get_by_label("Password").fill(VIEWER.password)
     page.get_by_role("button", name=re.compile("sign in", re.I)).click()
     expect(page.get_by_role("heading", name="Chat", level=1)).to_be_visible()

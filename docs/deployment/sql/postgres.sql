@@ -6,10 +6,8 @@
 --   (MEMORY_DB_DATABASE); no tables yet, the event log lives in the metadata database.
 -- No database users or roles are created here.
 --
--- Run from this folder as a role allowed to create databases (the admin variables are
--- optional; see postgres_startup_rows.sql):
---   psql -h <pg-host> -p 5432 -U <dba> -d postgres -v ON_ERROR_STOP=1 \
---        -v admin_email=<email> -v admin_password_hash=<hash> -f postgres.sql
+-- Run from this folder as a role allowed to create databases:
+--   psql -h <pg-host> -p 5432 -U <dba> -d postgres -v ON_ERROR_STOP=1 -f postgres.sql
 
 CREATE DATABASE t2s_meta ENCODING 'UTF8' TEMPLATE template0;
 CREATE DATABASE t2s_memory ENCODING 'UTF8' TEMPLATE template0;
@@ -312,6 +310,50 @@ CREATE TABLE skill_versions (
 CREATE UNIQUE INDEX skill_versions_one_active ON skill_versions (name) WHERE status = 'active';
 
 INSERT INTO schema_migrations (version, name, checksum) VALUES (9, 'skills', '2f63ee3c9cff08775d46f9e661be257b6cac145a6c466ecffc91a3f61beee8b2');
+
+-- ---------------------------------------------------------------- 0010_enterprise_auth
+-- Login through the enterprise auth service (harness.auth.sessions): no users or passwords
+-- are kept any more. People are recorded by pseudonym when they log in; sessions hold the
+-- enterprise token server side under a hash of the session id.
+
+DROP TABLE refresh_sessions;
+DROP TABLE users;
+
+CREATE TABLE users (
+    user_id       text        PRIMARY KEY,
+    display_name  text        NOT NULL,
+    roles         text[]      NOT NULL,
+    domains       text[]      NOT NULL DEFAULT '{}',
+    last_login_at timestamptz NOT NULL
+);
+
+CREATE TABLE auth_sessions (
+    id_hash          text        PRIMARY KEY,
+    user_id          text        NOT NULL,
+    login_id         text        NOT NULL,
+    display_name     text        NOT NULL,
+    profile          jsonb       NOT NULL,
+    roles            text[]      NOT NULL,
+    domains          text[]      NOT NULL DEFAULT '{}',
+    granted_by       text        NOT NULL,
+    token            text        NOT NULL,
+    logged_in_at     timestamptz NOT NULL,
+    last_used_at     timestamptz NOT NULL,
+    refresh_at       timestamptz NOT NULL,
+    refreshed_at     timestamptz,
+    refreshing_until timestamptz,
+    db_role          text,
+    version          integer     NOT NULL DEFAULT 0 CHECK (version >= 0)
+);
+CREATE INDEX auth_sessions_last_used ON auth_sessions (last_used_at);
+
+CREATE TABLE login_failures (
+    key text        NOT NULL,
+    at  timestamptz NOT NULL
+);
+CREATE INDEX login_failures_key_at ON login_failures (key, at);
+
+INSERT INTO schema_migrations (version, name, checksum) VALUES (10, 'enterprise_auth', '589c014f0da650af273f7cb457eb345f9d1d39eeec769fc6a4583cbb29b2ff98');
 
 COMMIT;
 

@@ -13,6 +13,7 @@ from app.factory import create_app
 from harness.config import Settings, SourceSettings
 from harness.core import ConnectionCheck, FakeClock, Role, SourceAdapter
 from harness.observability import Telemetry
+from testkit.sessions import person, session_headers
 
 PASSWORD = "Sup3r-s3cret-pw"
 LOGIN = f"harness_ro:{PASSWORD}@ch.internal:8123"
@@ -61,12 +62,7 @@ def client(container: Container) -> Iterator[TestClient]:
 
 
 async def _token(container: Container, *roles: Role) -> dict[str, str]:
-    email = f"{roles[0].value}@example.in"
-    await container.auth.create_user(
-        email=email, display_name="X", password="correct horse battery", roles=frozenset(roles)
-    )
-    pair = await container.auth.login(email, "correct horse battery", client=email)
-    return {"Authorization": f"Bearer {pair.access_token}"}
+    return await session_headers(container, person(roles[0].value, *roles))
 
 
 async def test_only_engineers_and_admins(client: TestClient, container: Container) -> None:

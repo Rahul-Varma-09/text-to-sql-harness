@@ -50,7 +50,13 @@ async def _run(lab: Lab, profile: LoadProfile) -> LoadReport:
     app = create_app(container=lab.container)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://load.test") as client:
-        return await run_load(profile, lab.container.settings, client=client, cost_settle_s=0)
+        return await run_load(
+            profile,
+            lab.container.settings,
+            client=client,
+            issue=lab.container.auth.issue,
+            cost_settle_s=0,
+        )
 
 
 async def test_a_profile_runs_and_is_judged(lab: Lab) -> None:

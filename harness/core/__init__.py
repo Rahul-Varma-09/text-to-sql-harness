@@ -30,6 +30,7 @@ from harness.core.fakes.catalog import InMemoryCatalogStore
 from harness.core.fakes.clock import FakeClock
 from harness.core.fakes.compiler import FakeQueryCompiler
 from harness.core.fakes.delivery import InMemoryDigestSender, InMemoryTicketSink
+from harness.core.fakes.enterprise_auth import InMemoryEnterpriseAuth
 from harness.core.fakes.events import InMemoryEventStore
 from harness.core.fakes.findings import InMemoryFindingStore
 from harness.core.fakes.forecasts import InMemoryForecastStore
@@ -93,6 +94,16 @@ from harness.core.ports.delivery import (
     TicketRef,
     TicketSink,
 )
+from harness.core.ports.enterprise_auth import (
+    AUTH_ENTRY_POINT_GROUP,
+    AuthUnavailableError,
+    EnterpriseAuth,
+    EnterpriseLogin,
+    EnterpriseProfile,
+    LoginRefusedError,
+    RoleGrant,
+    SessionEndedError,
+)
 from harness.core.ports.events import NEW_STREAM, EventStore
 from harness.core.ports.findings import NO_VERDICT, FindingPage, FindingQuery, FindingStore
 from harness.core.ports.forecasts import ForecastStore, ForecastSummary, StoredForecast
@@ -146,7 +157,7 @@ from harness.core.ports.usage import (
     set_usage_scope,
     usage_scope,
 )
-from harness.core.ports.users import RefreshSession, UserRecord, UserStore
+from harness.core.ports.users import LoginSession, UserRecord, UserStore
 from harness.core.ports.vector import (
     VECTORS_ENTRY_POINT_GROUP,
     SearchHit,
@@ -216,6 +227,7 @@ PORTS = (
 """Every port Protocol. P0.4 provides an in-memory fake and a contract suite for each."""
 
 __all__ = [
+    "AUTH_ENTRY_POINT_GROUP",
     "CACHES_ENTRY_POINT_GROUP",
     "COMPILERS_ENTRY_POINT_GROUP",
     "EMAIL",
@@ -245,6 +257,7 @@ __all__ = [
     "ArtifactStatus",
     "AuditEntry",
     "AuditLog",
+    "AuthUnavailableError",
     "Budget",
     "CacheStore",
     "Cardinality",
@@ -266,6 +279,9 @@ __all__ = [
     "DimensionType",
     "Disposition",
     "DottedName",
+    "EnterpriseAuth",
+    "EnterpriseLogin",
+    "EnterpriseProfile",
     "Entity",
     "Event",
     "EventDraft",
@@ -299,6 +315,7 @@ __all__ = [
     "InMemoryCacheStore",
     "InMemoryCatalogStore",
     "InMemoryDigestSender",
+    "InMemoryEnterpriseAuth",
     "InMemoryEventStore",
     "InMemoryFindingStore",
     "InMemoryForecastStore",
@@ -322,6 +339,8 @@ __all__ = [
     "LlmTier",
     "LlmUnavailableError",
     "LlmUsage",
+    "LoginRefusedError",
+    "LoginSession",
     "Measure",
     "MeasureKind",
     "Member",
@@ -347,18 +366,19 @@ __all__ = [
     "QueryPlan",
     "QueryResult",
     "Receipt",
-    "RefreshSession",
     "RelativeRange",
     "ReplayMissError",
     "ResolvedWindow",
     "Responder",
     "ResultColumn",
     "Role",
+    "RoleGrant",
     "RunStatus",
     "Scalar",
     "SearchHit",
     "SemanticModel",
     "SemanticStore",
+    "SessionEndedError",
     "SkillStatus",
     "SkillStore",
     "SkillVersion",

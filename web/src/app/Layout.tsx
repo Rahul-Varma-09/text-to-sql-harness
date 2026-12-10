@@ -113,7 +113,7 @@ function useCurrent(features: FeatureModule[]): { group: string; label: string }
   const feature = features.find((f) => pathname === uiRoutes[f.key] || pathname.startsWith(`${uiRoutes[f.key]}/`));
   if (feature) return { group: feature.group, label: feature.label };
   if (pathname === uiRoutes.status) return { group: "Administration", label: "Status" };
-  if (pathname === uiRoutes.account) return { group: "Account", label: "Password" };
+  if (pathname === uiRoutes.account) return { group: "Account", label: "Profile" };
   return null;
 }
 
@@ -161,7 +161,7 @@ function TopBar({
   const config = useConfig();
   const auth = useAuth();
   const current = useCurrent(features);
-  const name = auth.me?.display_name ?? "Account";
+  const name = auth.me?.full_name ?? "Account";
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-surface/90 px-3 shadow-xs backdrop-blur sm:gap-4 sm:px-6">
       {menu && (
@@ -205,7 +205,7 @@ function TopBar({
           </span>
           <span className="hidden flex-col leading-tight md:flex">
             <span className="text-sm font-medium text-fg">{name}</span>
-            <span className="text-xs text-muted">{auth.me?.roles.join(", ").replaceAll("_", " ")}</span>
+            <span className="text-xs text-muted">{auth.me?.app_roles.join(", ").replaceAll("_", " ")}</span>
           </span>
         </NavLink>
         <button

@@ -16,6 +16,7 @@ from harness.core import FakeLlmClient, Role, StoredForecast
 from harness.forecast.explain import PURPOSE
 from harness.observability import Telemetry
 from testkit.forecast_runs import CITY, STATE, weekly_revenue
+from testkit.sessions import person, session_headers_now
 
 PASSWORD = "correct horse battery"
 BAD = "not json"  # the explainer falls back to its template
@@ -43,19 +44,7 @@ class Api:
         return self.client.portal.call(fn)  # type: ignore[union-attr]
 
     def add(self, name: str, *roles: Role) -> None:
-        email = f"{name}@example.in"
-        c = self.container
-        self.call(
-            lambda: c.auth.create_user(
-                email=email,
-                display_name=name,
-                password=PASSWORD,
-                roles=frozenset(roles),
-                domains=frozenset(),
-            )
-        )
-        pair = self.call(lambda: c.auth.login(email, PASSWORD, client=email))
-        self.headers[name] = {"Authorization": f"Bearer {pair.access_token}"}
+        self.headers[name] = session_headers_now(self.container, person(name, *roles))
 
     def publish(self) -> None:
         async def store() -> None:

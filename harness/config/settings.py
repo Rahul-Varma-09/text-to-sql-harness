@@ -66,11 +66,6 @@ RoutePath = Annotated[str, Field(pattern=r"^/[a-z0-9][a-z0-9.-]*$")]
 SigningKey = Annotated[
     SecretStr, BeforeValidator(_required), AfterValidator(_min_secret_length(32))
 ]
-OptionalSigningKey = Annotated[
-    SecretStr | None,
-    BeforeValidator(_blank_to_none),
-    AfterValidator(lambda v: v if v is None else _min_secret_length(32)(v)),
-]
 
 UiFeature = Literal[
     "chat",
@@ -158,46 +153,87 @@ class RouteSettings(BaseModel):
         return self
 
 
+def _role_map(value: object) -> object:
+    """``resource:role=harness_role+harness_role;...`` to a mapping (whitespace ignored)."""
+    if not isinstance(value, str):
+        return value
+    mapping: dict[str, tuple[str, ...]] = {}
+    for entry in (e.strip() for e in value.split(";")):
+        if not entry:
+            continue
+        pair, eq, roles = entry.partition("=")
+        if not eq:
+            raise ValueError(f"{entry!r}: write resource:role=harness_role+harness_role")
+        mapping[pair.strip()] = tuple(r.strip() for r in roles.split("+") if r.strip())
+    return mapping
+
+
+RolePair = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9._-]*:([a-z0-9][a-z0-9._-]*|\*)$")]
+
+
 class AuthSettings(BaseModel):
+    """Login through the enterprise auth service: it checks the password and names the
+    user's ``resource:role`` pairs; the harness keeps the token server side and gives the
+    browser only an HttpOnly session cookie (docs/runbook, "How Authentication Works Today").
+    Nobody is created in the harness: who may log in, and as what, is ``AUTH_ROLE_MAP``."""
+
     model_config = section("AUTH_")
 
-    provider: Literal["internal"]
-    jwt_signing_key: SigningKey
-    jwt_algorithm: Literal["HS256", "HS384", "HS512"]
-    access_ttl_s: PositiveInt
-    refresh_ttl_s: PositiveInt
-    password_hash: Literal["argon2id"]
-    password_min_length: Annotated[int, Field(ge=8)]
-    max_failed_logins: PositiveInt
-    lockout_s: PositiveInt
-    login_rate_per_min: PositiveInt
-    bootstrap_admin_email: OptionalStr
-    bootstrap_admin_password: OptionalSecret
-    refresh_cookie_name: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]+$")]
+    adapter: Literal["enterprise", "memory"]
+    """``enterprise``: the HTTP service at the URLs below. ``memory``: logins registered in
+    process, for tests only (refused outside APP_ENV=dev)."""
+    login_url: OptionalStr
+    validate_url: OptionalStr
+    logout_url: OptionalStr
+    token_header: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]+$")]
+    """The header carrying the enterprise token (``ca_token``)."""
+    request_timeout_s: PositiveFloat
+    role_map: Annotated[
+        dict[RolePair, tuple[Role, ...]], BeforeValidator(_role_map), Field(min_length=1)
+    ]
+    """Enterprise ``resource:role`` (lower case; ``resource:*`` is any role of it) to harness
+    roles. A login holding none of these pairs is refused (403)."""
+    session_hours: PositiveFloat
+    """How long a session is trusted before its token is re-validated (1.5)."""
+    session_max_hours: PositiveFloat
+    """A session unused this long ends, and the cookie expires after it (24)."""
+    cookie_name: Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]+$")]
+    cookie_secure: bool
+    """Send the session cookie over HTTPS only. Required outside APP_ENV=dev."""
+    lockout_per_user: PositiveInt
+    """Failed logins per user id in the window before further tries are refused (429)."""
+    lockout_per_client: PositiveInt
+    """Failed logins per client address in the window."""
+    lockout_window_s: PositiveInt
+    pseudonym_key: SigningKey
+    """HMAC key for user ids: ``u:`` + HMAC-SHA256(key, ``enterprise|<login id>``)[:24].
+    Logs, audit, conversations and costs hold only this pseudonym."""
     default_db_role: str
     """Database role for app roles with no mapping of their own."""
-    argon2_time_cost: PositiveInt
-    argon2_memory_kib: PositiveInt
-    argon2_parallelism: PositiveInt
 
     @model_validator(mode="after")
-    def _refresh_outlives_access(self) -> Self:
-        if self.refresh_ttl_s <= self.access_ttl_s:
-            raise ValueError("AUTH_REFRESH_TTL_S must be longer than AUTH_ACCESS_TTL_S")
+    def _urls(self) -> Self:
+        if self.adapter == "enterprise":
+            missing = [
+                f"AUTH_{k.upper()}"
+                for k in ("login_url", "validate_url", "logout_url")
+                if not getattr(self, k)
+            ]
+            if missing:
+                raise ValueError(f"AUTH_ADAPTER=enterprise needs {', '.join(missing)}")
         return self
 
     @model_validator(mode="after")
-    def _bootstrap_admin_complete(self) -> Self:
-        if (self.bootstrap_admin_email is None) != (self.bootstrap_admin_password is None):
-            raise ValueError(
-                "AUTH_BOOTSTRAP_ADMIN_EMAIL and AUTH_BOOTSTRAP_ADMIN_PASSWORD go together"
-            )
+    def _max_outlives_refresh(self) -> Self:
+        if self.session_max_hours <= self.session_hours:
+            raise ValueError("AUTH_SESSION_MAX_HOURS must be longer than AUTH_SESSION_HOURS")
         return self
 
     @model_validator(mode="after")
-    def _argon2_memory(self) -> Self:
-        if self.argon2_memory_kib < 8 * self.argon2_parallelism:
-            raise ValueError("AUTH_ARGON2_MEMORY_KIB must be at least 8 x AUTH_ARGON2_PARALLELISM")
+    def _roles_named(self) -> Self:
+        empty = [pair for pair, roles in self.role_map.items() if not roles]
+        if empty:
+            raise ValueError(f"AUTH_ROLE_MAP gives no harness role to {', '.join(empty)}")
         return self
 
 
@@ -815,9 +851,9 @@ class GovernanceSettings(BaseModel):
     sensitive field. Checked against the tools when the app starts."""
     default: Literal["deny", "allow"]
     """What happens when no policy rule matches a call. Production accepts only deny."""
-    token_signing_key: OptionalSigningKey
-    """Signs tool tokens (P6.4); unset: derived from AUTH_JWT_SIGNING_KEY (a different key,
-    so an access token never passes as a tool token or the other way round)."""
+    token_signing_key: SigningKey
+    """Signs tool tokens (P6.4)."""
+    token_algorithm: Literal["HS256", "HS384", "HS512"]
     token_ttl_s: PositiveInt
     """How long a tool token lives unless its issuer asks for less (or more, up to the max)."""
     token_max_ttl_s: PositiveInt
@@ -1072,6 +1108,20 @@ class Settings(BaseModel):
                 "APP_ENV=prod requires MEMORY_CACHE_URL: tool budgets, token revocations "
                 "and the kill switch must be shared by every process"
             )
+        if self.app.env != "dev" and self.auth.adapter == "memory":
+            raise ValueError("AUTH_ADAPTER=memory is for tests: APP_ENV=dev only")
+        if self.app.env != "dev" and not self.auth.cookie_secure:
+            raise ValueError("APP_ENV=staging/prod requires AUTH_COOKIE_SECURE=true")
+        if self.app.env == "prod":
+            plain = [
+                f"AUTH_{k.upper()}"
+                for k in ("login_url", "validate_url", "logout_url")
+                if (getattr(self.auth, k) or "").startswith("http://")
+            ]
+            if plain:
+                raise ValueError(
+                    f"APP_ENV=prod: passwords and tokens would cross plain HTTP: {', '.join(plain)}"
+                )
         if self.app.env == "prod":
             missing = self._unset_secrets()
             if missing:

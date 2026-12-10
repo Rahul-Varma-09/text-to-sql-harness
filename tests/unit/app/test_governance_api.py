@@ -13,10 +13,11 @@ from fastapi.testclient import TestClient
 from app.container import Container, build_container
 from app.factory import create_app
 from harness.config import Settings
-from harness.core import Budget, Principal, PrincipalKind, Role, TaskEnvelope, TaskResult, TaskToken
+from harness.core import Budget, Principal, Role, TaskEnvelope, TaskResult, TaskToken
 from harness.governance import ApprovalRequest, CapabilityToken
 from harness.observability import Telemetry
 from harness.orchestration import InProcessOrchestrator, TaskContext
+from testkit.sessions import person, session_headers_now
 
 PASSWORD = "correct horse battery"
 
@@ -47,22 +48,9 @@ class People:
 
     def add(self, name: str, *roles: Role) -> dict[str, str]:
         container: Container = self.client.app.state.container  # type: ignore[attr-defined]
-        email = f"{name}@example.in"
-        user = self.client.portal.call(  # type: ignore[union-attr]
-            lambda: container.auth.create_user(
-                email=email, display_name=name, password=PASSWORD, roles=frozenset(roles)
-            )
-        )
-        pair = self.client.portal.call(  # type: ignore[union-attr]
-            lambda: container.auth.login(email, PASSWORD, client=email)
-        )
-        self.headers[name] = {"Authorization": f"Bearer {pair.access_token}"}
-        self.principals[name] = Principal(
-            subject_id=user.user_id,
-            kind=PrincipalKind.USER,
-            display_name=name,
-            roles=frozenset(roles),
-        )
+        principal = person(name, *roles)
+        self.headers[name] = session_headers_now(container, principal)
+        self.principals[name] = principal
         return self.headers[name]
 
 

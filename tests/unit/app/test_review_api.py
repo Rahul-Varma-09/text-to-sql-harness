@@ -12,6 +12,7 @@ from app.factory import create_app
 from harness.config import Settings
 from harness.core import ArtifactDraft, ArtifactStatus, CatalogSource, EvidenceItem, Role
 from harness.observability import Telemetry
+from testkit.sessions import person, session_headers
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 
@@ -33,16 +34,8 @@ def review_path(settings: Settings) -> str:
 
 
 async def _token(container: Container, role: Role) -> dict[str, str]:
-    email = f"{role.value}@example.in"
-    await container.auth.create_user(
-        email=email,
-        display_name="X",
-        password="correct horse battery",
-        roles=frozenset({role}),
-        domains=frozenset({"operations"}) if role is Role.DOMAIN_HEAD else frozenset(),
-    )
-    pair = await container.auth.login(email, "correct horse battery", client=email)
-    return {"Authorization": f"Bearer {pair.access_token}"}
+    domains = {"operations"} if role is Role.DOMAIN_HEAD else set()
+    return await session_headers(container, person(role.value, role, domains=domains))
 
 
 async def _seed(container: Container) -> dict[str, str]:
@@ -121,8 +114,8 @@ async def test_rank_inspect_and_decide(
     ]
     approved = await container.stores.catalog.get_artifact(ids["fc join"])
     assert approved is not None
-    me = client.get(f"{settings_prefix(review_path)}/auth/me", headers=headers).json()
-    assert approved.updated_by == f"user:{me['user_id']}"
+    me = client.get(f"{settings_prefix(review_path)}/auth/session", headers=headers).json()
+    assert approved.updated_by == f"user:{me['subject_id']}"
     assert [i["subject"] for i in client.get(review_path, headers=headers).json()["items"]] == [
         "trip join"
     ]

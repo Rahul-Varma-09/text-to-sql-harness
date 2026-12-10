@@ -19,7 +19,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 TEST_ENV = REPO_ROOT / ".env.test"
 
 SECRETS = {
-    "AUTH_JWT_SIGNING_KEY": "j" * 40,
+    "AUTH_PSEUDONYM_KEY": "j" * 40,
     "GOV_TOKEN_SIGNING_KEY": "g" * 40,
     "LLM_API_KEY": "llm-secret-value",
     "MEMORY_CACHE_URL": "redis://cache:6379/0",
@@ -30,6 +30,11 @@ PROD = {
     "LLM_SMALL_MODEL": "small",
     "LLM_FRONTIER_MODEL": "big",
     "GOV_DEFAULT": "deny",
+    "AUTH_ADAPTER": "enterprise",
+    "AUTH_LOGIN_URL": "https://auth.example.test/login",
+    "AUTH_VALIDATE_URL": "https://auth.example.test/validate",
+    "AUTH_LOGOUT_URL": "https://auth.example.test/logout",
+    "AUTH_COOKIE_SECURE": "true",
 }
 
 
@@ -63,7 +68,7 @@ def _error(path: Path, environ: dict[str, str]) -> str:
 
 
 def test_secret_keys_are_the_secret_fields() -> None:
-    assert {"AUTH_JWT_SIGNING_KEY", "LLM_API_KEY", "META_DB_PASSWORD"} <= secret_keys()
+    assert {"AUTH_PSEUDONYM_KEY", "LLM_API_KEY", "META_DB_PASSWORD"} <= secret_keys()
     assert "APP_ENV" not in secret_keys()
     assert is_secret_key("SOURCE__DW_CH__PASSWORD")
     assert not is_secret_key("SOURCE__DW_CH__HOST")
@@ -79,15 +84,15 @@ def test_production_loads_secrets_from_the_secrets_dir(tmp_path: Path) -> None:
 
 def test_production_loads_secrets_from_the_environment(tmp_path: Path) -> None:
     settings = load_settings(_profile(tmp_path), environ=SECRETS)
-    assert settings.auth.jwt_signing_key.get_secret_value() == SECRETS["AUTH_JWT_SIGNING_KEY"]
+    assert settings.auth.pseudonym_key.get_secret_value() == SECRETS["AUTH_PSEUDONYM_KEY"]
 
 
 def test_a_missing_secret_fails_startup(tmp_path: Path) -> None:
     folder = _secrets_dir(
-        tmp_path, **{k: v for k, v in SECRETS.items() if k != "AUTH_JWT_SIGNING_KEY"}
+        tmp_path, **{k: v for k, v in SECRETS.items() if k != "AUTH_PSEUDONYM_KEY"}
     )
     message = _error(_profile(tmp_path), {"SECRETS_DIR": str(folder)})
-    assert "AUTH_JWT_SIGNING_KEY" in message
+    assert "AUTH_PSEUDONYM_KEY" in message
 
 
 def test_a_secret_a_configured_connection_needs_fails_startup(tmp_path: Path) -> None:

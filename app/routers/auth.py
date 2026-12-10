@@ -1,95 +1,117 @@
-"""Authentication at ROUTE_AUTH: login, refresh, logout, current user, password change, and
-admin management of users and app-role to database-role mappings.
+"""Authentication at ROUTE_AUTH, through the enterprise auth service
+(docs/runbook/How Authentication Works Today.pdf, "Sample API contracts"):
 
-The refresh token travels only in an httpOnly cookie scoped to this router's path, so page
-scripts never see it; the access token is returned in the body and kept in memory."""
+- ``GET /config``: no login needed; ``{"enabled": true}``.
+- ``POST /sessions``: ``{"userId", "password"}`` logs in; 201 with the session (its id in the
+  body for API clients, and in the HttpOnly cookie for the browser). The token is never sent.
+- ``GET /session``: the current session, its token validated again first when due.
+- ``DELETE /session``: logs out here and at the enterprise service; 204.
+
+Admins also read the people who have logged in (nobody is created here: the enterprise
+login decides who may log in, and as what) and map app roles to database roles."""
 
 from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from app.container import Container
-from app.dependencies import CurrentPrincipal, get_container, require_roles
-from harness.auth import InvalidCredentialsError, InvalidRefreshTokenError, TokenPair
-from harness.core import Principal, Role, UserRecord
+from app.dependencies import CurrentSession, get_container, require_roles, session_id_of
+from harness.auth import LockedOutError, NotPermittedError
+from harness.core import (
+    AuthUnavailableError,
+    LoginRefusedError,
+    LoginSession,
+    Principal,
+    Role,
+    UserRecord,
+)
 
 router = APIRouter(tags=["auth"])
 Admin = Annotated[Principal, Depends(require_roles(Role.ADMIN))]
 Deps = Annotated[Container, Depends(get_container)]
 
-GENERIC_LOGIN_FAILURE = "invalid email or password"
+
+class AuthConfig(BaseModel):
+    enabled: bool = True
 
 
 class LoginRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    email: str = Field(max_length=320)
-    password: str = Field(max_length=1024)
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    user_id: str = Field(alias="userId", min_length=1, max_length=128)
+    password: str = Field(min_length=1, max_length=256)
 
 
-class TokenResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"  # noqa: S105 - OAuth token type, not a secret
-    expires_in: int
+class SessionView(BaseModel):
+    """The runbook's session body, plus the harness roles the login earned. ``user_id`` is
+    the enterprise login id, shown only to its owner; ``subject_id`` is the pseudonym the
+    harness records."""
 
-
-class UserView(BaseModel):
+    session_id: str | None = None
+    """Only in the login answer."""
     user_id: str
-    email: str
-    display_name: str
-    roles: list[Role]
+    subject_id: str
+    full_name: str
+    city: str | None
+    granted_by: str
+    roles: list[JsonValue]
+    """As the enterprise service sent them: ``[{"resource", "userRoles"}]``."""
+    fc_codes: list[str]
+    logged_in_at: datetime
+    refresh_at: datetime
+    refreshed_at: datetime | None
+    token_validity: str | None
+    properties: dict[str, JsonValue]
+    admin: bool
+    app_roles: list[Role]
     domains: list[str]
-    is_active: bool
-    must_change_password: bool
-    locked_until: datetime | None
-    last_login_at: datetime | None
+    db_role: str
 
     @classmethod
-    def of(cls, user: UserRecord) -> UserView:
+    def of(cls, session: LoginSession, db_role: str, session_id: str | None = None) -> SessionView:
+        p = session.profile
+        roles = p.get("roles")
+        fc = p.get("fc_codes")
+        props = p.get("properties")
+        city, validity = p.get("city"), p.get("validity")
         return cls(
-            user_id=user.user_id,
-            email=user.email,
-            display_name=user.display_name,
-            roles=sorted(user.roles),
-            domains=sorted(user.domains),
-            is_active=user.is_active,
-            must_change_password=user.must_change_password,
-            locked_until=user.locked_until,
-            last_login_at=user.last_login_at,
+            session_id=session_id,
+            user_id=session.login_id,
+            subject_id=session.user_id,
+            full_name=session.display_name,
+            city=city if isinstance(city, str) else None,
+            granted_by=session.granted_by,
+            roles=list(roles) if isinstance(roles, list) else [],
+            fc_codes=[str(c) for c in fc] if isinstance(fc, list) else [],
+            logged_in_at=session.logged_in_at,
+            refresh_at=session.refresh_at,
+            refreshed_at=session.refreshed_at,
+            token_validity=validity if isinstance(validity, str) else None,
+            properties=dict(props) if isinstance(props, dict) else {},
+            admin=Role.ADMIN in session.roles,
+            app_roles=sorted(session.roles),
+            domains=sorted(session.domains),
+            db_role=db_role,
         )
 
 
-class MeView(UserView):
-    db_role: str
+class PersonView(BaseModel):
+    user_id: str
+    display_name: str
+    roles: list[Role]
+    domains: list[str]
+    last_login_at: datetime
 
-
-class PasswordChange(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    current_password: str = Field(max_length=1024)
-    new_password: str = Field(max_length=1024)
-
-
-class PasswordReset(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    new_password: str = Field(max_length=1024)
-
-
-class NewUser(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    email: str = Field(max_length=320)
-    display_name: str = Field(min_length=1, max_length=200)
-    password: str = Field(max_length=1024)
-    roles: list[Role] = Field(min_length=1)
-    domains: list[str] = []
-
-
-class UserChanges(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    display_name: str | None = Field(default=None, min_length=1, max_length=200)
-    roles: list[Role] | None = Field(default=None, min_length=1)
-    domains: list[str] | None = None
-    is_active: bool | None = None
+    @classmethod
+    def of(cls, user: UserRecord) -> PersonView:
+        return cls(
+            user_id=user.user_id,
+            display_name=user.display_name,
+            roles=sorted(user.roles),
+            domains=sorted(user.domains),
+            last_login_at=user.last_login_at,
+        )
 
 
 class DbRoleMapping(BaseModel):
@@ -107,151 +129,90 @@ class DbRoleMappings(BaseModel):
 
 def _cookie_path(container: Container) -> str:
     settings = container.settings
-    return f"{settings.api.base_path}/{settings.api.version}{settings.routes.auth}"
+    return f"{settings.api.base_path}/{settings.api.version}"
 
 
-def _set_refresh_cookie(response: Response, container: Container, pair: TokenPair) -> None:
-    settings = container.settings
+def _set_cookie(response: Response, container: Container, session_id: str) -> None:
+    auth = container.settings.auth
     response.set_cookie(
-        key=settings.auth.refresh_cookie_name,
-        value=pair.refresh_token,
-        max_age=settings.auth.refresh_ttl_s,
+        key=auth.cookie_name,
+        value=session_id,
+        max_age=container.auth.max_age_s,
         path=_cookie_path(container),
         httponly=True,
-        secure=settings.app.env != "dev",  # plain http only on a developer's machine
-        samesite="strict",
+        secure=auth.cookie_secure,
+        samesite="strict",  # never sent from another site: no cross-site request forgery
     )
 
 
-def _clear_refresh_cookie(response: Response, container: Container) -> None:
+def _clear_cookie(response: Response, container: Container) -> None:
+    auth = container.settings.auth
     response.delete_cookie(
-        key=container.settings.auth.refresh_cookie_name,
+        key=auth.cookie_name,
         path=_cookie_path(container),
         httponly=True,
-        secure=container.settings.app.env != "dev",
+        secure=auth.cookie_secure,
         samesite="strict",
     )
 
 
-def _refresh_token(request: Request, container: Container) -> str | None:
-    return request.cookies.get(container.settings.auth.refresh_cookie_name)
+# ------------------------------------------------------------------ endpoints
 
 
-def _tokens(response: Response, container: Container, pair: TokenPair) -> TokenResponse:
-    _set_refresh_cookie(response, container, pair)
-    response.headers["Cache-Control"] = "no-store"
-    return TokenResponse(access_token=pair.access_token, expires_in=pair.access_expires_in_s)
+@router.get("/config", response_model=AuthConfig)
+async def auth_config() -> AuthConfig:
+    return AuthConfig()
 
 
-# ------------------------------------------------------------------ session endpoints
-
-
-@router.post("/login", response_model=TokenResponse)
+@router.post("/sessions", response_model=SessionView, status_code=status.HTTP_201_CREATED)
 async def login(
     body: LoginRequest, request: Request, response: Response, container: Deps
-) -> TokenResponse:
+) -> SessionView:
     client = request.client.host if request.client else "unknown"
     try:
-        pair = await container.auth.login(body.email, body.password, client=client)
-    except InvalidCredentialsError:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, GENERIC_LOGIN_FAILURE) from None
-    return _tokens(response, container, pair)
-
-
-@router.post("/refresh", response_model=TokenResponse)
-async def refresh(request: Request, response: Response, container: Deps) -> TokenResponse:
-    token = _refresh_token(request, container)
-    if token is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "no session")
-    try:
-        pair = await container.auth.refresh(token)
-    except InvalidRefreshTokenError:
-        _clear_refresh_cookie(response, container)
+        session_id, session = await container.auth.login(body.user_id, body.password, client=client)
+    except LockedOutError as exc:
         raise HTTPException(
-            status.HTTP_401_UNAUTHORIZED,
-            "session expired",
-            headers={"set-cookie": response.headers["set-cookie"]},
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "too many failed logins; try again later",
+            headers={"Retry-After": str(exc.retry_after_s)},
         ) from None
-    return _tokens(response, container, pair)
+    except LoginRefusedError as exc:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, str(exc)) from None
+    except NotPermittedError as exc:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from None
+    except AuthUnavailableError:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "the login service is unavailable; try again"
+        ) from None
+    _set_cookie(response, container, session_id)
+    response.headers["Cache-Control"] = "no-store"
+    db_role = await container.auth.db_role_for(session.roles)
+    return SessionView.of(session, db_role, session_id)
 
 
-@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+@router.get("/session", response_model=SessionView, response_model_exclude_none=True)
+async def current_session(session: CurrentSession, container: Deps) -> SessionView:
+    return SessionView.of(session, await container.auth.db_role_for(session.roles))
+
+
+@router.delete("/session", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(request: Request, response: Response, container: Deps) -> Response:
-    token = _refresh_token(request, container)
-    if token is not None:
-        await container.auth.logout(token)
-    _clear_refresh_cookie(response, container)
+    session_id = session_id_of(request, container)
+    if session_id:
+        await container.auth.logout(session_id)
+    _clear_cookie(response, container)
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
 
 
-@router.get("/me", response_model=MeView)
-async def me(principal: CurrentPrincipal, container: Deps) -> MeView:
-    user = await container.users.get_user(principal.subject_id)
-    if user is None or not user.is_active:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid or expired token")
-    db_role = await container.auth.db_role_for(user.roles)
-    return MeView(**UserView.of(user).model_dump(), db_role=db_role)
+# ------------------------------------------------------------------ admin
 
 
-@router.post("/password", status_code=status.HTTP_204_NO_CONTENT)
-async def change_password(
-    body: PasswordChange, principal: CurrentPrincipal, container: Deps
-) -> None:
-    try:
-        await container.auth.change_password(
-            principal.subject_id, body.current_password, body.new_password
-        )
-    except InvalidCredentialsError:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "current password is wrong") from None
-
-
-# ------------------------------------------------------------------ admin: users
-
-
-@router.get("/users", response_model=list[UserView])
-async def list_users(_: Admin, container: Deps) -> list[UserView]:
-    return [UserView.of(user) for user in await container.auth.list_users()]
-
-
-@router.post("/users", response_model=UserView, status_code=status.HTTP_201_CREATED)
-async def create_user(body: NewUser, _: Admin, container: Deps) -> UserView:
-    user = await container.auth.create_user(
-        email=body.email,
-        display_name=body.display_name,
-        password=body.password,
-        roles=frozenset(body.roles),
-        domains=frozenset(body.domains),
-        must_change_password=True,
-    )
-    return UserView.of(user)
-
-
-@router.patch("/users/{user_id}", response_model=UserView)
-async def update_user(user_id: str, body: UserChanges, admin: Admin, container: Deps) -> UserView:
-    changes = body.model_dump(exclude_none=True)
-    if "roles" in changes:
-        changes["roles"] = frozenset(changes["roles"])
-    if "domains" in changes:
-        changes["domains"] = frozenset(changes["domains"])
-    if user_id == admin.subject_id and (
-        changes.get("is_active") is False or Role.ADMIN not in changes.get("roles", {Role.ADMIN})
-    ):
-        raise HTTPException(status.HTTP_409_CONFLICT, "admins cannot remove their own admin access")
-    return UserView.of(await container.auth.update_user(user_id, **changes))
-
-
-@router.post("/users/{user_id}/unlock", response_model=UserView)
-async def unlock_user(user_id: str, _: Admin, container: Deps) -> UserView:
-    return UserView.of(await container.auth.unlock(user_id))
-
-
-@router.post("/users/{user_id}/password", response_model=UserView)
-async def reset_password(user_id: str, body: PasswordReset, _: Admin, container: Deps) -> UserView:
-    return UserView.of(await container.auth.reset_password(user_id, body.new_password))
-
-
-# ------------------------------------------------------------------ admin: database roles
+@router.get("/users", response_model=list[PersonView])
+async def list_people(_: Admin, container: Deps) -> list[PersonView]:
+    """The people who have logged in, by pseudonym, most recent first (read-only)."""
+    return [PersonView.of(user) for user in await container.auth.list_users()]
 
 
 @router.get("/role-mappings", response_model=DbRoleMappings)

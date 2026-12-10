@@ -72,8 +72,8 @@ def create_app(settings: Settings | None = None, *, container: Container | None 
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await container.stores.open()
         try:
-            if settings.stores.meta_db_startup_writes:  # else the deployment SQL creates it
-                await container.auth.ensure_bootstrap_admin()
+            if settings.stores.meta_db_startup_writes:
+                await container.auth.purge()  # sessions unused past AUTH_SESSION_MAX_HOURS
             await container.sync_skills()  # SKILLS_DIR's versions in the registry (P9.1)
             await container.refresh_skills()  # the pipeline uses the active versions (P9.2)
             # loading the gateway checks the tool policy: a bad one stops start-up

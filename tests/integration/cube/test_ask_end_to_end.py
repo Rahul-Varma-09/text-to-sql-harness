@@ -33,6 +33,7 @@ from harness.core import (
 )
 from testkit.cube import seed_catalog, write_starter_model
 from testkit.seed import load_infra_env
+from testkit.sessions import session_headers_now
 
 pytestmark = [pytest.mark.cube, pytest.mark.clickhouse, pytest.mark.redis]
 
@@ -110,7 +111,7 @@ def _ask(
     response = client.post(
         f"{api.base_path}/{api.version}{container.settings.routes.ask}",
         json={"question": "how many vehicles per city", **body},
-        headers={"Authorization": f"Bearer {container.tokens.issue(principal)}"},
+        headers=session_headers_now(container, principal),
     )
     assert response.status_code == 200, response.text
     return [

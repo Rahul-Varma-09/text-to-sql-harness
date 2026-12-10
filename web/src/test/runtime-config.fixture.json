@@ -9,9 +9,8 @@
     "name": "t2s-harness-test"
   },
   "auth": {
-    "accessTtlS": 900,
-    "passwordMinLength": 12,
-    "refreshTtlS": 604800
+    "sessionHours": 1.5,
+    "sessionMaxHours": 24.0
   },
   "routes": {
     "admin": "/admin",

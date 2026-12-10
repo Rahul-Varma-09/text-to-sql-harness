@@ -413,15 +413,10 @@ async def test_the_gateway_refuses_expired_revoked_and_killed_tokens(rig: Rig) -
 # ------------------------------------------------------------------ settings and the app
 
 
-def test_the_container_signs_with_a_key_derived_from_the_auth_key(
-    settings: Settings, telemetry: Telemetry
-) -> None:
-    assert settings.governance.token_signing_key is None  # .env.test leaves it unset
+def test_the_container_signs_with_its_own_key(settings: Settings, telemetry: Telemetry) -> None:
     container = build_container(settings, telemetry=telemetry)
     assert isinstance(container.tool_tokens, TokenService)
-    assert container.tool_tokens._key == derive_key(
-        settings.auth.jwt_signing_key.get_secret_value()
-    )
+    assert container.tool_tokens._key == settings.governance.token_signing_key.get_secret_value()
 
 
 def test_token_settings_are_checked() -> None:

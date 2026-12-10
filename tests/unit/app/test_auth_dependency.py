@@ -1,4 +1,4 @@
-"""Bearer token -> Principal, and role checks, through real HTTP requests."""
+"""Session id (header or cookie) -> Principal, and role checks, through real HTTP requests."""
 
 from collections.abc import Iterator
 from typing import Annotated
@@ -13,6 +13,7 @@ from app.factory import create_app
 from harness.config import Settings
 from harness.core import Principal, PrincipalKind, Role
 from harness.observability import Telemetry
+from testkit.sessions import session_headers_now
 
 VIEWER = Principal(
     subject_id="u-1",
@@ -52,36 +53,32 @@ def client(container: Container) -> Iterator[TestClient]:
 
 
 def _bearer(container: Container, principal: Principal) -> dict[str, str]:
-    return {"Authorization": f"Bearer {container.tokens.issue(principal)}"}
+    return session_headers_now(container, principal)
 
 
-def test_valid_token_gives_the_principal(client: TestClient, container: Container) -> None:
+def test_a_session_gives_the_principal(client: TestClient, container: Container) -> None:
     response = client.get("/probe/whoami", headers=_bearer(container, VIEWER))
     assert response.status_code == 200
     assert response.json() == {"subject_id": "u-1", "db_role": "sales_reader"}
 
 
+def test_the_session_cookie_works_too(
+    client: TestClient, container: Container, settings: Settings
+) -> None:
+    session_id = _bearer(container, VIEWER)["X-Session-Id"]
+    client.cookies.set(settings.auth.cookie_name, session_id)
+    assert client.get("/probe/whoami").json()["subject_id"] == "u-1"
+
+
 @pytest.mark.parametrize(
     "headers",
-    [
-        {},
-        {"Authorization": "Bearer not-a-token"},
-        {"Authorization": "Basic dTpw"},
-        {"Authorization": "Bearer"},
-    ],
-    ids=["missing", "garbage", "basic-scheme", "empty-bearer"],
+    [{}, {"X-Session-Id": "not-a-session"}, {"Authorization": "Bearer x.y.z"}],
+    ids=["missing", "garbage", "bearer"],
 )
-def test_unauthenticated_requests_get_401_with_challenge(
-    client: TestClient, headers: dict[str, str]
-) -> None:
+def test_requests_without_a_session_get_401(client: TestClient, headers: dict[str, str]) -> None:
     response = client.get("/probe/whoami", headers=headers)
     assert response.status_code == 401
-    assert response.headers["www-authenticate"] == "Bearer"
-
-
-def test_401_does_not_say_why_in_detail(client: TestClient) -> None:
-    detail = client.get("/probe/whoami", headers={"Authorization": "Bearer x.y.z"}).json()
-    assert detail == {"detail": "invalid or expired token"}
+    assert response.json() == {"detail": "not logged in or the session ended"}
 
 
 def test_role_check(client: TestClient, container: Container) -> None:
@@ -96,6 +93,6 @@ def test_require_roles_needs_a_role() -> None:
         require_roles()
 
 
-def test_public_endpoints_need_no_token(client: TestClient) -> None:
+def test_public_endpoints_need_no_session(client: TestClient) -> None:
     assert client.get("/api/v1/health").status_code == 200
     assert client.get("/api/v1/config").status_code == 200

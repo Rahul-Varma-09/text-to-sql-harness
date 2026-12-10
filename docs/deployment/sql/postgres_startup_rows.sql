@@ -3,7 +3,6 @@
 -- Safe to run again: run it after every release, after any postgres_upgrades scripts.
 --
 --   psql -h <pg-host> -U <dba> -d t2s_meta -v ON_ERROR_STOP=1 \
---        [-v admin_email=<email> -v admin_password_hash=<hash>] \
 --        -f postgres_startup_rows.sql
 
 BEGIN;
@@ -232,18 +231,7 @@ SELECT 'audit-' || md5(random()::text || clock_timestamp()::text), now(),
     jsonb_build_object('content_hash', content_hash, 'status', status)
 FROM added;
 
--- ---------------------------------------------------------------- first administrator
--- Optional: an app login (not a database user) for the first administrator, created
--- only while no active administrator exists. Make the hash on the App VM with
---   docker run --rm -i --env-file /etc/t2s/app.env t2s-api:<tag> \
---       python -m app.password_hash
--- The administrator must change the password at first login.
-\if :{?admin_email}
-INSERT INTO users (user_id, email, display_name, password_hash, roles, must_change_password, created_at, updated_at)
-SELECT 'u-' || md5(random()::text || clock_timestamp()::text), lower(:'admin_email'),
-    'Administrator', :'admin_password_hash', ARRAY['admin'], true, now(), now()
-WHERE NOT EXISTS (SELECT 1 FROM users WHERE 'admin' = ANY (roles) AND is_active)
-ON CONFLICT (email) DO NOTHING;
-\endif
+-- People sign in through the enterprise login service: there are no app logins to
+-- create here.
 
 COMMIT;
