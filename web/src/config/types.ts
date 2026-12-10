@@ -11,6 +11,7 @@ export const FEATURES = [
   "approvals",
   "admin",
   "evals",
+  "infra",
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 

@@ -19,6 +19,7 @@ from app.container import Container
 from app.dependencies import get_container, require_roles
 from harness.core import AuditEntry, NotFoundError, Principal, Role, SkillStatus, TaskStatus
 from harness.governance import FilePolicy, KillSwitch
+from harness.infra import InfraReport
 from harness.memory import BoardTask
 from harness.observability import CostReport
 from harness.skills import SkillSummary
@@ -162,6 +163,16 @@ async def audit(
         action_prefix=action or None, subject=subject or None, limit=limit
     )
     return list(found)
+
+
+# ------------------------------------------------------------------ infrastructure
+
+
+@router.get("/infra", response_model=InfraReport)
+async def infra(_: Admin, container: Deps) -> InfraReport:
+    """Probe every component this deployment uses, all at once, each within
+    INFRA_PROBE_TIMEOUT_S. A component that is down is reported, never raised."""
+    return await container.infra_monitor().check()
 
 
 # ------------------------------------------------------------------ the task board

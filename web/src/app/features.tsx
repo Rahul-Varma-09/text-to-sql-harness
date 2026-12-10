@@ -5,6 +5,7 @@ import {
   Layers,
   Lightbulb,
   MessageSquare,
+  Server,
   ShieldCheck,
   Table2,
   TrendingUp,
@@ -21,6 +22,7 @@ import { CatalogPage } from "../features/catalog/CatalogPage";
 import { ChatPage } from "../features/chat/ChatPage";
 import { EvalsPage } from "../features/evals/EvalsPage";
 import { ForecastsPage } from "../features/forecasts/ForecastsPage";
+import { InfraPage } from "../features/infra/InfraPage";
 import { InsightsPage } from "../features/insights/InsightsPage";
 import { ReviewPage } from "../features/review/ReviewPage";
 import { SemanticPage } from "../features/semantic/SemanticPage";
@@ -101,6 +103,7 @@ export const FEATURE_MODULES: readonly FeatureModule[] = [
   },
   { key: "evals", label: "Evals", roles: ["analyst", "admin"], Page: EvalsPage, group: "Governance", icon: FlaskConical },
   { key: "admin", label: "Admin", roles: ["admin"], Page: UsersAdminPage, group: "Administration", icon: Users },
+  { key: "infra", label: "Infra", roles: ["admin"], Page: InfraPage, group: "Administration", icon: Server },
 ];
 
 export function enabledFeatures(config: RuntimeConfig): FeatureModule[] {

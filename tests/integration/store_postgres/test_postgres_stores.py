@@ -153,6 +153,16 @@ async def test_stores_refuse_to_open_on_an_unmigrated_schema(database: str) -> N
         await PostgresStores(database, 2).open()
 
 
+async def test_ping_names_the_server(database: str) -> None:
+    await Migrator(database).up()
+    stores = PostgresStores(database, 2)
+    await stores.open()
+    try:
+        assert (await stores.ping()).startswith("PostgreSQL ")
+    finally:
+        await stores.close()
+
+
 # ------------------------------------------------------------------ store contracts
 
 

@@ -14,6 +14,7 @@ from app.compilers import build_compiler
 from app.delivery import build_delivery
 from app.forecast import ChatForecasts, ForecastQueries
 from app.index_status import IndexProgress
+from app.infra import build_infra_monitor
 from app.insights import LayaReviewer, SweepQueries
 from app.llm import build_llm
 from app.orchestrators import Lane, build_orchestrators
@@ -80,6 +81,7 @@ from harness.governance import (
     derive_key,
     load_policy,
 )
+from harness.infra import InfraMonitor
 from harness.insights import (
     NARRATION_SKILL,
     AnomalyDetector,
@@ -263,6 +265,19 @@ class Container:
     refresh_gate: RefreshGate = field(default_factory=RefreshGate)
     index_progress: IndexProgress = field(default_factory=IndexProgress)
     """Lets one rebuild of what derives from the semantic store run at a time."""
+
+    def infra_monitor(self) -> InfraMonitor:
+        """Probes for every component this deployment uses (the Infra page). Cheap to build:
+        nothing connects until ``check``."""
+        return build_infra_monitor(
+            self.settings,
+            clock=self.clock,
+            stores=self.stores,
+            vectors=self.vectors,
+            cache=self.cache,
+            sources=self.sources,
+            producer=self.jobs.producer if isinstance(self.jobs, CeleryJobs) else None,
+        )
 
     @property
     def users(self) -> UserStore:

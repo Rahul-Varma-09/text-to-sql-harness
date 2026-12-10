@@ -47,7 +47,8 @@
       "forecasts",
       "approvals",
       "admin",
-      "evals"
+      "evals",
+      "infra"
     ],
     "pageSize": 25,
     "pollIntervalMs": 15000,
@@ -69,6 +70,7 @@
     "review": "/review",
     "semantic": "/semantic",
     "sources": "/sources",
-    "status": "/status"
+    "status": "/status",
+    "infra": "/infra"
   }
 }

@@ -38,6 +38,11 @@ class CeleryJobs:
     def __init__(self, producer: Celery) -> None:
         self._producer = producer
 
+    @property
+    def producer(self) -> Celery:
+        """The Celery app tasks are sent with (the Infra page pings the workers through it)."""
+        return self._producer
+
     async def submit_ingest(self, source_id: str, *, force: bool) -> JobTicket:
         result = self._producer.send_task(
             INGEST_SOURCE, args=(source_id, force), queue=INGEST_QUEUE

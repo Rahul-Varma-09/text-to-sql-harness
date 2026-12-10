@@ -83,6 +83,7 @@ UiFeature = Literal[
     "approvals",
     "admin",
     "evals",
+    "infra",
 ]
 
 Identifier = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]
@@ -567,6 +568,16 @@ class SkillsSettings(BaseModel):
         return pins
 
 
+class InfraSettings(BaseModel):
+    """The Infra page's connectivity checks (GET admin/infra)."""
+
+    model_config = section("INFRA_")
+
+    probe_timeout_s: PositiveFloat
+    """Each component's check gives up after this; all run at once, so the page waits
+    about this long at most."""
+
+
 class EvalSettings(BaseModel):
     """Golden sets and the eval runner (P3.12)."""
 
@@ -984,6 +995,8 @@ class UiRouteSettings(BaseModel):
     approvals: RoutePath
     admin: RoutePath
     evals: RoutePath
+    infra: RoutePath
+    """Connectivity of every component (admins)."""
 
     @model_validator(mode="after")
     def _unique(self) -> Self:
@@ -1060,6 +1073,7 @@ class Settings(BaseModel):
     delivery: DeliverySettings
     skills: SkillsSettings
     observability: ObservabilitySettings
+    infra: InfraSettings
     ui: UiSettings
     ui_routes: UiRouteSettings
     sources: dict[str, SourceSettings]

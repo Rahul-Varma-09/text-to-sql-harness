@@ -18,6 +18,9 @@ class InMemoryVectorStore:
     def __init__(self) -> None:
         self._collections: dict[str, dict[str, VectorDocument]] = {}
 
+    async def ping(self) -> str:
+        return "in memory (lost on restart)"
+
     async def upsert(self, collection: str, documents: Sequence[VectorDocument]) -> None:
         docs = self._collections.setdefault(collection, {})
         for document in documents:
