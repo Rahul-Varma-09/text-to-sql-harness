@@ -2,17 +2,25 @@
 services they need for each run and release them afterwards."""
 
 from collections.abc import Callable, Sequence
+from datetime import datetime
+from uuid import UUID
 
 from celery import Celery
-from pydantic import JsonValue
+from pydantic import JsonValue, SecretStr
 
+from app.caches import build_cache
 from app.container import Container, build_container
 from harness.config import Settings
-from harness.jobs import create_worker
+from harness.jobs import ScheduleLock, create_worker
 from harness.knowledge import RunSummary, release
 from harness.observability import Telemetry, configure_tracing
+from harness.orchestration import QueuedTaskRunner
 
 ContainerFactory = Callable[[], Container]
+SCHEDULE_CLAIM_SPANS = 4
+"""A schedule's claim is kept this many task time limits (CELERY_TASK_TIME_LIMIT_S): long
+enough to outlast every redelivery of the run. Each slot has its own key, so the next slot
+is never blocked by this one."""
 
 
 def build_worker(
@@ -91,6 +99,41 @@ def build_worker(
             await container.close_stores()
             await container.source_pool.close()
 
+    async def task(task_id: str, token: str) -> str:
+        """Run a background-lane task the API queued (P10.9), with this worker's handlers."""
+        container = make()
+        await container.stores.open()
+        try:
+            orch = settings.orchestration
+            runner = QueuedTaskRunner(
+                container.stores.events,
+                container.clock,
+                container.gateway,
+                container.task_handlers,
+                max_attempts=orch.worker_max_attempts,
+                poll_s=orch.worker_poll_ms / 1000,
+            )
+            return await runner.run(UUID(task_id), SecretStr(token))
+        finally:
+            await container.close_stores()
+            await container.source_pool.close()
+            await release(container.vectors)
+
+    async def claim(name: str, slot: datetime, owner: str) -> bool:
+        """Each scheduled run once across Beat and worker replicas, in the shared cache. A
+        cache per claim: each task runs on its own event loop, and a Redis client is bound to
+        the loop it was made on."""
+        cache = build_cache(settings)
+        try:
+            lock = ScheduleLock(
+                cache, ttl_s=settings.celery.task_time_limit_s * SCHEDULE_CLAIM_SPANS
+            )
+            return await lock.claim(name, slot, owner)
+        finally:
+            close = getattr(cache, "close", None)
+            if close is not None:
+                await close()
+
     return create_worker(
         settings,
         runner=run,
@@ -98,5 +141,7 @@ def build_worker(
         recalibrate=recalibrate,
         sweep=sweep,
         forecast=forecast,
+        run_task=task,
+        claim=claim,
         eager=eager,
     )

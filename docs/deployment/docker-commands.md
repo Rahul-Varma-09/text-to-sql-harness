@@ -182,8 +182,12 @@ docker run -d --name t2s-beat --network t2s --restart unless-stopped \
   <registry>/t2s-api:<tag> celery -A app.worker beat --loglevel=INFO --schedule=/app/.cache/celerybeat-schedule
 ```
 
-Run exactly one Beat. The worker mounts the semantic volumes because ingestion regenerates the
-Cube model.
+One Beat is enough. A second (or a Beat on each app host) is safe: each scheduled run claims its
+slot in Redis (`MEMORY_CACHE_URL`) and runs once however many Beats send it. Run as many
+workers as the load needs; a worker stopped mid-task (deploy, crash) leaves the task on the
+queue for another, which runs it again. With `ORCH_BACKGROUND=worker` the background lane's
+agent tasks run here too, on the `agents` queue, and the API only submits and reads. The
+worker mounts the semantic volumes because ingestion regenerates the Cube model.
 
 ### Web (nginx: the app, and the API behind it)
 

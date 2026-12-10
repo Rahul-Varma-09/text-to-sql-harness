@@ -43,4 +43,4 @@ scripts are generated: `uv run python scripts/deploy_sql.py`.
 - ClickHouse must run in UTC; in a local zone date answers shift at day
   boundaries.
 - Qdrant takes no API key from the harness: firewall 6333 to the App VM.
-- Run exactly one Celery Beat.
+- One Celery Beat is enough; more are safe (each scheduled run fires once, claimed in Redis, P10.9).

@@ -2,7 +2,7 @@
 
 Orchestrator port with the in-process adapter, the governed wrapper around TaskEnvelope, the agent runtime loop with budgets, and delegation with narrowing rights.
 
-**Delivered in:** P6.7 (port, wrapper, in-process adapter), P9.3 (agent runtime loop), P9.6 (delegation between agents); P10.1–P10.3 to come
+**Delivered in:** P6.7 (port, wrapper, in-process adapter), P9.3 (agent runtime loop), P9.6 (delegation between agents), P10.9 (the worker adapter)
 
 ## Public interface
 
@@ -63,17 +63,58 @@ and token id, `task.started`, `task.tool_called` per step, then `task.succeeded`
 task board (P6.9) projects the same streams. The token itself is never stored.
 
 **Lanes**: `Container.orchestrators["interactive" | "background"]` from `ORCH_INTERACTIVE` and
-`ORCH_BACKGROUND` (`app/orchestrators.py`): `in_process` built in, other names from the
-`t2s.orchestrators` entry points (Hermes, P6.8); lanes naming the same adapter share one.
+`ORCH_BACKGROUND` (`app/orchestrators.py`): `in_process` and `worker` built in, other names
+from the `t2s.orchestrators` entry points (Hermes, P6.8); lanes naming the same adapter share
+one.
+
+## The worker adapter (P10.9)
+
+`ORCH_BACKGROUND=worker` runs the lane's tasks in a Celery worker process; the API only
+submits and reads. Two halves, sharing nothing but the event store:
+
+- `QueuedOrchestrator` (API): `submit` records `task.submitted` and the index line exactly as
+  the in-process adapter does, then puts `(task id, token)` on the `agents` queue
+  (`harness.jobs.CeleryTaskQueue`); a broker that refuses it fails the task. `get` folds the
+  events; `wait` reads them every `ORCH_WORKER_POLL_MS`. `cancel` cancels a task still queued
+  at once, and for a running one records `task.cancel_requested` and waits a few polls for the
+  worker to stop it.
+- `QueuedTaskRunner` (worker, `t2s.orchestration.run`): reads the stream, then
+  - finished: left alone (`already succeeded`), so a message delivered twice runs once;
+  - cancel requested: records `task.cancelled` without running;
+  - started before and never finished: **cut off by a restart**. It records `task.retried`
+    (`attempt`) and runs the task again from the start, up to `ORCH_WORKER_MAX_ATTEMPTS` runs
+    in all, then fails it ("the task was cut off n times and isn't tried again");
+  - otherwise runs it with the same handlers and recording as the in-process adapter
+    (`run_task`), watching the stream for a cancel request every `ORCH_WORKER_POLL_MS`.
+
+The broker hands back a task whose worker died: late acks plus `task_reject_on_worker_lost`
+(`harness/jobs`). **Every task kind is safe to run again**: the agents read through governed
+tools, and what they would change goes through approvals and proposals a person decides, so a
+rerun can at most propose again. A new kind must keep that true, or check its own stream.
+
+Needs `CELERY_BROKER_URL` (the queue) and `MEMORY_CACHE_URL` (the worker checks task tokens in
+the cache the API issued them in); the container refuses the lane without either. The token
+travels in the queue message, never in the event store: it is narrowed to the task's scopes and
+expires at its deadline, so the broker must be as private as the API's own network. Either
+lane may name `worker`; `ORCH_INTERACTIVE=worker` takes L3 questions off the API too, at the
+cost of one poll interval of latency.
 
 ## Tests
 
 - `testkit/contracts/orchestrator.py` (`OrchestratorContract`, T2): results, failures
   without details, unknown kinds and tasks, one run per id, cancel and wait, the task's
   token on every tool call, step budget, deadline, many tasks at once. Run against the
-  in-process adapter in `tests/contract/orchestration/`; Hermes and Scion rerun it.
+  in-process adapter in `tests/contract/orchestration/`, and against the worker adapter
+  (API and worker halves over an in-memory queue); Hermes reruns it.
 - `tests/unit/orchestration/test_governed.py` (T1): what can and can't be submitted, the
-  narrowed and delegated tokens, child tasks, cancellation revoking tokens, lanes.
+  narrowed and delegated tokens, child tasks, cancellation revoking tokens, lanes (the
+  `worker` lane and what it needs).
+- `tests/unit/orchestration/test_worker.py` (T1): the API runs nothing; a task cut off mid-run
+  is run again (`task.retried`), up to the attempt limit; a finished task delivered again is
+  left alone; cancelling while queued or while its worker is gone.
+- `tests/unit/jobs/test_worker_tasks.py` (T1) and `tests/integration/jobs/test_celery_redis.py`
+  (T3): the app's worker runs a queued task; a cut-off task is retried through the real Redis
+  broker.
 
 ## The agent runtime loop (P9.3)
 

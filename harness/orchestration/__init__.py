@@ -19,9 +19,16 @@ from harness.orchestration.in_process import (
     TaskHandler,
     ToolCaller,
 )
+from harness.orchestration.queued import (
+    WORKER,
+    QueuedOrchestrator,
+    QueuedTaskRunner,
+    TaskQueue,
+)
 
 __all__ = [
     "STEP_SCHEMA",
+    "WORKER",
     "AgentLimits",
     "AgentProfile",
     "AgentRuntime",
@@ -31,9 +38,12 @@ __all__ = [
     "FinishCheck",
     "GovernedOrchestrator",
     "InProcessOrchestrator",
+    "QueuedOrchestrator",
+    "QueuedTaskRunner",
     "StepBudgetExceededError",
     "TaskContext",
     "TaskHandler",
+    "TaskQueue",
     "ToolCaller",
     "acting_for",
 ]

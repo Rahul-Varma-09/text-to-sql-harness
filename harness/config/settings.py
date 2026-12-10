@@ -716,6 +716,12 @@ class OrchestrationSettings(BaseModel):
     """A task's tool budget when its envelope sets none (capped at its submitter's)."""
     board_size: PositiveInt
     """Tasks the task board keeps, newest first (finished ones drop off first)."""
+    worker_poll_ms: PositiveInt
+    """With ``worker`` (P10.9): how often the API reads a worker's task while waiting on it,
+    and how often the worker looks for a cancel request."""
+    worker_max_attempts: PositiveInt
+    """With ``worker``: runs a task gets in all when workers are cut off mid-task (a restart,
+    a lost worker); past that it fails, saying so."""
 
 
 class AgentSettings(BaseModel):

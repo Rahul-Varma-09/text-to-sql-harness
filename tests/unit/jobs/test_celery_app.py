@@ -21,6 +21,7 @@ from harness.core import (
     RunStatus,
 )
 from harness.jobs import (
+    AGENTS_QUEUE,
     BEAT_FORECAST_RUN,
     BEAT_INGEST_ALL,
     BEAT_INSIGHTS_SWEEP,
@@ -33,6 +34,7 @@ from harness.jobs import (
     INSIGHTS_QUEUE,
     INSIGHTS_SWEEP,
     RECALIBRATE,
+    TASK_RUN,
     CeleryJobs,
     InlineJobs,
     JobsConfigError,
@@ -91,11 +93,13 @@ def test_queues_routes_and_limits_come_from_settings(settings: Settings) -> None
         RECALIBRATE: {"queue": INGEST_QUEUE},
         INSIGHTS_SWEEP: {"queue": INSIGHTS_QUEUE},
         FORECAST_RUN: {"queue": FORECAST_QUEUE},
+        TASK_RUN: {"queue": AGENTS_QUEUE},
     }
     assert conf.task_time_limit == settings.celery.task_time_limit_s
     assert conf.worker_concurrency == settings.celery.worker_concurrency
     assert str(conf.timezone) == settings.celery.timezone
     assert (conf.task_acks_late, conf.worker_prefetch_multiplier) == (True, 1)
+    assert conf.task_reject_on_worker_lost  # a killed worker's task goes back on the queue
     assert conf.broker_url == "memory://"  # no broker configured: in-process transport
     assert conf.beat_schedule == {}  # .env.test leaves INGEST_SCHEDULE_CRON empty
 
@@ -104,6 +108,7 @@ def test_the_beat_schedule_comes_from_the_cron_setting(settings: Settings) -> No
     beat = create_producer(_scheduled(settings, "30 1 * * 1-5")).conf.beat_schedule
     entry = beat[BEAT_INGEST_ALL]
     assert (entry["task"], entry["options"]) == (INGEST_ALL, {"queue": INGEST_QUEUE})
+    assert entry["kwargs"] == {"scheduled": BEAT_INGEST_ALL}  # the task knows its schedule
     assert (entry["schedule"].minute, entry["schedule"].hour) == ({30}, {1})
 
 

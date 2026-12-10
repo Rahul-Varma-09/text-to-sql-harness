@@ -23,7 +23,7 @@ from harness.governance import (
     Reason,
 )
 from harness.observability import Telemetry
-from harness.orchestration import InProcessOrchestrator
+from harness.orchestration import InProcessOrchestrator, QueuedOrchestrator
 from testkit.governed import (
     ANALYST,
     ASHA,
@@ -284,3 +284,36 @@ def test_an_unknown_orchestrator_is_refused(settings: Settings, telemetry: Telem
     broken = settings.model_copy(update={"orchestration": orchestration})
     with pytest.raises(UnknownOrchestratorError, match="scion"):
         _ = build_container(broken, telemetry=telemetry).orchestrators
+
+
+def _on_workers(settings: Settings, *, broker: bool = True, cache: bool = True) -> Settings:
+    """ORCH_BACKGROUND=worker (P10.9), with or without the broker and Redis it needs."""
+    return settings.model_copy(
+        update={
+            "orchestration": settings.orchestration.model_copy(update={"background": "worker"}),
+            "celery": settings.celery.model_copy(
+                update={"broker_url": SecretStr("redis://localhost:1/0") if broker else None}
+            ),
+            "stores": settings.stores.model_copy(
+                update={"memory_cache_url": SecretStr("redis://localhost:1/1") if cache else None}
+            ),
+        }
+    )
+
+
+def test_the_background_lane_can_run_on_workers(settings: Settings, telemetry: Telemetry) -> None:
+    lanes = build_container(_on_workers(settings), telemetry=telemetry).orchestrators
+    assert isinstance(lanes["background"].inner, QueuedOrchestrator)
+    assert isinstance(lanes["interactive"].inner, InProcessOrchestrator)
+    assert lanes["background"].kinds() == lanes["interactive"].kinds()
+
+
+@pytest.mark.parametrize(
+    ("missing", "needs"),
+    [({"broker": False}, "CELERY_BROKER_URL"), ({"cache": False}, "MEMORY_CACHE_URL")],
+)
+def test_workers_need_a_broker_and_a_shared_cache(
+    settings: Settings, telemetry: Telemetry, missing: dict[str, bool], needs: str
+) -> None:
+    with pytest.raises(UnknownOrchestratorError, match=needs):
+        _ = build_container(_on_workers(settings, **missing), telemetry=telemetry).orchestrators
