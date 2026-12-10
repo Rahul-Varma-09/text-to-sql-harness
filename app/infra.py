@@ -2,9 +2,11 @@
 container's settings and services (GET admin/infra)."""
 
 import asyncio
+import time
 from typing import Any
 
 import httpx
+import jwt
 from celery import Celery
 from kombu import Connection
 from pydantic import SecretStr
@@ -13,11 +15,17 @@ from harness.config import Settings
 from harness.core import CacheStore, Clock, StoreBundle, VectorStore
 from harness.infra import Check, InfraMonitor, Probe, endpoint
 from harness.knowledge import SourceRegistry
+from harness.semantic import ALL_DOMAINS_GROUP
 
 PING_KEY = "infra:ping"
 """Read (never written) to round-trip the cache."""
-CUBE_READY = "readyz"
-"""Cube's readiness endpoint, at the root of its REST API host."""
+CUBE_LIVE = "livez"
+"""Cube's liveness endpoint, at the root of its REST API host. (Its readiness endpoint can't
+pass here: our cube.js connects only under a database role named by a signed request.)"""
+CUBE_META = "meta"
+"""Joined to CUBE_API_PATH: the model, compiled for the request's role and groups."""
+PROBE_SUBJECT = "infra-probe"
+TOKEN_LIFETIME_S = 60
 LLM_MODELS = "models"
 """Joined to an OpenAI-compatible base (ending in /v1): the models the server serves."""
 
@@ -118,9 +126,31 @@ def _cube(settings: Settings, timeout: float, transport: httpx.AsyncBaseTranspor
             reason += "; SEMANTIC_ENGINE=native compiles queries without Cube"
         return Probe(key="cube", name="Cube", kind="semantic", check=None, reason=reason)
 
+    base = url.rstrip("/")
+    secret = settings.cube.api_secret
+    role = settings.auth.default_db_role
+
     async def check() -> str:
-        await _get(f"{url.rstrip('/')}/{CUBE_READY}", timeout, transport)
-        return "ready"
+        await _get(f"{base}/{CUBE_LIVE}", timeout, transport)
+        if secret is None:
+            return "running; CUBE_API_SECRET is empty, so no query was signed"
+        now = int(time.time())
+        token = jwt.encode(
+            {
+                "sub": PROBE_SUBJECT,
+                "db_role": role,
+                "groups": [ALL_DOMAINS_GROUP],
+                "iat": now,
+                "exp": now + TOKEN_LIFETIME_S,
+            },
+            secret.get_secret_value(),
+            algorithm="HS256",
+        )
+        meta = f"{base}{settings.cube.api_path}/{CUBE_META}"
+        body = await _get(meta, timeout, transport, {"Authorization": token})
+        cubes = body.get("cubes")
+        count = len(cubes) if isinstance(cubes, list) else 0
+        return f"model loaded for role {role}: {count} cube{'s' if count != 1 else ''}"
 
     return Probe(
         key="cube",

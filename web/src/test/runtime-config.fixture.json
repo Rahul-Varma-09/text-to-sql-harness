@@ -48,7 +48,9 @@
       "approvals",
       "admin",
       "evals",
-      "infra"
+      "infra",
+      "configuration",
+      "agents"
     ],
     "pageSize": 25,
     "pollIntervalMs": 15000,
@@ -71,6 +73,8 @@
     "semantic": "/semantic",
     "sources": "/sources",
     "status": "/status",
-    "infra": "/infra"
+    "infra": "/infra",
+    "configuration": "/configuration",
+    "agents": "/agents"
   }
 }

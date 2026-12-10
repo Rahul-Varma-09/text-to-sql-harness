@@ -21,6 +21,7 @@ from adapter_store_postgres import (
     SchemaNotReadyError,
     discover,
 )
+from app.configuration import settings_with_saved
 from app.container import build_container
 from app.factory import create_app
 from harness.config import Settings, load_settings
@@ -31,6 +32,9 @@ from harness.core import (
     EventStore,
     FindingStore,
     ForecastStore,
+    Principal,
+    PrincipalKind,
+    Role,
     SkillStore,
     UserStore,
 )
@@ -322,3 +326,28 @@ def test_users_survive_an_app_restart(database: str) -> None:
             "/api/v1/auth/me", headers={"Authorization": f"Bearer {relogin.json()['access_token']}"}
         ).json()
         assert (me["roles"], me["must_change_password"]) == (["admin"], False)
+
+
+def test_saved_settings_apply_when_the_app_starts_again(database: str) -> None:
+    """A value saved on the Configuration page is in the API after a restart."""
+    asyncio.run(Migrator(database).up())
+    settings = _app_settings(database)
+    admin = Principal(
+        subject_id="u-ada",
+        kind=PrincipalKind.USER,
+        display_name="Ada",
+        roles=frozenset({Role.ADMIN}),
+    )
+
+    async def save() -> None:
+        container = build_container(settings)
+        await container.stores.open()
+        try:
+            await container.configuration.set("UI_PAGE_SIZE", "50", admin, note="longer lists")
+        finally:
+            await container.stores.close()
+
+    asyncio.run(save())
+    restarted = settings_with_saved(settings)
+    assert restarted.ui.page_size == 50
+    assert restarted.query == settings.query

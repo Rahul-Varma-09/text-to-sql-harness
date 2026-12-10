@@ -22,6 +22,8 @@ prefix = f"{settings.api.base_path}/{settings.api.version}"
 | `SettingsError` | Raised at startup listing every missing, unknown or invalid key. Never contains values. |
 | `static_keys()`, `source_keys(id)`, `read_env_file(path)` | Used by the parity test. |
 | `secret_keys()`, `is_secret_key(key)`, `read_secrets_dir(path)` | Which keys hold secrets (the `SecretStr` fields, plus `SOURCE__<ID>__PASSWORD`); reading a mounted secrets folder (P10.4). |
+| `apply_overrides(settings, {KEY: text})` | Settings with values kept outside `.env` (the Configuration page's, `harness.configuration`) in place. Each section touched is validated again, then the whole, exactly as `.env` would be; secrets can't be overridden. |
+| `KEY_FIELDS`, `current_value(settings, key)`, `env_value(value)` | Where each key lives, and a value rendered as `.env` would write it. |
 
 ## Rules
 
@@ -75,5 +77,8 @@ Every problem is reported at once, by key; values never appear in messages.
 2. Add the field to the matching section in `settings.py` (field `foo` in a section with
    prefix `API_` reads `API_FOO`).
 3. Use it via `get_settings()`.
+4. Give the field a docstring: it is the setting's description on the Configuration page.
+   If admins should tune it, add the key to a category in `harness/configuration/catalog.py`
+   (never a secret, connection, path, adapter or route).
 
 `tests/unit/config/test_env_parity.py` fails if step 1 and step 2 disagree.

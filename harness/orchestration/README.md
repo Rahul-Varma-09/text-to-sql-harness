@@ -99,6 +99,19 @@ expires at its deadline, so the broker must be as private as the API's own netwo
 lane may name `worker`; `ORCH_INTERACTIVE=worker` takes L3 questions off the API too, at the
 cost of one poll interval of latency.
 
+## Cut-off tasks (`overdue.py`)
+
+A process that stops mid-task (an API restart with `in_process`, a worker past its attempts
+and gone) writes no end, so the task would stay "running" on the board for ever. No run
+outlasts its budget's deadline, whatever lane it is on, so `OverdueTasks` records `task.failed`
+("cut off: the process running it stopped before it finished") for an unfinished task once it
+is `ORCH_OVERDUE_GRACE_S` past its deadline. The API starts it on the board's unfinished tasks:
+overdue ones are closed at once, the rest are checked again when their deadline passes. It
+never touches a task whose deadline is ahead, so it is safe with several API replicas and with
+workers; it appends against the last event it read, so a real end written meanwhile wins. A
+task with no deadline is left for an admin to cancel. Tasks cut off after the API started are
+closed at its next start.
+
 ## Tests
 
 - `testkit/contracts/orchestrator.py` (`OrchestratorContract`, T2): results, failures
@@ -112,6 +125,9 @@ cost of one poll interval of latency.
 - `tests/unit/orchestration/test_worker.py` (T1): the API runs nothing; a task cut off mid-run
   is run again (`task.retried`), up to the attempt limit; a finished task delivered again is
   left alone; cancelling while queued or while its worker is gone.
+- `tests/unit/orchestration/test_overdue.py` (T1): a cut-off task past its deadline fails,
+  once; one within it is closed when it passes; a task that ends meanwhile keeps its end; no
+  deadline, no change.
 - `tests/unit/jobs/test_worker_tasks.py` (T1) and `tests/integration/jobs/test_celery_redis.py`
   (T3): the app's worker runs a queued task; a cut-off task is retried through the real Redis
   broker.

@@ -5,6 +5,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import httpx
+import jwt
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
@@ -122,19 +123,52 @@ async def test_an_llm_server_that_refuses_is_down_without_leaking_its_key(
     assert small.detail.startswith("ConnectError")
 
 
-async def test_cube_is_checked_when_configured(container: Container, settings: Settings) -> None:
-    cube = settings.cube.model_copy(update={"api_url": "http://cube.test:4000"})
-    configured = settings.model_copy(update={"cube": cube})
-    seen: list[str] = []
+def _with_cube(settings: Settings) -> Settings:
+    cube = settings.cube.model_copy(
+        update={
+            "api_url": "http://cube.test:4000",
+            "api_secret": SecretStr("cube-secret-for-the-infra-probe-test"),
+        }
+    )
+    return settings.model_copy(update={"cube": cube})
 
-    def ready(request: httpx.Request) -> httpx.Response:
-        seen.append(str(request.url))
-        return httpx.Response(200, json={"health": "HEALTH"})
 
-    report = await _monitor(container, configured, httpx.MockTransport(ready)).check()
+async def test_cube_is_asked_for_its_model_under_a_signed_role(
+    container: Container, settings: Settings
+) -> None:
+    seen: list[httpx.Request] = []
+
+    def cube(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if request.url.path == "/livez":
+            return httpx.Response(200, json={"health": "HEALTH"})
+        return httpx.Response(200, json={"cubes": [{"name": "orders"}, {"name": "shipments"}]})
+
+    report = await _monitor(container, _with_cube(settings), httpx.MockTransport(cube)).check()
     status = next(c for c in report.components if c.key == "cube")
-    assert (status.state, status.target, status.detail) == ("up", "cube.test:4000", "ready")
-    assert seen == ["http://cube.test:4000/readyz"]
+    role = settings.auth.default_db_role
+    assert (status.state, status.target) == ("up", "cube.test:4000")
+    assert status.detail == f"model loaded for role {role}: 2 cubes"
+    live, meta = seen
+    assert str(live.url) == "http://cube.test:4000/livez"
+    assert str(meta.url) == f"http://cube.test:4000{settings.cube.api_path}/meta"
+    claims = jwt.decode(
+        meta.headers["Authorization"], "cube-secret-for-the-infra-probe-test", algorithms=["HS256"]
+    )
+    assert (claims["db_role"], claims["groups"]) == (role, ["all_domains"])
+    assert "cube-secret-for-the-infra-probe-test" not in status.detail
+
+
+async def test_cube_refusing_the_role_is_down(container: Container, settings: Settings) -> None:
+    def cube(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/livez":
+            return httpx.Response(200, json={"health": "HEALTH"})
+        return httpx.Response(500, json={"error": "the request names no known database role"})
+
+    report = await _monitor(container, _with_cube(settings), httpx.MockTransport(cube)).check()
+    status = next(c for c in report.components if c.key == "cube")
+    assert status.state == "down"
+    assert "500" in status.detail
 
 
 # ------------------------------------------------------------------ over HTTP

@@ -3,10 +3,12 @@ import {
   Database,
   FlaskConical,
   Layers,
+  Bot,
   Lightbulb,
   MessageSquare,
   Server,
   ShieldCheck,
+  SlidersHorizontal,
   Table2,
   TrendingUp,
   Users,
@@ -17,9 +19,11 @@ import type { ComponentType } from "react";
 import { useAuth, type Role } from "../auth";
 import { useConfig, type Feature, type RuntimeConfig } from "../config";
 import { UsersAdminPage } from "../features/admin/UsersAdminPage";
+import { AgentsPage } from "../features/agents/AgentsPage";
 import { ApprovalsPage } from "../features/approvals/ApprovalsPage";
 import { CatalogPage } from "../features/catalog/CatalogPage";
 import { ChatPage } from "../features/chat/ChatPage";
+import { ConfigurationPage } from "../features/configuration/ConfigurationPage";
 import { EvalsPage } from "../features/evals/EvalsPage";
 import { ForecastsPage } from "../features/forecasts/ForecastsPage";
 import { InfraPage } from "../features/infra/InfraPage";
@@ -103,7 +107,16 @@ export const FEATURE_MODULES: readonly FeatureModule[] = [
   },
   { key: "evals", label: "Evals", roles: ["analyst", "admin"], Page: EvalsPage, group: "Governance", icon: FlaskConical },
   { key: "admin", label: "Admin", roles: ["admin"], Page: UsersAdminPage, group: "Administration", icon: Users },
+  { key: "agents", label: "Agents", roles: ["admin"], Page: AgentsPage, group: "Administration", icon: Bot },
   { key: "infra", label: "Infra", roles: ["admin"], Page: InfraPage, group: "Administration", icon: Server },
+  {
+    key: "configuration",
+    label: "Configuration",
+    roles: ["admin"],
+    Page: ConfigurationPage,
+    group: "Administration",
+    icon: SlidersHorizontal,
+  },
 ];
 
 export function enabledFeatures(config: RuntimeConfig): FeatureModule[] {
