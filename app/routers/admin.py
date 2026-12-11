@@ -10,15 +10,18 @@ from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
 from fastapi.responses import StreamingResponse
 from fastapi.routing import APIRoute
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
+from app.agents import AgentRoster, agent_roster
 from app.container import Container
 from app.dependencies import get_container, require_roles
+from harness.configuration import ConfigurationView, SettingChange, SettingView
 from harness.core import AuditEntry, NotFoundError, Principal, Role, SkillStatus, TaskStatus
 from harness.governance import FilePolicy, KillSwitch
+from harness.infra import InfraReport
 from harness.memory import BoardTask
 from harness.observability import CostReport
 from harness.skills import SkillSummary
@@ -162,6 +165,86 @@ async def audit(
         action_prefix=action or None, subject=subject or None, limit=limit
     )
     return list(found)
+
+
+# ------------------------------------------------------------------ infrastructure
+
+
+@router.get("/infra", response_model=InfraReport)
+async def infra(_: Admin, container: Deps) -> InfraReport:
+    """Probe every component this deployment uses, all at once, each within
+    INFRA_PROBE_TIMEOUT_S. A component that is down is reported, never raised."""
+    return await container.infra_monitor().check()
+
+
+# ------------------------------------------------------------------ agents
+
+
+@router.get("/agents", response_model=AgentRoster)
+async def agents(_: Admin, container: Deps) -> AgentRoster:
+    """Every agent this deployment runs: skill, tools, delegates and per-task budgets. Their
+    tasks are on the task board (``/tasks``, ``/tasks/stream``)."""
+    return agent_roster(container)
+
+
+# ------------------------------------------------------------------ configuration
+
+SETTING_KEY = r"^[A-Z][A-Z0-9_]*$"
+
+
+class SettingUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    value: str = Field(max_length=2000)
+    """As it would be written in .env: ``true``, ``15000``, ``a,b``; empty for none."""
+    note: str = Field(default="", max_length=500)
+
+
+class SettingReset(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    note: str = Field(default="", max_length=500)
+
+
+@router.get("/config", response_model=ConfigurationView)
+async def configuration(_: Admin, container: Deps) -> ConfigurationView:
+    """Every tunable setting by category: .env's value, the value saved here, the value
+    this process runs with, and whether a restart is pending."""
+    return await container.configuration.view()
+
+
+@router.get("/config/history", response_model=list[SettingChange])
+async def configuration_history(
+    _: Admin,
+    container: Deps,
+    key: Annotated[str | None, Query(pattern=SETTING_KEY, max_length=100)] = None,
+    limit: Annotated[int, Query(ge=1, le=MAX_PAGE)] = 100,
+) -> list[SettingChange]:
+    """Changes newest first, optionally for one key."""
+    return await container.configuration.history(key, limit)
+
+
+@router.put("/config/{key}", response_model=SettingView)
+async def save_setting(
+    admin: Admin,
+    container: Deps,
+    key: Annotated[str, Path(pattern=SETTING_KEY, max_length=100)],
+    body: SettingUpdate,
+) -> SettingView:
+    """Save a value (validated as .env's would be; 422 names the problem). It applies when
+    the API and workers next start."""
+    return await container.configuration.set(key, body.value, admin, body.note)
+
+
+@router.post("/config/{key}/reset", response_model=SettingView)
+async def reset_setting(
+    admin: Admin,
+    container: Deps,
+    key: Annotated[str, Path(pattern=SETTING_KEY, max_length=100)],
+    body: SettingReset,
+) -> SettingView:
+    """Drop the saved value: .env's applies from the next start."""
+    return await container.configuration.reset(key, admin, body.note)
 
 
 # ------------------------------------------------------------------ the task board

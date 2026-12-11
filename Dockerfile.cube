@@ -1,0 +1,34 @@
+# syntax=docker/dockerfile:1.7
+# Cube image of the Text-to-SQL harness: Cube Core (the semantic layer API) with the harness's cube.js baked in.
+# Cube's cache and queue are Cube Store (Dockerfile.cubestore). Runbook: docs/deployment/docker-commands.md.
+#
+#   docker build -f Dockerfile.cube -t <registry>/t2s-cube:<tag> .
+#
+# The data model is not baked in: the API generates it from the semantic store at run time into its
+# CUBE_MODEL_DIR, and the same volume is mounted here read-only at /cube/conf/model (certifying a metric changes
+# it without a new image). No env file or secret is baked in: CUBEJS_API_SECRET (= the API's CUBE_API_SECRET),
+# the warehouse connections (SOURCE__<ID>__*) and each role's password (CUBE_ROLE_PASSWORD__<role>) come from the
+# environment at run time.
+
+# Keep in step with the version the integration stack and infra/dev/compose.yaml pin.
+FROM cubejs/cube:v1.8.30
+
+# who may run what, where: every request carries a JWT the harness signs (see the file's header)
+COPY semantic/cube_conf/cube.js /cube/conf/cube.js
+
+# Production defaults; each can be overridden with -e at run time.
+ENV CUBEJS_DEV_MODE=false \
+    CUBEJS_LOG_LEVEL=warn \
+    CUBEJS_TELEMETRY=false \
+    CUBEJS_CACHE_AND_QUEUE_DRIVER=cubestore \
+    CUBEJS_CUBESTORE_HOST=t2s-cubestore \
+    CUBEJS_CUBESTORE_PORT=3030
+
+# Run as the image's own non-root user (uid 1000); /cube/conf stays root-owned and read-only to it.
+RUN mkdir -p /cube/conf/model
+USER node
+
+EXPOSE 4000
+# /livez answers without a security context (/readyz needs one: every request here must name a database role)
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD node -e "fetch('http://127.0.0.1:4000/livez').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"

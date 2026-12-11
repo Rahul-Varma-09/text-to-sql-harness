@@ -104,6 +104,10 @@ class QdrantVectorStore:
     async def close(self) -> None:
         await self._client.close()
 
+    async def ping(self) -> str:
+        info = await self._client.info()
+        return f"Qdrant {info.version}"
+
     async def _exists(self, name: str) -> bool:
         return name in self._ready or await self._client.collection_exists(name)
 

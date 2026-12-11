@@ -1,0 +1,106 @@
+# syntax=docker/dockerfile:1.7
+# Backend image of the Text-to-SQL harness: the API, the Celery worker and Celery Beat (one image, three
+# containers; the command picks which). Runbook: docs/deployment/docker-commands.md. The web app is
+# Dockerfile.frontend; Cube is Dockerfile.cube and Dockerfile.cubestore.
+#
+#   docker build -f Dockerfile.backend \
+#     --secret id=corp_ca,src=/etc/ssl/certs/ca-certificates.crt -t <registry>/t2s-api:<tag> .
+#
+# Containers:  api = the default command (`python -m app`)
+#              worker = `celery -A app.worker worker --loglevel=INFO`
+#              beat = `celery -A app.worker beat --loglevel=INFO --schedule=/app/.cache/celerybeat-schedule`
+# No env file, secret or key is baked into the image: settings come from --env-file at run time (every
+# .env.example key) and secrets from SECRETS_DIR, one file per key. One image runs in every environment
+# (APP_ENV is a run-time setting).
+
+# ---------------------------------------------------------------------------------------------------- build
+# pyproject.toml requires Python 3.14. uv installs exactly what uv.lock pins (the harness and its
+# adapters/* workspace packages) into /opt/venv; the final image has no uv and no build tools.
+FROM python:3.14-slim AS build
+COPY --from=ghcr.io/astral-sh/uv:0.12 /uv /usr/local/bin/uv
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_PYTHON_DOWNLOADS=never
+WORKDIR /src
+
+# Behind a TLS-inspecting proxy (e.g. Netskope), pass a CA bundle that includes the proxy's CA:
+#   --secret id=corp_ca,src=/etc/ssl/certs/ca-certificates.crt
+# It is used only by the download steps below and is not stored in the image. Without the secret, the tools use
+# their own CA stores.
+
+# Dependencies first (cached unless pyproject.toml, uv.lock or an adapter changes).
+COPY pyproject.toml uv.lock README.md ./
+COPY adapters/ ./adapters/
+RUN --mount=type=secret,id=corp_ca \
+    sh -c 'if [ -f /run/secrets/corp_ca ]; then export SSL_CERT_FILE=/run/secrets/corp_ca; fi; \
+    uv sync --frozen --all-packages --no-dev --no-install-workspace --no-editable'
+COPY harness/ ./harness/
+COPY app/ ./app/
+# installed as packages, not editable links into /src (which the final image doesn't have)
+RUN uv sync --frozen --all-packages --no-dev --no-editable
+
+# FastEmbed models (VECTOR_DENSE_MODEL, VECTOR_SPARSE_MODEL) are fetched once here, so the VM needs no internet
+# access at run time. Keep the names in step with those settings.
+ARG DENSE_MODEL=BAAI/bge-small-en-v1.5
+ARG SPARSE_MODEL=Qdrant/bm25
+RUN --mount=type=secret,id=corp_ca \
+    sh -c 'if [ -f /run/secrets/corp_ca ]; then export SSL_CERT_FILE=/run/secrets/corp_ca REQUESTS_CA_BUNDLE=/run/secrets/corp_ca; fi; \
+    /opt/venv/bin/python -c "from fastembed import TextEmbedding, SparseTextEmbedding; \
+TextEmbedding(model_name=\"${DENSE_MODEL}\", cache_dir=\"/opt/fastembed\"); \
+SparseTextEmbedding(model_name=\"${SPARSE_MODEL}\", cache_dir=\"/opt/fastembed\")"'
+# the download writes some cache files as root-only (mode 600): readable by the app's user at run time
+RUN chmod -R a+rX /opt/fastembed
+
+# ---------------------------------------------------------------------------------------------------- run
+FROM python:3.14-slim
+
+# Run as uid 10001 with its own $HOME: libraries write caches there (onnxruntime, the Postgres driver's
+# ~/.postgresql), and a root-owned $HOME makes them fail with PermissionError. Secret files on the VM must be
+# readable by this uid (chown 10001:10001 <file> && chmod 400 <file>).
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --create-home --home-dir /home/app --shell /usr/sbin/nologin app
+
+COPY --from=build /opt/venv /opt/venv
+COPY --from=build /opt/fastembed /opt/fastembed
+WORKDIR /app
+
+# Only what the app reads at run time: model prices, the tool policy, insight and Laya rules, forecast series,
+# skills, and the semantic store (mount semantic/model and semantic/cube_model as volumes in production:
+# certification writes to the store, and the API regenerates Cube's model from it).
+COPY config/ ./config/
+COPY governance/ ./governance/
+COPY insights/ ./insights/
+COPY laya/ ./laya/
+COPY forecast/ ./forecast/
+COPY skills/ ./skills/
+COPY semantic/ ./semantic/
+# .cache: Beat's schedule and the delivery outbox; evals/reports: the Evals page's report history, empty unless
+# CI's reports are mounted there (the eval runner itself runs in CI, not here)
+RUN mkdir -p /app/.cache /app/semantic/cube_model /app/evals/reports && chown -R app:app /app
+
+ENV PATH=/opt/venv/bin:$PATH \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    API_HOST=0.0.0.0 \
+    VECTOR_MODEL_CACHE_DIR=/opt/fastembed \
+    OPENBLAS_NUM_THREADS=1 \
+    OMP_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1 \
+    NUMEXPR_NUM_THREADS=1
+USER app
+
+# Build check, as the app's user: every module imports, every adapter loads, and every skill and shipped file
+# parses, so a package missing from uv.lock or a broken SKILL.md fails the build instead of the container start.
+RUN python -m app.image_check --skills skills --prices config/llm_prices.toml \
+    --rules insights/rules --monitors insights/monitors.yaml --series forecast/series.yaml
+
+# The API listens on API_PORT (8080 in .env.example).
+EXPOSE 8080
+# Liveness of the API, at the health route of its own settings (read the way the app reads them: ENV_FILE,
+# the environment, SECRETS_DIR). Run the worker and Beat with --no-healthcheck: they serve no HTTP.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
+    CMD ["python", "-m", "app.healthcheck"]
+
+# the API; the worker and Beat override the command (see the top of this file)
+CMD ["python", "-m", "app"]

@@ -1,10 +1,11 @@
 [project]
 name = "t2s-adapter-llm"
 version = "0.1.0"
-description = "LlmClient adapters: Anthropic live client, record/replay cassettes, usage metering."
+description = "LlmClient adapters: Anthropic and OpenAI-compatible (on-prem) live clients, record/replay cassettes, usage metering."
 requires-python = ">=3.14"
 dependencies = [
     "anthropic>=2.14.0",
+    "httpx>=0.29.0",
     "t2s-harness",
 ]
 

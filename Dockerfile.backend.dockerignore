@@ -1,0 +1,22 @@
+# BuildKit reads <Dockerfile>.dockerignore next to the Dockerfile: the backend image needs only the Python
+# workspace and the files the app reads at run time
+**/.venv
+**/__pycache__
+**/node_modules
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+.cache
+.git
+.env
+.env.*
+web
+tests
+testkit
+spikes
+docs
+evals
+scripts
+infra
+semantic/cube_model/*
+Dockerfile.*

@@ -66,3 +66,6 @@ class InMemoryStores:
 
     async def close(self) -> None:
         return None
+
+    async def ping(self) -> str:
+        return "in memory (lost on restart)"

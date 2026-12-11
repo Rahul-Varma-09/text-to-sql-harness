@@ -21,6 +21,7 @@ from adapter_store_postgres import (
     SchemaNotReadyError,
     discover,
 )
+from app.configuration import settings_with_saved
 from app.container import build_container
 from app.factory import create_app
 from harness.config import Settings, load_settings
@@ -32,6 +33,9 @@ from harness.core import (
     FindingStore,
     ForecastStore,
     InMemoryEnterpriseAuth,
+    Principal,
+    PrincipalKind,
+    Role,
     SkillStore,
     UserStore,
 )
@@ -153,6 +157,16 @@ async def test_stores_refuse_to_open_on_an_unmigrated_schema(database: str) -> N
     await Migrator(database).up(target=1)
     with pytest.raises(SchemaNotReadyError, match=r"0002_catalog.*make db-migrate"):
         await PostgresStores(database, 2).open()
+
+
+async def test_ping_names_the_server(database: str) -> None:
+    await Migrator(database).up()
+    stores = PostgresStores(database, 2)
+    await stores.open()
+    try:
+        assert (await stores.ping()).startswith("PostgreSQL ")
+    finally:
+        await stores.close()
 
 
 # ------------------------------------------------------------------ store contracts
@@ -310,3 +324,28 @@ def test_sessions_and_people_survive_an_app_restart(database: str) -> None:
         assert [p["display_name"] for p in people] == ["Asha Patil"]
         assert second.delete("/api/v1/auth/session", headers=headers).status_code == 204
         assert second.get("/api/v1/auth/session", headers=headers).status_code == 401
+
+
+def test_saved_settings_apply_when_the_app_starts_again(database: str) -> None:
+    """A value saved on the Configuration page is in the API after a restart."""
+    asyncio.run(Migrator(database).up())
+    settings = _app_settings(database)
+    admin = Principal(
+        subject_id="u-ada",
+        kind=PrincipalKind.USER,
+        display_name="Ada",
+        roles=frozenset({Role.ADMIN}),
+    )
+
+    async def save() -> None:
+        container = build_container(settings)
+        await container.stores.open()
+        try:
+            await container.configuration.set("UI_PAGE_SIZE", "50", admin, note="longer lists")
+        finally:
+            await container.stores.close()
+
+    asyncio.run(save())
+    restarted = settings_with_saved(settings)
+    assert restarted.ui.page_size == 50
+    assert restarted.query == settings.query

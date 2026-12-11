@@ -10,7 +10,8 @@ call and note, then succeeded, failed or cancelled; each task is also listed on
 ``tasks:index``. The state anyone reads is folded from those
 events, so it outlives the run and the task board (P6.9) projects the same stream. At most
 ORCH_MAX_CONCURRENT tasks run at once; the rest wait as queued. A task still unfinished in
-the events but not running here was cut off by a restart: cancelling it records that.
+the events but not running here was cut off by a restart: cancelling it records that, and
+``OverdueTasks`` (overdue.py) fails it once it is past its deadline.
 """
 
 import asyncio

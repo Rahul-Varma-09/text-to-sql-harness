@@ -167,6 +167,8 @@ async def test_errors_are_translated(error: Exception, expected: type[Exception]
         await client.complete(_request())
 
 
-def test_every_tier_needs_a_model() -> None:
-    with pytest.raises(ValueError, match="frontier"):
-        AnthropicLlmClient(api_key="k", models={LlmTier.SMALL: "m"}, timeout_s=5, max_retries=0)
+def test_some_tier_needs_a_model() -> None:
+    """A tier may be served elsewhere (an on-prem server), but the client must serve one."""
+    with pytest.raises(ValueError, match="no model ID"):
+        AnthropicLlmClient(api_key="k", models={}, timeout_s=5, max_retries=0)
+    AnthropicLlmClient(api_key="k", models={LlmTier.SMALL: "m"}, timeout_s=5, max_retries=0)

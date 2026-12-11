@@ -2498,12 +2498,14 @@ version = "0.1.0"
 source = { editable = "adapters/llm" }
 dependencies = [
     { name = "anthropic" },
+    { name = "httpx" },
     { name = "t2s-harness" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "anthropic", specifier = ">=2.14.0" },
+    { name = "httpx", specifier = ">=0.29.0" },
     { name = "t2s-harness", editable = "." },
 ]
 
@@ -2578,6 +2580,7 @@ source = { editable = "." }
 dependencies = [
     { name = "celery", extra = ["redis"] },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
@@ -2625,6 +2628,7 @@ dev = [
 requires-dist = [
     { name = "celery", extras = ["redis"], specifier = ">=5.7.0" },
     { name = "fastapi", specifier = ">=0.165.0" },
+    { name = "httpx", specifier = ">=0.29.0" },
     { name = "opentelemetry-api", specifier = ">=1.45.2" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.45.2" },
     { name = "opentelemetry-sdk", specifier = ">=1.45.2" },

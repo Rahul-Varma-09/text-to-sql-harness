@@ -65,6 +65,9 @@ class VectorStoreContract:
         hits = await seeded.search(collection, "monthly revenue", top_k=5)
         assert "x" not in {h.id for h in hits}
 
+    async def test_ping_says_what_answered(self, store: VectorStore) -> None:
+        assert (await store.ping()).strip()
+
     async def test_ids_list_what_is_there(self, seeded: VectorStore, collection: str) -> None:
         assert await seeded.ids(collection) == {"rev", "att", "disc"}
         await seeded.delete(collection, ["att"])

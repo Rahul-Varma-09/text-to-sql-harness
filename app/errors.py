@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
+from harness.configuration import InvalidSettingError
 from harness.core import AccessDeniedError, ConflictError, NotFoundError
 from harness.insights import DigestError, LayaError
 from harness.semantic import SemanticValidationError
@@ -23,6 +24,7 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(ValidationError, handler(status.HTTP_422_UNPROCESSABLE_CONTENT))
     app.add_exception_handler(DigestError, handler(status.HTTP_422_UNPROCESSABLE_CONTENT))
     app.add_exception_handler(LayaError, handler(status.HTTP_422_UNPROCESSABLE_CONTENT))
+    app.add_exception_handler(InvalidSettingError, handler(status.HTTP_422_UNPROCESSABLE_CONTENT))
     # a skill's lifecycle refused the change (promote, roll back, withdraw) or its hash
     app.add_exception_handler(SkillError, handler(status.HTTP_409_CONFLICT))
 

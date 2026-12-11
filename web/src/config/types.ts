@@ -11,6 +11,9 @@ export const FEATURES = [
   "approvals",
   "admin",
   "evals",
+  "infra",
+  "configuration",
+  "agents",
 ] as const;
 export type Feature = (typeof FEATURES)[number];
 
@@ -43,6 +46,8 @@ export interface RuntimeConfig {
   readonly routes: Readonly<Record<ApiRoute, string>>;
   readonly ui: {
     readonly appTitle: string;
+    /** Under the title on the sign-in page and in the sidebar; empty for none. */
+    readonly appTagline: string;
     readonly features: readonly Feature[];
     readonly theme: string;
     readonly defaultLocale: string;

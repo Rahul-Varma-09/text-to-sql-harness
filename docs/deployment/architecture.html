@@ -139,8 +139,9 @@ tr.hot td{background:var(--accentbg)}
 <ul class="files">
 <li><code>architecture.html</code>: this page</li>
 <li><code>docker-commands.md</code>: build and run commands for every container, VM by VM</li>
-<li><code>docker/api.Dockerfile</code>: API, Celery worker and Beat (one image)</li>
-<li><code>docker/web.Dockerfile</code> and <code>docker/nginx.conf</code>: the web app behind nginx</li>
+<li><code>Dockerfile.backend</code> (repository root): API, Celery worker and Beat (one image)</li>
+<li><code>Dockerfile.frontend</code> and <code>deployment/nginx.conf</code>: the web app behind nginx</li>
+<li><code>Dockerfile.cube</code> and <code>Dockerfile.cubestore</code>: Cube with the harness's <code>cube.js</code>, and Cube Store</li>
 <li><code>sql/postgres.sql</code>: <code>t2s_meta</code> and <code>t2s_memory</code>, every table, the migration ledger</li>
 <li><code>sql/clickhouse.sql</code>: the <code>bronze</code> and <code>silver</code> warehouse, 129 tables, 5 materialized views</li>
 <li><code>../runbook/release.md</code>: gates, canary and rollback</li>
@@ -281,7 +282,7 @@ document.getElementById("clear").addEventListener("click",()=>{st.sel=null;st.fl
 
 const P=[
 {t:"CI, every pull request",w:"exists: ci.yml",j:[["T0 static","make static: lint, types, boundaries, hardcode, skills"],["T1 unit + T2 contract","make test-fast, affected tests"],["Web","make web-check, make web-build"],["T3 integration","make test-int on the stack (needs Linux databases: E14)"],["Release gate","make release-gate: evals on recordings vs evals/gates.yaml"]]},
-{t:"Build, every push to main",w:"to add",j:[["API image","docker build -f docs/deployment/docker/api.Dockerfile"],["Web image","docker build -f docs/deployment/docker/web.Dockerfile"],["Scan and push","image scan, then push both tagged with the commit"],["Deployment SQL check","scripts/deploy_sql.py --check (unit test)"]]},
+{t:"Build, every push to main",w:"to add",j:[["API image","docker build -f Dockerfile.backend"],["Web image","docker build -f Dockerfile.frontend"],["Cube images","docker build -f Dockerfile.cube; docker build -f Dockerfile.cubestore"],["Scan and push","image scan, then push all four tagged with the commit"],["Deployment SQL check","scripts/deploy_sql.py --check (unit test)"]]},
 {t:"Release, on a tag",w:"to add; manual approval",j:[["Database scripts (DevOps)","new postgres_upgrades files, then postgres_startup_rows.sql; the API refuses to start until they ran"],["Deploy App VM","SSH: pull, then restart Cube Store, Cube, API, worker, Beat, web in order"],["Smoke","GET /api/v1/health shows the new version"],["Canary","make canary STABLE_URL= CANARY_URL=: promote or roll back"],["Rollback","redeploy the previous tag (runbook table)"]]},
 {t:"Nightly",w:"exists: nightly.yml",j:[["Every tier","T0 to T2, T3, phase exit tests"],["Release gates","make release-gate, and make release-gate-live with the model key"],["Load","make load against staging before a release"]]},
 {t:"Infrastructure, per VM",w:"to add; on change, by hand",j:[["Postgres (existing VM)","backup, version upgrades; sql/postgres.sql on a new server"],["ClickHouse","version upgrades, TZ=UTC; sql/clickhouse.sql on a new server"],["Qdrant","snapshots, version upgrades; the API creates and refills its collections on start"],["LLM","owned by the team that runs it; update llm_prices.toml when its model changes"],["Redis","installed on the App VM; append-only file on"]]}

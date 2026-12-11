@@ -28,6 +28,11 @@ class SearchHit(CoreModel):
 class VectorStore(Protocol):
     async def upsert(self, collection: str, documents: Sequence[VectorDocument]) -> None: ...
 
+    async def ping(self) -> str:
+        """One round trip to the store (the Infra page). Returns what answered, e.g. the
+        server version. Raises when the store can't be reached."""
+        ...
+
     async def delete(self, collection: str, ids: Sequence[str]) -> None: ...
 
     async def ids(self, collection: str) -> frozenset[str]:

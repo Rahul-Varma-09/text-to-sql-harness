@@ -1,6 +1,0 @@
-# the web image needs only the web app and the nginx config
-*
-!web
-!docs/deployment/docker/nginx.conf
-web/node_modules
-web/dist

@@ -12,9 +12,11 @@ from app.auth import build_enterprise_auth
 from app.caches import build_cache
 from app.capabilities import build_capabilities
 from app.compilers import build_compiler
+from app.configuration import persistent
 from app.delivery import build_delivery
 from app.forecast import ChatForecasts, ForecastQueries
 from app.index_status import IndexProgress
+from app.infra import build_infra_monitor
 from app.insights import LayaReviewer, SweepQueries
 from app.llm import build_llm
 from app.orchestrators import Lane, build_orchestrators
@@ -42,6 +44,7 @@ from harness.agents import (
 )
 from harness.auth import SessionService
 from harness.config import Settings, format_mismatches
+from harness.configuration import ConfigurationService, SettingsBook
 from harness.core import (
     CacheStore,
     Clock,
@@ -81,6 +84,7 @@ from harness.governance import (
     ToolGateway,
     load_policy,
 )
+from harness.infra import InfraMonitor
 from harness.insights import (
     NARRATION_SKILL,
     AnomalyDetector,
@@ -135,6 +139,7 @@ from harness.orchestration import (
     AgentRuntime,
     FinishCheck,
     GovernedOrchestrator,
+    OverdueTasks,
     TaskContext,
     TaskHandler,
 )
@@ -263,9 +268,24 @@ class Container:
     skill_slots: dict[str, ActiveSkill]
     """The pipeline's skills (P9.2): the pinned SKILL.md at build, then the registry's active
     version from start-up on, swapped by ``refresh_skills``."""
+    configuration: ConfigurationService
+    """Tunable settings saved in the metadata store (the Configuration page)."""
     refresh_gate: RefreshGate = field(default_factory=RefreshGate)
     index_progress: IndexProgress = field(default_factory=IndexProgress)
     """Lets one rebuild of what derives from the semantic store run at a time."""
+
+    def infra_monitor(self) -> InfraMonitor:
+        """Probes for every component this deployment uses (the Infra page). Cheap to build:
+        nothing connects until ``check``."""
+        return build_infra_monitor(
+            self.settings,
+            clock=self.clock,
+            stores=self.stores,
+            vectors=self.vectors,
+            cache=self.cache,
+            sources=self.sources,
+            producer=self.jobs.producer if isinstance(self.jobs, CeleryJobs) else None,
+        )
 
     @property
     def users(self) -> UserStore:
@@ -844,6 +864,16 @@ class Container:
         )
 
     @cached_property
+    def overdue_tasks(self) -> OverdueTasks:
+        """Records tasks cut off mid-run as failed once their deadline has passed; the API
+        starts it on the board's unfinished tasks."""
+        return OverdueTasks(
+            self.stores.events,
+            self.clock,
+            grace_s=self.settings.orchestration.overdue_grace_s,
+        )
+
+    @cached_property
     def orchestrators(self) -> dict[Lane, GovernedOrchestrator]:
         """The governed way to start a task, per lane (P6.7)."""
         return build_orchestrators(self)
@@ -934,10 +964,12 @@ def build_container(
     llm_fake_responses: Mapping[str, Responder] | None = None,
     llm_wrap: Callable[[LlmClient, UsageCostRecorder, Clock], LlmClient] | None = None,
     set_global_tracing: bool = False,
+    base_settings: Settings | None = None,
 ) -> Container:
     """Stores are built here but opened in the app's lifespan (they may need the event loop).
     ``llm_fake_responses`` scripts the model by purpose with LLM_MODE=fake, metered like any
-    other model (the eval oracle)."""
+    other model (the eval oracle). ``base_settings``: the settings from .env alone, when
+    ``settings`` has values saved on the Configuration page applied (default: the same)."""
     for problem in format_mismatches(settings):
         log.warning("%s", problem)
     clock = clock or SystemClock()
@@ -1169,6 +1201,14 @@ def build_container(
             reviewer=reviewer,
         ),
         skill_slots=slots,
+        configuration=ConfigurationService(
+            SettingsBook(stores.events, clock),
+            stores.audit,
+            clock,
+            base=base_settings or settings,
+            running=settings,
+            persistent=persistent(settings),
+        ),
     )
     reviewer.bind(container)
     return container

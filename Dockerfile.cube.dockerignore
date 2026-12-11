@@ -1,0 +1,3 @@
+# the Cube image needs only cube.js
+*
+!semantic/cube_conf/cube.js

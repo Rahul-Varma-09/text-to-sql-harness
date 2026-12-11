@@ -19,6 +19,7 @@ from harness.orchestration.in_process import (
     TaskHandler,
     ToolCaller,
 )
+from harness.orchestration.overdue import OVERDUE_ERROR, OverdueTasks
 from harness.orchestration.queued import (
     WORKER,
     QueuedOrchestrator,
@@ -27,6 +28,7 @@ from harness.orchestration.queued import (
 )
 
 __all__ = [
+    "OVERDUE_ERROR",
     "STEP_SCHEMA",
     "WORKER",
     "AgentLimits",
@@ -38,6 +40,7 @@ __all__ = [
     "FinishCheck",
     "GovernedOrchestrator",
     "InProcessOrchestrator",
+    "OverdueTasks",
     "QueuedOrchestrator",
     "QueuedTaskRunner",
     "StepBudgetExceededError",

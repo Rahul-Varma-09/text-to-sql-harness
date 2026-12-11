@@ -12,9 +12,9 @@ const ENV_TONE: Record<string, Tone> = { dev: "accent", staging: "warning", prod
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
   [
-    "group relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium transition-colors",
+    "group relative flex h-9 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors",
     isActive
-      ? "bg-sidebar-active text-sidebar-fg before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-r before:bg-accent"
+      ? "bg-sidebar-active text-sidebar-fg shadow-sm"
       : "text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-fg",
   ].join(" ");
 
@@ -37,11 +37,14 @@ function Sidebar({ features, drawer = false }: { features: FeatureModule[]; draw
         drawer ? "shadow-lg" : "sticky top-0",
       )}
     >
-      <div className="flex h-14 items-center gap-2.5 border-b border-sidebar-border px-4">
-        <span aria-hidden className="flex size-7 items-center justify-center rounded-md bg-gradient-to-br from-accent to-accent-hover text-xs font-bold text-white shadow-sm ring-1 ring-white/10">
+      <div className="flex min-h-16 items-center gap-3 border-b border-sidebar-border px-4 py-3">
+        <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-sm font-bold text-accent shadow-sm">
           {initials(config.ui.appTitle)}
         </span>
-        <span className="truncate text-sm font-semibold tracking-tight text-sidebar-fg">{config.ui.appTitle}</span>
+        <span className="flex min-w-0 flex-col leading-tight">
+          <span className="truncate text-lg font-bold tracking-tight text-sidebar-fg">{config.ui.appTitle}</span>
+          {config.ui.appTagline && <span className="truncate text-xs text-sidebar-muted">{config.ui.appTagline}</span>}
+        </span>
       </div>
       <nav aria-label="Main" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
         {NAV_GROUPS.map((group) => {
@@ -163,7 +166,7 @@ function TopBar({
   const current = useCurrent(features);
   const name = auth.me?.full_name ?? "Account";
   return (
-    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border bg-surface/90 px-3 shadow-xs backdrop-blur sm:gap-4 sm:px-6">
+    <header className="sticky top-0 z-20 flex h-16 shrink-0 items-center justify-between gap-2 border-b border-border bg-surface/90 px-3 shadow-xs backdrop-blur sm:gap-4 sm:px-6">
       {menu && (
         <button
           ref={menuButton}
@@ -200,7 +203,7 @@ function TopBar({
         >
           {/* the name below includes the visible text (voice control says what it sees) */}
           <span className="sr-only">Account</span>
-          <span aria-hidden className="flex size-7 items-center justify-center rounded-full bg-surface-muted text-xs font-semibold text-fg ring-1 ring-border">
+          <span aria-hidden className="flex size-8 items-center justify-center rounded-full bg-accent-soft text-xs font-semibold text-accent ring-1 ring-accent/30">
             {initials(name)}
           </span>
           <span className="hidden flex-col leading-tight md:flex">

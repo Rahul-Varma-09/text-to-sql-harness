@@ -31,6 +31,7 @@
     "sources": "/sources"
   },
   "ui": {
+    "appTagline": "Natural-language answers from your warehouse",
     "appTitle": "Ask your data",
     "chartRenderer": "chartjs",
     "currency": "INR",
@@ -45,7 +46,10 @@
       "forecasts",
       "approvals",
       "admin",
-      "evals"
+      "evals",
+      "infra",
+      "configuration",
+      "agents"
     ],
     "pageSize": 25,
     "pollIntervalMs": 15000,
@@ -67,6 +71,9 @@
     "review": "/review",
     "semantic": "/semantic",
     "sources": "/sources",
-    "status": "/status"
+    "status": "/status",
+    "infra": "/infra",
+    "configuration": "/configuration",
+    "agents": "/agents"
   }
 }

@@ -78,6 +78,9 @@ UiFeature = Literal[
     "approvals",
     "admin",
     "evals",
+    "infra",
+    "configuration",
+    "agents",
 ]
 
 Identifier = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]
@@ -93,6 +96,7 @@ def section(prefix: str) -> ConfigDict:
         frozen=True,
         str_strip_whitespace=True,
         str_min_length=1,
+        use_attribute_docstrings=True,
     )
 
 
@@ -280,6 +284,7 @@ class StoreSettings(BaseModel):
     meta_db_database: OptionalStr
     meta_db_secure: bool
     meta_db_pool_max: PositiveInt
+    """Connections in the metadata store pool."""
     meta_db_startup_writes: bool
     """At start-up, register SKILLS_DIR's skill versions and create the AUTH_BOOTSTRAP_ADMIN_*
     administrator (true, for development); or only check the skills are registered and write
@@ -352,37 +357,56 @@ class CelerySettings(BaseModel):
     default_queue: str
     queues: Csv
     task_time_limit_s: PositiveInt
+    """A background task running longer than this is stopped."""
     worker_concurrency: PositiveInt
+    """Tasks each worker runs at once."""
     timezone: str
     """IANA zone Beat reads the ``*_CRON`` schedules in, e.g. ``UTC`` or ``Asia/Kolkata``."""
+
+
+LlmAdapterName = Literal["anthropic", "openai_compat"]
+"""``anthropic``: the Messages API. ``openai_compat``: any server speaking OpenAI's chat
+completions API (llama.cpp's llama-server, vLLM, Ollama, LM Studio...)."""
 
 
 class LlmSettings(BaseModel):
     model_config = section("LLM_")
 
     mode: Literal["live", "record", "replay", "fake"]
-    small_adapter: str
+    small_adapter: LlmAdapterName
     small_model: OptionalStr
-    frontier_adapter: str
+    small_base_url: OptionalStr
+    """``openai_compat`` only: the server's OpenAI-compatible base, ending in ``/v1``."""
+    frontier_adapter: LlmAdapterName
     frontier_model: OptionalStr
+    frontier_base_url: OptionalStr
     api_key: OptionalSecret
+    """Anthropic's key (``anthropic`` tiers)."""
+    local_api_key: OptionalSecret
+    """``openai_compat`` tiers: the bearer key the server expects (llama-server --api-key);
+    None when it needs none."""
     timeout_s: PositiveInt
+    """How long one model call may take before it is abandoned."""
     max_retries: Annotated[int, Field(ge=0)]
+    """Retries on rate limits, server errors and dropped connections."""
     frontier_refusal_fallback: bool
+    """Anthropic only: a refused frontier call is re-run on the model Anthropic recommends."""
     replay_dir: str
 
     @model_validator(mode="after")
     def _live_needs_credentials(self) -> Self:
         if self.mode in ("live", "record"):
-            missing = [
-                key
-                for key, value in (
-                    ("LLM_API_KEY", self.api_key),
-                    ("LLM_SMALL_MODEL", self.small_model),
-                    ("LLM_FRONTIER_MODEL", self.frontier_model),
-                )
-                if value is None
+            needed: list[tuple[str, object]] = [
+                ("LLM_SMALL_MODEL", self.small_model),
+                ("LLM_FRONTIER_MODEL", self.frontier_model),
             ]
+            if "anthropic" in (self.small_adapter, self.frontier_adapter):
+                needed.append(("LLM_API_KEY", self.api_key))
+            if self.small_adapter == "openai_compat":
+                needed.append(("LLM_SMALL_BASE_URL", self.small_base_url))
+            if self.frontier_adapter == "openai_compat":
+                needed.append(("LLM_FRONTIER_BASE_URL", self.frontier_base_url))
+            missing = [key for key, value in needed if value is None]
             if missing:
                 raise ValueError(f"LLM_MODE={self.mode} needs {', '.join(missing)}")
         return self
@@ -509,6 +533,7 @@ class QuerySettings(BaseModel):
     model_config = section("QUERY_")
 
     max_rows: PositiveInt
+    """The most rows an answer returns."""
     max_question_chars: PositiveInt
     """Longer questions are refused by the input guard (P3.2)."""
     router_max_tokens: PositiveInt
@@ -587,6 +612,16 @@ class SkillsSettings(BaseModel):
         if twice := sorted({n for n in names if names.count(n) > 1}):
             raise ValueError(f"skills pinned twice: {', '.join(twice)}")
         return pins
+
+
+class InfraSettings(BaseModel):
+    """The Infra page's connectivity checks (GET admin/infra)."""
+
+    model_config = section("INFRA_")
+
+    probe_timeout_s: PositiveFloat
+    """Each component's check gives up after this; all run at once, so the page waits
+    about this long at most."""
 
 
 class EvalSettings(BaseModel):
@@ -779,6 +814,9 @@ class OrchestrationSettings(BaseModel):
     worker_max_attempts: PositiveInt
     """With ``worker``: runs a task gets in all when workers are cut off mid-task (a restart,
     a lost worker); past that it fails, saying so."""
+    overdue_grace_s: PositiveFloat
+    """How long past its deadline a task with no recorded end is taken to be cut off (its
+    process stopped mid-run) and recorded as failed."""
 
 
 class AgentSettings(BaseModel):
@@ -811,7 +849,9 @@ class AgentSettings(BaseModel):
     analyst_max_steps: PositiveInt
     """The Analyst's turns per investigation (P9.4)."""
     analyst_max_input_tokens: PositiveInt
+    """Input tokens one investigation may use, summed over its turns."""
     analyst_max_output_tokens: PositiveInt
+    """Output tokens one investigation may use."""
     analyst_turn_max_tokens: PositiveInt
     """Output budget of one Analyst turn."""
     analyst_tool_units: PositiveInt
@@ -821,19 +861,27 @@ class AgentSettings(BaseModel):
     advisor_max_steps: PositiveInt
     """The Growth Advisor's turns per request for advice (P9.5)."""
     advisor_max_input_tokens: PositiveInt
+    """Input tokens one request for advice may use."""
     advisor_max_output_tokens: PositiveInt
+    """Output tokens one request for advice may use."""
     advisor_turn_max_tokens: PositiveInt
     """Output budget of one Growth Advisor turn (its final JSON answer must fit)."""
     advisor_tool_units: PositiveInt
+    """Tool units one request for advice may spend at the gateway."""
     advisor_deadline_s: Annotated[float, Field(gt=0)]
+    """How long one request for advice may run."""
     steward_max_steps: PositiveInt
     """The Metadata Steward's turns per run over a source's leftovers (P9.7)."""
     steward_max_input_tokens: PositiveInt
+    """Input tokens one Steward run may use."""
     steward_max_output_tokens: PositiveInt
+    """Output tokens one Steward run may use."""
     steward_turn_max_tokens: PositiveInt
     """Output budget of one steward turn (its final JSON proposals must fit)."""
     steward_tool_units: PositiveInt
+    """Tool units one Steward run may spend at the gateway."""
     steward_deadline_s: Annotated[float, Field(gt=0)]
+    """How long one Steward run may take."""
     steward_max_proposals: PositiveInt
     """The most proposals one steward run may return; a longer answer is sent back."""
 
@@ -890,17 +938,25 @@ class RetrievalSettings(BaseModel):
     model_config = section("RETRIEVAL_")
 
     top_domains: PositiveInt
+    """Domains searched first; entities and members are searched within them too."""
     top_k: PositiveInt
     """Hits per search at the entity and member levels."""
     max_entities: PositiveInt
     """Entities shown at most (plus a bridge when needed), best ranked first."""
     value_top_k: PositiveInt
+    """Value matches ("Pune" -> customers.city) kept per question."""
     token_budget: PositiveInt
+    """The most tokens retrieval hands to IR generation."""
     budget_domains: PositiveInt
+    """Tokens for domain cards; the per-stage budgets together stay within the token budget."""
     budget_entities: PositiveInt
+    """Tokens for entity cards."""
     budget_members: PositiveInt
+    """Tokens for metric and dimension cards."""
     budget_values: PositiveInt
+    """Tokens for matched values."""
     budget_joins: PositiveInt
+    """Tokens for join paths."""
     chars_per_token: Annotated[float, Field(gt=0)]
     """For estimating tokens without a tokenizer; lower is more conservative."""
 
@@ -937,6 +993,7 @@ class CubeSettings(BaseModel):
     model_dir: str
     """Where the Cube model is generated from the semantic store; never edited by hand."""
     timeout_s: PositiveInt
+    """How long one Cube request may take."""
 
 
 class ObservabilitySettings(BaseModel):
@@ -947,6 +1004,7 @@ class ObservabilitySettings(BaseModel):
     otel_exporter_otlp_headers: OptionalSecret
     """Comma-separated ``key=value`` headers for the collector, e.g. an auth token."""
     trace_sample_rate: Annotated[float, Field(ge=0.0, le=1.0)]
+    """Share of new traces kept (0 to 1); child spans follow their parent."""
     llm_prices_file: str
     """TOML price table used to cost LLM usage."""
     cost_daily_budget: Annotated[Decimal, Field(ge=0)]
@@ -972,17 +1030,26 @@ class UiSettings(BaseModel):
     model_config = section("UI_")
 
     app_title: str
+    """The app's name: browser tab, sign-in screen and sidebar."""
+    app_tagline: str
+    """Under the title on the sign-in page and in the sidebar; empty for none."""
     features: Annotated[tuple[UiFeature, ...], BeforeValidator(_split_csv)]
     theme: str
     default_locale: Annotated[str, Field(pattern=r"^[a-z]{2,3}(-[A-Z]{2})?$")]
+    """BCP 47 locale for dates and numbers, e.g. en-IN."""
     currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
+    """ISO 4217 code money is shown in, e.g. INR."""
     stream_transport: Literal["sse", "websocket"]
     poll_interval_ms: PositiveInt
+    """How often pages refresh what may have changed (lists, status, the Infra page)."""
     progress_poll_ms: PositiveInt
     """How often a page checks on work it is showing progress for (an index rebuild)."""
     page_size: PositiveInt
+    """Rows per page in lists and tables."""
     chart_renderer: Literal["chartjs", "uplot"]
+    """The chart library answers are drawn with."""
     table_virtualize_after: PositiveInt
+    """Result tables longer than this render only the rows on screen."""
 
 
 class UiRouteSettings(BaseModel):
@@ -1004,6 +1071,12 @@ class UiRouteSettings(BaseModel):
     approvals: RoutePath
     admin: RoutePath
     evals: RoutePath
+    infra: RoutePath
+    """Connectivity of every component (admins)."""
+    configuration: RoutePath
+    """Tunable settings kept in the metadata store (admins)."""
+    agents: RoutePath
+    """The agents and a timeline of their tasks (admins)."""
 
     @model_validator(mode="after")
     def _unique(self) -> Self:
@@ -1080,6 +1153,7 @@ class Settings(BaseModel):
     delivery: DeliverySettings
     skills: SkillsSettings
     observability: ObservabilitySettings
+    infra: InfraSettings
     ui: UiSettings
     ui_routes: UiRouteSettings
     sources: dict[str, SourceSettings]

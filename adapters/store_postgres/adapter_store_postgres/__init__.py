@@ -106,6 +106,12 @@ class PostgresStores:
     async def close(self) -> None:
         await self._pool.close()
 
+    async def ping(self) -> str:
+        async with self._pool.connection() as conn:
+            cursor = await conn.execute("SELECT current_setting('server_version')")
+            row = await cursor.fetchone()
+        return f"PostgreSQL {row[0] if row else 'unknown version'}"
+
 
 def postgres_stores(settings: Settings) -> PostgresStores:
     """Entry point for ``META_DB_ADAPTER=postgres``."""

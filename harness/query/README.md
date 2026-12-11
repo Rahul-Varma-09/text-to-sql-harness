@@ -107,11 +107,17 @@ Then the **router** makes one small-model call (`purpose="router"`,
 3. **Named outright** (`mentioned`): vocabulary terms, synonyms and member or entity names the
    question contains as whole words, in any case or naming style ("GMV", "payment method",
    "dark stores"), count as top hits. This keeps recall when vector search ranks a short
-   term low.
+   term low. A member's name only ranks the member: it votes for its entity, like a search's
+   top hit, only when few entities share the name (`NAMED_MEMBER_MAX_OWNERS`) and it is a
+   metric ("revenue") or a dimension of more than one word ("payment method"). A one-word or
+   shared dimension ("city" is on 14 entities in the dev warehouse, "time", "month") says
+   nothing about which entity; it used to name every owner, and with all of them shown first
+   the entity search had ranked top was cut (the question-set run of 11 Dec 2026).
 4. **Values:** exact value mentions from the value index (P2.9), modelled dimensions only
    ("Pune" is a `vehicles.city`).
-5. **Entities kept:** an entity the question names (a name, synonym or vocabulary term:
-   "FC" is `fulfilment_centres`) always, ahead of searched ones, which collect a vote per
+5. **Entities kept:** an entity the question names (its name, a synonym, or a vocabulary
+   term: "FC" is `fulfilment_centres`) always, plus at least one searched entity, ahead of
+   searched ones, which collect a vote per
    search scope and used to outrank it; then the best up to `RETRIEVAL_MAX_ENTITIES`, plus
    a **bridge** when neither of
    the top two reaches the other (revenue by vehicle type: `shipments` reaches `orders`, and

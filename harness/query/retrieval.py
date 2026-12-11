@@ -226,7 +226,20 @@ class Retriever:
 
         carried = [r for r in previous_members(previous) if model.resolve(r) is not None]
         named: list[str] = []  # entities the question (or the query it follows) names
-        for ref in [*mentioned(model, question), *carried]:  # named outright: a top hit
+        curated = set(model.vocabulary.terms.values())
+        shared_by = member_owners(model)
+        for ref in mentioned(model, question):
+            owner = ref.split(".", 1)[0]
+            if "." not in ref or ref in curated:  # an entity's name, or a curated term
+                _fuse(entity_scores, owner, 0)  # named outright: a top hit, always shown
+                named.append(owner)
+                if "." in ref:
+                    _fuse(member_scores, ref, 0)
+                continue
+            _fuse(member_scores, ref, 0)  # first among its entity's members if shown
+            if names_its_entity(model, ref, shared_by):  # a vote for its entity, as a search's
+                _fuse(entity_scores, owner, 0)  # top hit is; "city" or "time" says nothing
+        for ref in carried:  # what the follow-up builds on stays in view
             if "." in ref:
                 _fuse(member_scores, ref, 0)
             _fuse(entity_scores, ref.split(".", 1)[0], 0)
@@ -253,7 +266,8 @@ class Retriever:
         # and outranked it ("by FC" lost fulfilment_centres to fc_scorecards and fc_mappings)
         by_score = sorted(entity_scores, key=lambda e: (-entity_scores[e], e))
         first = [e for e in by_score if e in named]
-        ranked = list(dict.fromkeys([*first, *by_score]))[: max(s.max_entities, len(first))]
+        # and at least one searched entity beside them, so naming never crowds search out
+        ranked = list(dict.fromkeys([*first, *by_score]))[: max(s.max_entities, len(first) + 1)]
         bridges = [b for b in _bridges(model, ranked[:2]) if b not in ranked]
         return self._render(
             question,
@@ -501,6 +515,32 @@ def mentioned(model: SemanticModel, question: str) -> list[str]:
             if any(_contains(words, _words(n)) for n in (name, *member.synonyms)):
                 found.append(f"{entity.name}.{name}")
     return list(dict.fromkeys(found))
+
+
+NAMED_MEMBER_MAX_OWNERS: Final = 2
+"""A member name in the question names its entity only when at most this many entities have
+a member of that name: in the dev warehouse ``customer_complaint_penalty`` (2) does;
+``city`` (14), ``resource_type`` (11) and ``vehicle_type`` (6) don't."""
+
+
+def member_owners(model: SemanticModel) -> dict[str, int]:
+    """How many entities have a member of each name."""
+    owners: dict[str, int] = {}
+    for entity in model.entities:
+        for name in entity.members():
+            owners[name] = owners.get(name, 0) + 1
+    return owners
+
+
+def names_its_entity(model: SemanticModel, ref: str, owners: dict[str, int]) -> bool:
+    """Whether a member named in the question also names the entity it belongs to: few
+    entities share its name (``NAMED_MEMBER_MAX_OWNERS``), and it is a metric ("revenue")
+    or a dimension of more than one word ("payment method"). A one-word dimension ("time",
+    "month", "city") is too common a word to say which entity. Either way the member itself
+    is ranked first when its entity is shown."""
+    if owners.get(name := ref.split(".", 1)[1], 0) > NAMED_MEMBER_MAX_OWNERS:
+        return False
+    return isinstance(model.resolve(ref), Metric) or len(_words(name)) > 1
 
 
 def previous_members(ir: QueryIR | None) -> list[str]:

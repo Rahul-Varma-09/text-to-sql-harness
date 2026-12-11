@@ -27,7 +27,14 @@ from harness.query import (
     mentioned,
     previous_members,
 )
-from harness.query.retrieval import _partial_roots, _take_turns, _values
+from harness.query.retrieval import (
+    NAMED_MEMBER_MAX_OWNERS,
+    _partial_roots,
+    _take_turns,
+    _values,
+    member_owners,
+    names_its_entity,
+)
 from harness.semantic import CardIndex, build_cards, dimension_columns
 from testkit.catalogs import ingested_catalog
 from testkit.seed import TABLES, fake_tables
@@ -111,6 +118,26 @@ async def test_the_members_a_question_needs_are_retrieved(
     assert expected <= set(found.members), found.text
     for ref in expected:
         assert f"- {ref} [" in found.text
+
+
+def test_only_specific_member_names_name_their_entity() -> None:
+    owners = member_owners(MODEL)
+    shared = [n for n, k in owners.items() if k > NAMED_MEMBER_MAX_OWNERS]
+    assert "city" in shared  # a dimension on many entities
+    assert not names_its_entity(MODEL, "customers.city", owners)
+    assert names_its_entity(MODEL, "orders.revenue", owners)  # a metric, one word
+    assert names_its_entity(MODEL, "orders.payment_method", owners)  # two words, one owner
+
+
+async def test_a_common_word_in_the_question_does_not_pull_in_every_entity_with_it() -> None:
+    """ "city" is a dimension of customers, fulfilment_centres and vehicles; the question used
+    to name all three, and with every entity named, nothing search found was shown."""
+    question = "items shorted by city"
+    owners = {r.split(".", 1)[0] for r in mentioned(MODEL, question) if r.endswith(".city")}
+    assert owners == {"customers", "fulfilment_centres", "vehicles"}
+    found = await _retrieve(question)
+    assert "items" in found.entities
+    assert not owners <= set(found.entities)
 
 
 def test_names_and_terms_are_found_in_any_naming_style() -> None:

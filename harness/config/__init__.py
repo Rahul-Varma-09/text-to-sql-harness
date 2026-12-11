@@ -13,6 +13,13 @@ from harness.config.loader import (
     source_keys,
     static_keys,
 )
+from harness.config.overrides import (
+    KEY_FIELDS,
+    KeyField,
+    apply_overrides,
+    current_value,
+    env_value,
+)
 from harness.config.settings import (
     AgentSettings,
     ApiSettings,
@@ -23,6 +30,7 @@ from harness.config.settings import (
     DeliverySettings,
     ForecastSettings,
     GovernanceSettings,
+    InfraSettings,
     IngestSettings,
     InsightsSettings,
     LayaSettings,
@@ -40,6 +48,7 @@ from harness.config.settings import (
 )
 
 __all__ = [
+    "KEY_FIELDS",
     "AgentSettings",
     "ApiSettings",
     "AppSettings",
@@ -49,8 +58,10 @@ __all__ = [
     "DeliverySettings",
     "ForecastSettings",
     "GovernanceSettings",
+    "InfraSettings",
     "IngestSettings",
     "InsightsSettings",
+    "KeyField",
     "LayaSettings",
     "LlmSettings",
     "ObservabilitySettings",
@@ -64,6 +75,9 @@ __all__ = [
     "StoreSettings",
     "UiRouteSettings",
     "UiSettings",
+    "apply_overrides",
+    "current_value",
+    "env_value",
     "format_mismatches",
     "get_settings",
     "is_secret_key",

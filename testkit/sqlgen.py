@@ -63,7 +63,8 @@ CASES = [
     SqlCase(
         "Rank customers by revenue within each city and show the top 3 in each",
         SqlStatus.OK,
-        frozenset({"silver.order_summary", "silver.customer_master"}),
+        # customer_master carries lifetime revenue (total_revenue): no join to orders needed
+        frozenset({"silver.customer_master"}),
     ),
     SqlCase("List each delivery associate with the date they were hired", SqlStatus.CANNOT_ANSWER),
     SqlCase(

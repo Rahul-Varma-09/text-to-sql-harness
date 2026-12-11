@@ -1,0 +1,28 @@
+# syntax=docker/dockerfile:1.7
+# Cube Store image of the Text-to-SQL harness: Cube's cache and queue in production (spike condition C5). One
+# container acts as both router and worker: a separate router and workers only pay off with pre-aggregations,
+# and the harness's Cube model defines none. Runbook: docs/deployment/docker-commands.md.
+#
+#   docker build -f Dockerfile.cubestore -t <registry>/t2s-cubestore:<tag> .
+#
+# Nothing of the harness is baked in; this pins the version and runs it as a non-root user. Mount a volume at
+# /cube/data: it holds Cube Store's data and must outlive the container.
+
+# Keep in step with Dockerfile.cube's Cube version.
+FROM cubejs/cubestore:v1.8.30
+
+RUN groupadd --system --gid 10001 cubestore \
+    && useradd --system --uid 10001 --gid cubestore --no-create-home --shell /usr/sbin/nologin cubestore \
+    && mkdir -p /cube/data \
+    && chown -R cubestore:cubestore /cube/data
+# both Cube Store's working data and its "remote" storage on the mounted volume (it defaults to ./.cubestore
+# under /cube, which this user can't write)
+ENV CUBESTORE_DATA_DIR=/cube/data/local \
+    CUBESTORE_REMOTE_DIR=/cube/data/remote
+VOLUME /cube/data
+USER cubestore
+
+# 3030: Cube's connection (CUBEJS_CUBESTORE_PORT)
+EXPOSE 3030
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
+    CMD bash -c '</dev/tcp/127.0.0.1/3030' || exit 1

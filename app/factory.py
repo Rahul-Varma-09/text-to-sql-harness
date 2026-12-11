@@ -83,10 +83,14 @@ def create_app(settings: Settings | None = None, *, container: Container | None 
             warming = asyncio.create_task(container.warm_compiler())  # C6, in the background
             indexing = asyncio.create_task(container.refresh_indexes())  # likewise
             await container.task_board.start()  # built from the events, then live
+            # tasks a stopped process left unfinished end as failed once past their deadline
+            unfinished = [t.task_id for t in container.task_board.tasks() if not t.done]
+            await container.overdue_tasks.start(unfinished)
             yield
         finally:
             warming.cancel()
             indexing.cancel()
+            await container.overdue_tasks.stop()
             await container.task_board.stop()
             await container.close_stores()
             await release(container.compiler)
