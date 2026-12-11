@@ -18,32 +18,74 @@ Replace `<…>` placeholders; `<tag>` is the git commit the release gates passed
 | **LLM VM** | the on-premises LLM | `LLM_*` (needs E15) |
 
 Settings: every `.env.example` key goes into `/etc/t2s/app.env` on the App VM, without
-secrets; secrets go one file per key into `/etc/t2s/secrets/` (`SECRETS_DIR`, P10.4) with
-mode 600. `APP_ENV=prod` refuses a secret written in the env file. In production set
+secrets; secrets go one file per key into `/etc/t2s/secrets/` (`SECRETS_DIR`, P10.4), owned by
+uid 10001 (the containers' user) with mode 400: `chown 10001:10001 <file> && chmod 400 <file>`.
+The containers read `app.env` mounted read-only, through `ENV_FILE`, not with `docker --env-file`:
+Docker's own env-file reader keeps the inline `# comments` `.env.example` carries as part of
+the values, and the app then refuses them. `APP_ENV=prod` refuses a secret written in the env file. In production set
 `META_DB_STARTUP_WRITES=false`: the app then writes nothing to Postgres at start-up and only
 checks the scripts were run.
 
 ## 1. Build (CI, from the repository root)
 
+Four Dockerfiles at the repository root, each with its own `<Dockerfile>.dockerignore`:
+
+| Dockerfile | Image | What it is |
+|---|---|---|
+| `Dockerfile.backend` | `t2s-api` | the API, the Celery worker and Beat (the command picks which) |
+| `Dockerfile.frontend` | `t2s-web` | the React build served by nginx (uid 101, port 8080), which proxies the API |
+| `Dockerfile.cube` | `t2s-cube` | Cube Core with `semantic/cube_conf/cube.js`; the model is mounted, not baked |
+| `Dockerfile.cubestore` | `t2s-cubestore` | Cube Store, pinned to Cube's version, as uid 10001 |
+
+Behind a TLS-inspecting proxy (Netskope), give the builds that download packages a CA bundle
+holding the proxy's CA; it is used only by uv, the model download and npm, and is not stored in
+any image. Leave the `--secret` out where there is no such proxy.
+
 ```bash
-docker build -f docs/deployment/docker/api.Dockerfile -t <registry>/t2s-api:<tag> .
+docker build -f Dockerfile.backend --secret id=corp_ca,src=/etc/ssl/certs/ca-certificates.crt -t <registry>/t2s-api:<tag> .
 ```
 
 ```bash
-docker build -f docs/deployment/docker/web.Dockerfile -t <registry>/t2s-web:<tag> .
+docker build -f Dockerfile.frontend --secret id=corp_ca,src=/etc/ssl/certs/ca-certificates.crt -t <registry>/t2s-web:<tag> .
 ```
 
 ```bash
-docker push <registry>/t2s-api:<tag>
+docker build -f Dockerfile.cube -t <registry>/t2s-cube:<tag> .
 ```
 
 ```bash
-docker push <registry>/t2s-web:<tag>
+docker build -f Dockerfile.cubestore -t <registry>/t2s-cubestore:<tag> .
 ```
 
-Cube and Cube Store run their official images; nothing is built for them. The API image bakes
-in the FastEmbed models (`--build-arg DENSE_MODEL=… SPARSE_MODEL=…` must match
-`VECTOR_DENSE_MODEL` / `VECTOR_SPARSE_MODEL`), so no VM needs internet access at run time.
+```bash
+for i in t2s-api t2s-web t2s-cube t2s-cubestore; do docker push <registry>/$i:<tag>; done
+```
+
+What the builds check, so a broken release fails in CI rather than on the VM:
+
+- **Backend:** `python -m app.image_check` runs as the image's user. It checks that every module
+  imports, every installed adapter (`t2s.*` entry points) loads, and every skill, the price
+  table, the insight rules, the monitors and the forecast series parse.
+- **Frontend:** `npm run build` type-checks before it bundles.
+
+The API image bakes in the FastEmbed models (`--build-arg DENSE_MODEL=… SPARSE_MODEL=…` must
+match `VECTOR_DENSE_MODEL` / `VECTOR_SPARSE_MODEL`), so no VM needs internet access at run time.
+
+No image carries an env file, a secret or a key, and one image serves every environment:
+`APP_ENV` and the rest are run-time settings. The frontend reads its runtime config from the
+API (`VITE_RUNTIME_CONFIG_URL`, default `/api/v1/config`; a build argument, change it only with
+`API_BASE_PATH` or `API_VERSION`).
+
+Health checks are built in:
+
+| Image | Health check |
+|---|---|
+| API | `python -m app.healthcheck`: the liveness route of the container's own settings |
+| Web | `/` |
+| Cube | `/livez` |
+| Cube Store | its port 3030 |
+
+The worker and Beat serve no HTTP: run them with `--no-healthcheck`.
 
 ## 2. Databases (DevOps, before the first start and with every release)
 
@@ -79,7 +121,7 @@ user, not a database user) only while no active administrator exists. Make the h
 App VM; it prompts for the password and prints only the hash:
 
 ```bash
-docker run --rm -it --env-file /etc/t2s/app.env <registry>/t2s-api:<tag> python -m app.password_hash
+docker run --rm -it --no-healthcheck -v /etc/t2s/app.env:/etc/t2s/app.env:ro -e ENV_FILE=/etc/t2s/app.env <registry>/t2s-api:<tag> python -m app.password_hash
 ```
 
 Connection settings:
@@ -104,7 +146,8 @@ docker network create t2s
 docker volume create t2s-semantic && docker volume create t2s-cube-model && docker volume create t2s-cubestore && docker volume create t2s-beat
 ```
 
-`t2s-semantic` is the semantic store (certifications write to it, so it outlives a deploy);
+`t2s-semantic` is the semantic store (certifications write to it, so it outlives a deploy;
+`SEMANTIC_STORE_DIR` in `app.env` must be `semantic/model`, the path the volume is mounted at);
 `t2s-cube-model` is the Cube model the API generates from it, which Cube reads.
 
 ### Cube Store (Cube's cache and queue in production, spike condition C5)
@@ -117,33 +160,31 @@ production.
 
 ```bash
 docker run -d --name t2s-cubestore --network t2s --restart unless-stopped \
-  -e CUBESTORE_REMOTE_DIR=/cube/data \
   -v t2s-cubestore:/cube/data \
-  cubejs/cubestore:v1.8.30
+  <registry>/t2s-cubestore:<tag>
 ```
 
 ### Cube (semantic layer API)
 
-`cube.js` comes from the release's checkout (`semantic/cube_conf/cube.js`), copied to
-`/etc/t2s/cube/cube.js` by the deploy job.
+`cube.js` is baked into the image. The image's defaults are:
+
+- `CUBEJS_DEV_MODE=false` and `CUBEJS_LOG_LEVEL=warn`;
+- Cube Store at `t2s-cubestore:3030`;
+- telemetry off.
+
+Each can be overridden with `-e`.
 
 ```bash
 docker run -d --name t2s-cube --network t2s --restart unless-stopped \
   -e CUBEJS_API_SECRET="$(cat /etc/t2s/secrets/CUBE_API_SECRET)" \
-  -e CUBEJS_DEV_MODE=false \
-  -e CUBEJS_LOG_LEVEL=warn \
-  -e CUBEJS_CACHE_AND_QUEUE_DRIVER=cubestore \
-  -e CUBEJS_CUBESTORE_HOST=t2s-cubestore \
-  -e CUBEJS_CUBESTORE_PORT=3030 \
   -e CUBEJS_DB_CLICKHOUSE_READONLY=false \
   -e SOURCE__DW_CH__ADAPTER=clickhouse \
   -e SOURCE__DW_CH__HOST=<clickhouse-vm> \
   -e SOURCE__DW_CH__PORT=8123 \
   -e SOURCE__DW_CH__DATABASE=silver \
   -e CUBE_ROLE_PASSWORD__harness_ro="$(cat /etc/t2s/secrets/SOURCE__DW_CH__PASSWORD)" \
-  -v /etc/t2s/cube/cube.js:/cube/conf/cube.js:ro \
   -v t2s-cube-model:/cube/conf/model:ro \
-  cubejs/cube:v1.8.30
+  <registry>/t2s-cube:<tag>
 ```
 
 Add `SOURCE__DW_PG__*` (host `<postgres-vm>`, port 5432) and its `CUBE_ROLE_PASSWORD__<role>`
@@ -155,7 +196,7 @@ users query as (`SOURCE__<ID>__QUERY_ROLES`). App settings: `CUBE_API_URL=http:/
 
 ```bash
 docker run -d --name t2s-api --network t2s --restart unless-stopped \
-  --env-file /etc/t2s/app.env \
+  -v /etc/t2s/app.env:/etc/t2s/app.env:ro -e ENV_FILE=/etc/t2s/app.env \
   -e SECRETS_DIR=/run/secrets/t2s -v /etc/t2s/secrets:/run/secrets/t2s:ro \
   -v t2s-semantic:/app/semantic/model \
   -v t2s-cube-model:/app/semantic/cube_model \
@@ -166,8 +207,8 @@ docker run -d --name t2s-api --network t2s --restart unless-stopped \
 ### Celery worker and Beat (scheduled jobs), from the API image
 
 ```bash
-docker run -d --name t2s-worker --network t2s --restart unless-stopped \
-  --env-file /etc/t2s/app.env \
+docker run -d --name t2s-worker --network t2s --restart unless-stopped --no-healthcheck \
+  -v /etc/t2s/app.env:/etc/t2s/app.env:ro -e ENV_FILE=/etc/t2s/app.env \
   -e SECRETS_DIR=/run/secrets/t2s -v /etc/t2s/secrets:/run/secrets/t2s:ro \
   -v t2s-semantic:/app/semantic/model \
   -v t2s-cube-model:/app/semantic/cube_model \
@@ -175,8 +216,8 @@ docker run -d --name t2s-worker --network t2s --restart unless-stopped \
 ```
 
 ```bash
-docker run -d --name t2s-beat --network t2s --restart unless-stopped \
-  --env-file /etc/t2s/app.env \
+docker run -d --name t2s-beat --network t2s --restart unless-stopped --no-healthcheck \
+  -v /etc/t2s/app.env:/etc/t2s/app.env:ro -e ENV_FILE=/etc/t2s/app.env \
   -e SECRETS_DIR=/run/secrets/t2s -v /etc/t2s/secrets:/run/secrets/t2s:ro \
   -v t2s-beat:/app/.cache \
   <registry>/t2s-api:<tag> celery -A app.worker beat --loglevel=INFO --schedule=/app/.cache/celerybeat-schedule
@@ -194,7 +235,7 @@ worker mounts the semantic volumes because ingestion regenerates the Cube model.
 ```bash
 docker run -d --name t2s-web --network t2s --restart unless-stopped \
   -e API_UPSTREAM=t2s-api:8080 -e API_BASE_PATH=/api \
-  -p 80:80 \
+  -p 80:8080 \
   <registry>/t2s-web:<tag>
 ```
 

@@ -21,8 +21,9 @@ to Postgres at start-up.
 |---|---|
 | [architecture.html](architecture.html) | Interactive drawing: every component, connection, port and setting; the CI/CD pipeline; open issues |
 | [docker-commands.md](docker-commands.md) | Build and run commands for every container, VM by VM, plus the firewall table |
-| [docker/api.Dockerfile](docker/api.Dockerfile) | One image for the API, the Celery worker and Beat; FastEmbed models baked in |
-| [docker/web.Dockerfile](docker/web.Dockerfile), [docker/nginx.conf](docker/nginx.conf) | The web app served by nginx, which proxies `/api` to the API |
+| [../../Dockerfile.backend](../../Dockerfile.backend) | One image for the API, the Celery worker and Beat; FastEmbed models baked in; checks at build time that every module imports and every shipped file parses |
+| [../../Dockerfile.frontend](../../Dockerfile.frontend), [../../deployment/nginx.conf](../../deployment/nginx.conf) | The web app served by unprivileged nginx on 8080, which proxies `/api` to the API |
+| [../../Dockerfile.cube](../../Dockerfile.cube), [../../Dockerfile.cubestore](../../Dockerfile.cubestore) | Cube with the harness's `cube.js` baked in (the model is mounted), and Cube Store as a non-root user |
 | [sql/postgres.sql](sql/postgres.sql) | New server: creates `t2s_meta` and `t2s_memory`, every table and index, the schema ledger, then the start-up rows |
 | [sql/postgres_upgrades/](sql/postgres_upgrades/) | Existing server: one script per migration, run in order from the server's `max(version)` |
 | [sql/postgres_startup_rows.sql](sql/postgres_startup_rows.sql) | Every release: registers the shipped skill versions and, optionally, the first admin; safe to run again |

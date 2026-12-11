@@ -1,0 +1,44 @@
+# syntax=docker/dockerfile:1.7
+# Frontend image of the Text-to-SQL harness: the React web app (Vite production build) served by nginx, which
+# also proxies the API, so the browser talks to one origin. Runbook: docs/deployment/docker-commands.md. The
+# backend is Dockerfile.backend.
+#
+#   docker build -f Dockerfile.frontend \
+#     --secret id=corp_ca,src=/etc/ssl/certs/ca-certificates.crt -t <registry>/t2s-web:<tag> .
+#
+# One build runs in every environment: the app reads its runtime config from the API at start-up
+# (VITE_RUNTIME_CONFIG_URL, the API's ROUTE_CONFIG behind the proxy). No env file is baked in; the proxy's
+# target comes from API_UPSTREAM and API_BASE_PATH at container start.
+
+# ---------------------------------------------------------------------------------------------------- build
+# package.json requires Node 22 or later.
+FROM node:22-alpine AS build
+WORKDIR /web
+
+# Behind a TLS-inspecting proxy (e.g. Netskope), pass a CA bundle that includes the proxy's CA:
+#   --secret id=corp_ca,src=/etc/ssl/certs/ca-certificates.crt
+# It is used only by npm and is not stored in the image. Without the secret, npm uses Node's own CA store.
+
+# Packages first (cached unless package.json or package-lock.json change); exactly what the lock pins.
+COPY web/package.json web/package-lock.json ./
+RUN --mount=type=secret,id=corp_ca \
+    sh -c 'if [ -f /run/secrets/corp_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/corp_ca; fi; \
+    npm ci --no-audit --no-fund'
+COPY web/ ./
+# the build type-checks first (tsc --noEmit), so a type error fails the build
+ARG VITE_RUNTIME_CONFIG_URL=/api/v1/config
+ENV VITE_RUNTIME_CONFIG_URL=${VITE_RUNTIME_CONFIG_URL}
+RUN npm run build
+
+# ---------------------------------------------------------------------------------------------------- run
+# nginx as uid 101, not root: it listens on 8080 (publish it as -p 80:8080, or put TLS in front).
+FROM nginxinc/nginx-unprivileged:1.29-alpine
+# envsubst fills ${API_UPSTREAM} and ${API_BASE_PATH} into the config at container start
+COPY deployment/nginx.conf /etc/nginx/templates/default.conf.template
+COPY --from=build /web/dist /usr/share/nginx/html
+# API_UPSTREAM: host:port of the API container (t2s-api:8080 on the t2s network)
+ENV API_UPSTREAM=t2s-api:8080 \
+    API_BASE_PATH=/api
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1
